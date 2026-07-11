@@ -645,9 +645,9 @@ defmodule Guide do
 end
 
 alias BstsNx.{
-  CausalImpact, Components, CovariateSelection, Diagnostics,
+  CausalImpact, Components, CovariateSelection,
   Forecaster, GibbsSampler, InterventionAnalysis, KalmanFilter,
-  Operational, Pipeline, RollingBaseline, ShapleyAllocator, Smoother,
+  Operational, Pipeline, Posterior, RollingBaseline, ShapleyAllocator, Smoother,
   SpotAttributor, Validation
 }
 
@@ -1143,8 +1143,9 @@ scalar_samples =
     burn_in: 25, seed: 11
   )
 
-q_chain = Enum.map(scalar_samples, &Nx.to_number(&1.process_var))
-r_chain = Enum.map(scalar_samples, &Nx.to_number(&1.obs_var))
+scalar_posterior = Posterior.interpret(scalar_samples, max_r_hat: 1.05, min_ess: 100)
+[q_chain] = scalar_posterior.traces.process_var
+[r_chain] = scalar_posterior.traces.obs_var
 
 Guide.series_plot(
   %{"process variance (Q)" => q_chain, "observation variance (R)" => r_chain},
@@ -1174,7 +1175,8 @@ chains =
     burn_in: 15, seed: 123
   )
 
-q_chains = Enum.map(chains, fn chain -> Enum.map(chain, &Nx.to_number(&1.process_var)) end)
+multi_posterior = Posterior.interpret(chains, max_r_hat: 1.05, min_ess: 100)
+q_chains = multi_posterior.traces.process_var
 
 # Plot all chains together
 chain_map =
@@ -1190,10 +1192,10 @@ Guide.series_plot(chain_map,
 ```
 
 ```elixir
-r_hat = Diagnostics.r_hat(q_chains)
-ess = Diagnostics.effective_sample_size(q_chains)
-
-converged? = r_hat < 1.05
+process_diagnostics = multi_posterior.convergence.by_parameter.process_var
+r_hat = process_diagnostics.r_hat
+ess = process_diagnostics.ess
+converged? = process_diagnostics.converged?
 
 Kino.Markdown.new("""
 | Diagnostic | Value | Threshold | Status |
@@ -2135,8 +2137,9 @@ domain application (Part IV).
 
 ```elixir
 modules = [
-  BstsNx.KalmanFilter, BstsNx.Smoother, BstsNx.GibbsSampler,
-  BstsNx.Components, BstsNx.CausalImpact, BstsNx.InterventionAnalysis,
+  BstsNx.KalmanFilter, BstsNx.Smoother, BstsNx.GibbsSampler, BstsNx.Posterior,
+  BstsNx.Components, BstsNx.ObservationSchedule,
+  BstsNx.CausalImpact, BstsNx.CounterfactualStudy, BstsNx.InterventionAnalysis,
   BstsNx.Forecaster, BstsNx.Pipeline,
   BstsNx.Applications.AnomalyDetector, BstsNx.Applications.DemandForecaster,
   BstsNx.Applications.MarketingLift, BstsNx.Applications.PolicyEvaluator,

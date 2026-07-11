@@ -15,6 +15,7 @@ defmodule BstsNxEdgeCasesTest do
   alias BstsNx.Diagnostics
   alias BstsNx.GibbsSampler
   alias BstsNx.KalmanFilter
+  alias BstsNx.Posterior
 
   # ---------------------------------------------------------------------------
   # CausalImpact edge cases
@@ -456,13 +457,8 @@ defmodule BstsNxEdgeCasesTest do
           seed: 42
         )
 
-      q_chains =
-        Enum.map(chains, fn chain ->
-          Enum.map(chain, fn s -> Nx.to_number(s.process_var) end)
-        end)
-
-      rhat = Diagnostics.r_hat(q_chains)
-      ess = Diagnostics.effective_sample_size(q_chains)
+      posterior = Posterior.interpret(chains)
+      %{r_hat: rhat, ess: ess} = posterior.convergence.by_parameter.process_var
 
       # Should return numeric values (not crash)
       assert is_float(rhat) or rhat == :nan

@@ -15,3 +15,7 @@ _Avoid_: sampler setup, Gibbs result
 **Counterfactual Study**:
 An explicitly mode-bound request to compare an observed post-period with the outcome expected from a chosen model and pre-period. Its result carries tagged posterior or moment evidence, so downstream attribution never infers the engine from a missing value.
 _Avoid_: pipeline mode branch, nil impact discriminator
+
+**Posterior**:
+The interpreted view of one or more retained sampler chains: raw draws plus canonical parameter traces, summaries, inclusion probabilities, and convergence judgments under an explicit policy.
+_Avoid_: Gibbs result map, manual variance trace extraction

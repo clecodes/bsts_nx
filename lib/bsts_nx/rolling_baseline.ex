@@ -27,11 +27,11 @@ defmodule BstsNx.RollingBaseline do
   """
 
   alias BstsNx.Components
-  alias BstsNx.Diagnostics
   alias BstsNx.GibbsSampler
   alias BstsNx.McmcFit
   alias BstsNx.ModelSpec
   alias BstsNx.ObservationSchedule
+  alias BstsNx.Posterior
   import Nx.Defn
 
   @default_num_seasons 96
@@ -172,7 +172,10 @@ defmodule BstsNx.RollingBaseline do
     final_states = last_sample.states
     final_covs = last_sample.state_covs
 
-    convergence = compute_convergence(samples, effective_spec)
+    convergence =
+      samples
+      |> Posterior.interpret(spec: effective_spec)
+      |> project_convergence()
 
     n_regression_dims =
       case {Keyword.fetch(opts, :n_regression_dims), Keyword.get(opts, :regressors)} do
@@ -336,22 +339,13 @@ defmodule BstsNx.RollingBaseline do
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: []}), do: spec
 
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: prev_samples} = warm_start) do
-    # Posterior mean of obs_var
-    n = length(prev_samples)
-
-    obs_var_mean =
-      prev_samples
-      |> Enum.map(fn s -> Nx.to_number(s.obs_var) end)
-      |> Enum.sum()
-      |> Kernel./(n)
-
-    # Posterior mean of each Q diagonal entry
-    q_means = posterior_q_means(prev_samples, spec.q_specs)
+    posterior = Posterior.interpret(prev_samples, spec: spec)
+    obs_var_mean = posterior.summaries.obs_var.mean
 
     updated_q_specs =
       Enum.map(spec.q_specs, fn qs ->
-        case Map.fetch(q_means, qs.dim_index) do
-          {:ok, mean_val} -> %{qs | initial: mean_val}
+        case Map.fetch(posterior.summaries, {:q, qs.dim_index}) do
+          {:ok, summary} -> %{qs | initial: summary.mean}
           :error -> qs
         end
       end)
@@ -361,79 +355,16 @@ defmodule BstsNx.RollingBaseline do
     %{spec | obs_var: obs_var_mean, q_specs: updated_q_specs, x0: x0, p0: p0}
   end
 
-  # Computes the posterior mean for each Q diagonal entry across all samples.
-  # Returns %{dim_index => mean_value}.
-  defp posterior_q_means(_samples, []), do: %{}
-
-  defp posterior_q_means(samples, q_specs) do
-    n = length(samples)
-    all_diags = Enum.map(samples, fn s -> Nx.take_diagonal(s.q_matrix) |> Nx.to_flat_list() end)
-
-    Enum.reduce(q_specs, %{}, fn qs, acc ->
-      dim = qs.dim_index
-
-      sum =
-        Enum.reduce(all_diags, 0.0, fn diag, s ->
-          val = Enum.at(diag, dim, 0.0)
-          s + val
-        end)
-
-      Map.put(acc, dim, sum / n)
-    end)
-  end
-
   # -- Convergence diagnostics --
 
-  # Computes convergence diagnostics from the posterior samples.
-  # Uses split R-hat and ESS for observation variance and every process
-  # variance component; reports conservative summaries across Q dimensions.
-  defp compute_convergence(samples, %ModelSpec{} = spec) do
-    obs_var_chain = Enum.map(samples, fn s -> Nx.to_number(s.obs_var) end)
-    all_diags = Enum.map(samples, fn s -> Nx.take_diagonal(s.q_matrix) |> Nx.to_flat_list() end)
-
-    r_hat_obs = Diagnostics.split_r_hat(obs_var_chain)
-    ess_obs = Diagnostics.ess_single(obs_var_chain)
-
-    process_diags =
-      Enum.map(spec.q_specs, fn qs ->
-        chain = Enum.map(all_diags, &Enum.at(&1, qs.dim_index, 0.0))
-
-        %{
-          dim_index: qs.dim_index,
-          r_hat: Diagnostics.split_r_hat(chain),
-          ess: Diagnostics.ess_single(chain)
-        }
-      end)
-
-    r_hat_proc = summarize_process_r_hat(process_diags)
-    ess_proc = summarize_process_ess(process_diags)
-
-    process_converged =
-      process_diags == [] or Enum.all?(process_diags, &converged?(&1.r_hat, &1.ess))
-
-    converged = converged?(r_hat_obs, ess_obs) and process_converged
-
+  defp project_convergence(%Posterior{} = posterior) do
     %{
-      r_hat_obs_var: r_hat_obs,
-      ess_obs_var: ess_obs,
-      r_hat_process_var: r_hat_proc,
-      ess_process_var: ess_proc,
-      converged: converged
+      r_hat_obs_var: posterior.convergence.observation_variance.r_hat,
+      ess_obs_var: posterior.convergence.observation_variance.ess,
+      r_hat_process_var: posterior.convergence.process_variances.r_hat,
+      ess_process_var: posterior.convergence.process_variances.ess,
+      converged: posterior.convergence.overall.converged?
     }
-  end
-
-  defp summarize_process_r_hat([]), do: :nan
-
-  defp summarize_process_r_hat(process_diags) do
-    values = Enum.map(process_diags, & &1.r_hat)
-    if Enum.all?(values, &is_number/1), do: Enum.max(values), else: :nan
-  end
-
-  defp summarize_process_ess([]), do: :nan
-
-  defp summarize_process_ess(process_diags) do
-    values = Enum.map(process_diags, & &1.ess)
-    if Enum.all?(values, &is_number/1), do: Enum.min(values), else: :nan
   end
 
   defp warm_start_state_init(warm_start, prev_samples, %ModelSpec{} = spec) do
@@ -482,13 +413,6 @@ defmodule BstsNx.RollingBaseline do
   end
 
   defp cov_shape_matches?(_, _), do: false
-
-  # Checks whether a single parameter has converged based on R-hat and ESS.
-  defp converged?(r_hat, ess) when is_number(r_hat) and is_number(ess) do
-    r_hat < 1.1 and ess > 100
-  end
-
-  defp converged?(_r_hat, _ess), do: false
 
   # -- Private helpers --
 

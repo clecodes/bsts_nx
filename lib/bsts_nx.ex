@@ -14,6 +14,7 @@ defmodule BstsNx do
     * `BstsNx.KalmanFilter` — Linear Kalman filter with missing data support
     * `BstsNx.Smoother` — RTS smoother and Carter-Kohn simulation smoother
     * `BstsNx.GibbsSampler` — MCMC sampling for state-space models
+    * `BstsNx.Posterior` — Canonical traces, summaries, inclusion probabilities, and convergence
     * `BstsNx.CausalImpact` — Counterfactual-based causal inference
     * `BstsNx.Components` — Model building blocks (trend, seasonal, regression)
     * `BstsNx.ObservationSchedule` — Explicit static or time-varying observation mappings

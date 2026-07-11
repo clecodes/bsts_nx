@@ -59,12 +59,12 @@ alias BstsNx.{
   CausalImpact,
   Components,
   CovariateSelection,
-  Diagnostics,
   Forecaster,
   GibbsSampler,
   InterventionAnalysis,
   KalmanFilter,
   Pipeline,
+  Posterior,
   RollingBaseline,
   ShapleyAllocator,
   Smoother,
@@ -892,13 +892,14 @@ scalar_samples =
     seed: 11
   )
 
-process_chain = Enum.map(scalar_samples, &Nx.to_number(&1.process_var))
-obs_chain = Enum.map(scalar_samples, &Nx.to_number(&1.obs_var))
+scalar_posterior = Posterior.interpret(scalar_samples, max_r_hat: 1.05, min_ess: 100)
+[process_chain] = scalar_posterior.traces.process_var
+[obs_chain] = scalar_posterior.traces.obs_var
 
 %{
   n_samples: length(scalar_samples),
-  process_var_mean: NotebookHelpers.mean(process_chain),
-  obs_var_mean: NotebookHelpers.mean(obs_chain)
+  process_var_mean: scalar_posterior.summaries.process_var.mean,
+  obs_var_mean: scalar_posterior.summaries.obs_var.mean
 }
 ```
 
@@ -938,19 +939,23 @@ chains =
     seed: 123
   )
 
-process_chains = Enum.map(chains, fn chain -> Enum.map(chain, &Nx.to_number(&1.process_var)) end)
+multi_posterior = Posterior.interpret(chains, max_r_hat: 1.05, min_ess: 100)
+process_chains = multi_posterior.traces.process_var
+process_diagnostics = multi_posterior.convergence.by_parameter.process_var
+single_posterior = Posterior.interpret(hd(chains), max_r_hat: 1.05, min_ess: 100)
+single_diagnostics = single_posterior.convergence.by_parameter.process_var
 
 diagnostics = %{
-  r_hat: Diagnostics.r_hat(process_chains),
-  ess: Diagnostics.effective_sample_size(process_chains),
-  split_r_hat_chain1: Diagnostics.split_r_hat(Enum.at(process_chains, 0)),
-  ess_single_chain1: Diagnostics.ess_single(Enum.at(process_chains, 0))
+  r_hat: process_diagnostics.r_hat,
+  ess: process_diagnostics.ess,
+  split_r_hat_chain1: single_diagnostics.r_hat,
+  ess_single_chain1: single_diagnostics.ess
 }
 
 %{
   diagnostics: diagnostics,
   convergence_rule_of_thumb: "r_hat < 1.05 and healthy ESS",
-  convergence_status: if(diagnostics.r_hat < 1.05, do: :looks_good, else: :inspect_further)
+  convergence_status: if(process_diagnostics.converged?, do: :looks_good, else: :inspect_further)
 }
 ```
 
@@ -1830,8 +1835,11 @@ modules = [
   BstsNx.KalmanFilter,
   BstsNx.Smoother,
   BstsNx.GibbsSampler,
+  BstsNx.Posterior,
   BstsNx.Components,
+  BstsNx.ObservationSchedule,
   BstsNx.CausalImpact,
+  BstsNx.CounterfactualStudy,
   BstsNx.InterventionAnalysis,
   BstsNx.CovariateSelection,
   BstsNx.SpotAttributor,

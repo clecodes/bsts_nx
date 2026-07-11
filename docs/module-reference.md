@@ -39,6 +39,16 @@ Use case: Bayesian posterior sampling for state-space models.
 BstsNx.GibbsSampler.sample([1.0, 2.0, 3.0], 50, 0.0, 1.0, 1.0, 1.0, burn_in: 25, seed: 42)
 ```
 
+### `BstsNx.Posterior`
+
+Use case: interpret raw sampler draws as canonical traces, summaries, inclusion probabilities, and convergence diagnostics.
+
+```elixir
+chains = BstsNx.GibbsSampler.sample_chains(observations, 3, 100, 0.0, 1.0, 1.0, 1.0)
+posterior = BstsNx.Posterior.interpret(chains)
+posterior.convergence.overall
+```
+
 ### `BstsNx.StateSpace`
 
 Use case: compose independent components into a single model.

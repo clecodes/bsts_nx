@@ -133,6 +133,7 @@ defmodule BstsNx.MixProject do
           BstsNx.KalmanFilter,
           BstsNx.Smoother,
           BstsNx.GibbsSampler,
+          BstsNx.Posterior,
           BstsNx.StateSpace,
           BstsNx.Components,
           BstsNx.ModelSpec,

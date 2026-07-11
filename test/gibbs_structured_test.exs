@@ -5,6 +5,7 @@ defmodule BstsNx.GibbsStructuredTest do
   alias BstsNx.GibbsSampler
   alias BstsNx.Components
   alias BstsNx.ModelSpec
+  alias BstsNx.Posterior
 
   @compiled_backend? match?(EMLX.Backend, Nx.default_backend()) or
                        match?({EMLX.Backend, _}, Nx.default_backend()) or
@@ -302,6 +303,11 @@ defmodule BstsNx.GibbsStructuredTest do
         assert Nx.to_number(sample.q_matrix[2][2]) == 0.0
         assert Nx.to_number(sample.q_matrix[3][3]) == 0.0
       end)
+
+      posterior = Posterior.interpret(samples, spec: spec)
+      expected_pip_0 = Enum.count(samples, &(Enum.at(&1.regression_gamma, 0) == 1)) / 30
+      assert posterior.inclusion_probabilities[0] == expected_pip_0
+      assert posterior.inclusion_probabilities |> Map.keys() |> Enum.sort() == [0, 1, 2]
     end
 
     test "in-loop spike-and-slab rank-1 sweep handles sparse p > 10 regression" do
@@ -393,15 +399,7 @@ defmodule BstsNx.GibbsStructuredTest do
       samples =
         GibbsSampler.sample_structured(obs, spec, 50, burn_in: 50, seed: 424_242)
 
-      counts =
-        Enum.reduce(samples, List.duplicate(0, p), fn sample, acc ->
-          Enum.zip_with([acc, sample.regression_gamma], fn [a, g] -> a + g end)
-        end)
-
-      pip =
-        counts
-        |> Enum.with_index()
-        |> Map.new(fn {cnt, idx} -> {idx, cnt / length(samples)} end)
+      pip = samples |> Posterior.interpret(spec: spec) |> Map.fetch!(:inclusion_probabilities)
 
       Enum.each(true_idxs, fn j ->
         assert pip[j] > 0.95,

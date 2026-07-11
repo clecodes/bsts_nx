@@ -2,8 +2,8 @@ defmodule BstsNx.ParameterRecoveryTest do
   use ExUnit.Case
 
   alias BstsNx.Components
-  alias BstsNx.Diagnostics
   alias BstsNx.GibbsSampler
+  alias BstsNx.Posterior
 
   @moduletag :external
   @moduletag timeout: 300_000
@@ -48,13 +48,10 @@ defmodule BstsNx.ParameterRecoveryTest do
 
     samples = GibbsSampler.sample_structured(observations, spec, 160, burn_in: 160, seed: 1234)
 
-    level_trace = Enum.map(samples, fn s -> Nx.to_number(s.q_matrix[0][0]) end)
-    slope_trace = Enum.map(samples, fn s -> Nx.to_number(s.q_matrix[1][1]) end)
-    obs_trace = Enum.map(samples, fn s -> Nx.to_number(s.obs_var) end)
-
-    {level_low, level_high} = Diagnostics.hpd_interval(level_trace, 0.95)
-    {slope_low, slope_high} = Diagnostics.hpd_interval(slope_trace, 0.95)
-    {obs_low, obs_high} = Diagnostics.hpd_interval(obs_trace, 0.95)
+    posterior = Posterior.interpret(samples, spec: spec)
+    {level_low, level_high} = posterior.summaries[{:q, 0}].hpd_interval
+    {slope_low, slope_high} = posterior.summaries[{:q, 1}].hpd_interval
+    {obs_low, obs_high} = posterior.summaries.obs_var.hpd_interval
 
     assert true_level_var >= level_low and true_level_var <= level_high
     assert true_slope_var >= slope_low and true_slope_var <= slope_high
