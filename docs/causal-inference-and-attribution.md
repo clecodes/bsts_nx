@@ -79,7 +79,9 @@ alloc = BstsNx.ShapleyAllocator.allocate(spots, 50.0, value_fn)
 
 ## 5. End-to-End Attribution Pipeline
 
-`BstsNx.Pipeline.run/6` chains structured causal impact and posterior spot attribution.
+`BstsNx.Pipeline.run/6` is a compatibility adapter over
+`BstsNx.CounterfactualStudy`. It defaults to operational moment-based
+attribution; pass `mode: :bayesian` for posterior propagation.
 
 ```elixir
 spec = BstsNx.Components.compose_specs(
@@ -88,6 +90,7 @@ spec = BstsNx.Components.compose_specs(
 )
 
 result = BstsNx.Pipeline.run(observations, {1, 100}, {101, 120}, spots, spec,
+  mode: :bayesian,
   num_samples: 200,
   seed: 42
 )

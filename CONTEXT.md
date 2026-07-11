@@ -11,3 +11,7 @@ _Avoid_: H normalization, observation-matrix shape handling
 **MCMC Fit**:
 A model-bound collection of posterior draws produced from normalized observations by one sampler family. Forecasts, anomaly scores, convergence judgments, and counterfactual effects are downstream interpretations, not part of the fit.
 _Avoid_: sampler setup, Gibbs result
+
+**Counterfactual Study**:
+An explicitly mode-bound request to compare an observed post-period with the outcome expected from a chosen model and pre-period. Its result carries tagged posterior or moment evidence, so downstream attribution never infers the engine from a missing value.
+_Avoid_: pipeline mode branch, nil impact discriminator

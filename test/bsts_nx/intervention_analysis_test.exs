@@ -20,6 +20,9 @@ defmodule BstsNx.InterventionAnalysisTest do
           seed: 42
         )
 
+      assert result |> Map.keys() |> Enum.sort() ==
+               [:alpha, :execution, :impact, :model_spec, :significant?, :summary]
+
       assert is_map(result.summary)
       assert is_boolean(result.significant?)
       assert result.alpha == 0.05
@@ -159,6 +162,7 @@ defmodule BstsNx.InterventionAnalysisTest do
       assert result.summary.cumulative_effect.mean > 0
       assert result.execution.mode == :operational
       assert result.execution.method_used == :scalar_forecast_filter
+      assert result.execution.prepared? == true
     end
 
     test "method mcmc compatibility alias runs bayesian lane" do
@@ -180,6 +184,31 @@ defmodule BstsNx.InterventionAnalysisTest do
       assert result.impact != nil
       assert result.execution.mode == :bayesian
       assert result.execution.method_used == :elixir_mcmc
+    end
+
+    test "explicit mode remains authoritative over the compatibility method alias" do
+      observations = [10.0, 10.5, 11.0, 14.0]
+      config = %{pre_period: {1, 3}, post_period: {4, 4}}
+
+      operational =
+        InterventionAnalysis.analyze(observations, config,
+          mode: :operational,
+          method: :mcmc
+        )
+
+      bayesian =
+        InterventionAnalysis.analyze(observations, config,
+          mode: :bayesian,
+          method: :filter,
+          num_samples: 1,
+          burn_in: 0,
+          seed: 42
+        )
+
+      assert operational.execution.mode == :operational
+      assert operational.impact == nil
+      assert bayesian.execution.mode == :bayesian
+      assert bayesian.impact != nil
     end
   end
 

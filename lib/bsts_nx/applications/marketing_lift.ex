@@ -292,15 +292,17 @@ defmodule BstsNx.Applications.MarketingLift do
         }
       end)
 
-    # If we have posterior draws, use posterior propagation.
-    # Otherwise fall back to separate per-campaign analyses to avoid assigning
-    # the same group-level effect to every campaign.
-    case analysis.impact do
-      nil ->
+    # Operational analyses are rerun per campaign to avoid assigning the same
+    # group-level effect to every campaign. Bayesian analyses, including an
+    # explicit operational-to-MCMC fallback, propagate the posterior jointly.
+    case analysis.execution.mode do
+      :operational ->
         campaigns = Enum.map(group, &measure_lift(observations, &1, opts))
         %{campaigns: campaigns, group_sd: pooled_sd(campaigns)}
 
-      impact ->
+      :bayesian ->
+        impact = analysis.impact
+
         attr_result =
           BstsNx.SpotAttributor.attribute_posterior(
             impact.actual,

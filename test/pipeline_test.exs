@@ -17,11 +17,9 @@ defmodule BstsNx.PipelineTest do
           seed: 42
         )
 
-      assert Map.has_key?(result, :attributions)
-      assert Map.has_key?(result, :causal_impact)
-      assert Map.has_key?(result, :summary)
-      assert Map.has_key?(result, :counterfactual)
-      assert Map.has_key?(result, :execution)
+      assert result |> Map.keys() |> Enum.sort() ==
+               [:attributions, :causal_impact, :counterfactual, :execution, :summary]
+
       assert result.execution.mode == :operational
     end
 

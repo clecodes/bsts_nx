@@ -99,9 +99,27 @@ Use case: higher-level causal API with significance checks and reporting.
 BstsNx.InterventionAnalysis.analyze(observations, %{pre_period: {1, 90}, post_period: {91, 110}})
 ```
 
+### `BstsNx.CounterfactualStudy`
+
+Use case: one explicit request/result boundary for operational moments or Bayesian posterior evidence.
+
+```elixir
+study = %BstsNx.CounterfactualStudy{
+  observations: observations,
+  pre_period: {1, 90},
+  post_period: {91, 110},
+  spots: spots,
+  model: spec,
+  mode: :bayesian
+}
+
+%BstsNx.CounterfactualStudy.Result{evidence: {:posterior, impact}} =
+  BstsNx.CounterfactualStudy.run(study, num_samples: 200)
+```
+
 ### `BstsNx.Pipeline`
 
-Use case: one call for structured causal impact + posterior spot attribution.
+Use case: compatibility API for operational or Bayesian counterfactual attribution.
 
 ```elixir
 BstsNx.Pipeline.run(observations, {1, 90}, {91, 110}, spots, spec, num_samples: 200)
