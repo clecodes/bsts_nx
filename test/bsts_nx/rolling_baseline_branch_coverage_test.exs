@@ -3,6 +3,7 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
 
   alias BstsNx.Components
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   alias BstsNx.RollingBaseline
 
   describe "fit/3 guard and coercion branches" do
@@ -204,6 +205,22 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
       }
 
       fit_result = %{posterior_samples: [sample], spec: spec, n_regression_dims: 0}
+      cf = RollingBaseline.counterfactual(fit_result, 2)
+
+      assert cf.mean == [6.0, 6.0]
+    end
+
+    test "replicates the last row of an explicit observation schedule" do
+      spec =
+        time_varying_h_spec()
+        |> Map.put(:h, ObservationSchedule.time_varying(Nx.tensor([[1.0, 0.0], [3.0, 0.0]])))
+
+      fit_result = %{
+        posterior_samples: [time_varying_sample()],
+        spec: spec,
+        n_regression_dims: 0
+      }
+
       cf = RollingBaseline.counterfactual(fit_result, 2)
 
       assert cf.mean == [6.0, 6.0]

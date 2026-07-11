@@ -1,7 +1,7 @@
 defmodule BstsNx.ForwardTest do
   use ExUnit.Case, async: true
 
-  alias BstsNx.{Components, Forward}
+  alias BstsNx.{Components, Forward, ObservationSchedule}
 
   describe "split_noise_keys/1" do
     test "returns the same deterministic subkeys as the shared utility helper" do
@@ -36,6 +36,20 @@ defmodule BstsNx.ForwardTest do
   end
 
   describe "structured_trajectory/7" do
+    test "returns no observations for an empty future schedule" do
+      assert Forward.structured_trajectory(
+               Nx.tensor([0.0]),
+               Nx.tensor([[1.0]]),
+               [],
+               Nx.tensor([[0.0]]),
+               0.0,
+               Nx.Random.key(1)
+             ) == []
+
+      assert Forward.structured_moments_from_samples([], %{f: Nx.tensor([[1.0]])}, []) ==
+               {[], []}
+    end
+
     test "projects a deterministic structured state with time-varying H rows" do
       f = Nx.tensor([[1.0, 1.0], [0.0, 1.0]], type: {:f, 32})
       final_state = Nx.tensor([1.0, 2.0], type: {:f, 32})
@@ -55,6 +69,24 @@ defmodule BstsNx.ForwardTest do
       assert Forward.structured_trajectory(final_state, f, h_steps, q, 0.0, Nx.Random.key(8),
                gap_steps: 1
              ) == [5.0, 7.0]
+    end
+
+    test "accepts an explicit finite observation schedule" do
+      f = Nx.tensor([[1.0, 1.0], [0.0, 1.0]])
+      final_state = Nx.tensor([1.0, 2.0])
+      q = Nx.broadcast(0.0, {2, 2})
+
+      schedule =
+        ObservationSchedule.time_varying(Nx.tensor([[1.0, 0.0], [0.5, 0.5], [0.0, 1.0]]))
+
+      assert Forward.structured_trajectory(
+               final_state,
+               f,
+               schedule,
+               q,
+               0.0,
+               Nx.Random.key(9)
+             ) == [3.0, 3.5, 2.0]
     end
   end
 

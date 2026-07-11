@@ -45,6 +45,7 @@ defmodule BstsNx.Forecaster do
   alias BstsNx.GibbsSampler
   alias BstsNx.ModelBuilder
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
 
   @type fit_result :: %{
@@ -226,8 +227,6 @@ defmodule BstsNx.Forecaster do
   def decompose(%{method: :scalar}), do: nil
 
   def decompose(%{posterior_samples: samples, spec: spec, training_length: t}) do
-    h = spec.h
-
     sample_state_tensors = Enum.map(samples, fn sample -> Nx.stack(sample.states) end)
     mean_states_t = sample_state_tensors |> Nx.stack() |> Nx.mean(axes: [0])
     {_t_steps, state_dim} = Nx.shape(mean_states_t)
@@ -238,21 +237,17 @@ defmodule BstsNx.Forecaster do
       |> Enum.chunk_every(state_dim)
       |> Enum.take(t)
 
+    h_rows =
+      spec.h
+      |> ObservationSchedule.from_model_spec(t, state_dim)
+      |> ObservationSchedule.tensor(t)
+      |> Nx.squeeze(axes: [1])
+
     fitted =
-      cond do
-        is_list(h) ->
-          h_rows = h |> Enum.map(&BstsNx.Utils.h_to_row_tensor/1) |> Nx.stack()
-
-          h_rows
-          |> Nx.multiply(mean_states_t)
-          |> Nx.sum(axes: [1])
-          |> Nx.to_flat_list()
-          |> Enum.take(t)
-
-        true ->
-          h_row = BstsNx.Utils.h_to_row_tensor(h)
-          mean_states_t |> Nx.dot(h_row) |> Nx.to_flat_list() |> Enum.take(t)
-      end
+      h_rows
+      |> Nx.multiply(mean_states_t)
+      |> Nx.sum(axes: [1])
+      |> Nx.to_flat_list()
 
     %{
       fitted: fitted,
@@ -278,13 +273,18 @@ defmodule BstsNx.Forecaster do
           ModelBuilder.build_future_h(spec, fr, n_reg)
 
         _ ->
-          static_h =
-            case spec.h do
-              list when is_list(list) -> List.last(list)
-              %Nx.Tensor{} = t -> t
-            end
+          state_dim = Nx.axis_size(spec.f, 0)
+          schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
 
-          List.duplicate(static_h, horizon)
+          case ObservationSchedule.kind(schedule) do
+            :time_varying ->
+              ObservationSchedule.repeat_last(schedule, horizon)
+
+            :static ->
+              schedule
+              |> ObservationSchedule.tensor(horizon)
+              |> ObservationSchedule.time_varying()
+          end
       end
 
     Forward.posterior_structured_trajectories(samples, spec, h_list, base_key)
@@ -424,9 +424,23 @@ defmodule BstsNx.Forecaster do
 
   defp infer_regression_dims(_spec, _opts, _method), do: 0
 
-  defp infer_regression_dims_from_spec(%ModelSpec{h: h_list})
-       when is_list(h_list) and h_list != [] do
-    rows = Enum.map(h_list, &h_to_row/1)
+  defp infer_regression_dims_from_spec(%ModelSpec{} = spec) do
+    state_dim = Nx.axis_size(spec.f, 0)
+    schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
+
+    if ObservationSchedule.kind(schedule) == :static do
+      0
+    else
+      rows =
+        schedule
+        |> ObservationSchedule.matrices(ObservationSchedule.steps(schedule))
+        |> Enum.map(&Nx.to_flat_list(&1))
+
+      infer_varying_suffix_length(rows)
+    end
+  end
+
+  defp infer_varying_suffix_length(rows) do
     row_len = rows |> hd() |> length()
 
     varying_flags =
@@ -439,14 +453,6 @@ defmodule BstsNx.Forecaster do
     |> Enum.reverse()
     |> Enum.take_while(& &1)
     |> length()
-  end
-
-  defp infer_regression_dims_from_spec(_), do: 0
-
-  defp h_to_row(%Nx.Tensor{} = h_t) do
-    h_t
-    |> BstsNx.Utils.h_to_row_tensor()
-    |> Nx.to_flat_list()
   end
 
   # Observation coercion delegated to ModelBuilder.coerce_obs/1

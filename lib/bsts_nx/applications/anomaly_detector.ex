@@ -53,6 +53,7 @@ defmodule BstsNx.Applications.AnomalyDetector do
   alias BstsNx.GibbsSampler
   alias BstsNx.KalmanFilter
   alias BstsNx.ModelBuilder
+  alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
 
   @type detector :: %{
@@ -415,19 +416,17 @@ defmodule BstsNx.Applications.AnomalyDetector do
   # Model building delegated to ModelBuilder.build_spec/2
 
   defp compute_structured_predictions(samples, spec, t, n) do
-    h = spec.h
     states_t = samples |> Enum.map(&Nx.stack(&1.states)) |> Nx.stack()
+    state_dim = Nx.axis_size(states_t, 2)
+
+    h_rows =
+      spec.h
+      |> ObservationSchedule.from_model_spec(t, state_dim)
+      |> ObservationSchedule.tensor(t)
+      |> Nx.squeeze(axes: [1])
 
     preds =
-      if is_list(h) do
-        h_rows = h |> Enum.map(&BstsNx.Utils.h_to_row_tensor/1) |> Nx.stack()
-
-        Nx.sum(Nx.multiply(states_t, Nx.reshape(h_rows, {1, t, Nx.axis_size(h_rows, 1)})),
-          axes: [2]
-        )
-      else
-        Nx.dot(states_t, BstsNx.Utils.h_to_row_tensor(h))
-      end
+      Nx.sum(Nx.multiply(states_t, Nx.reshape(h_rows, {1, t, state_dim})), axes: [2])
 
     means = preds |> Nx.mean(axes: [0]) |> Nx.to_flat_list()
 
@@ -494,15 +493,16 @@ defmodule BstsNx.Applications.AnomalyDetector do
   end
 
   defp forward_structured_predictions(samples, spec, horizon, opts, regressor_columns) do
-    h_rows = future_h_rows(spec, horizon, opts, regressor_columns)
-    Forward.structured_moments_from_samples(samples, spec, h_rows)
+    schedule = future_h_schedule(spec, horizon, opts, regressor_columns)
+    Forward.structured_moments_from_samples(samples, spec, schedule)
   end
 
   defp forward_scalar_predictions(samples, horizon) do
     Forward.scalar_moments_from_samples(samples, horizon)
   end
 
-  defp future_h_rows(spec, horizon, opts, regressor_columns) when regressor_columns > 0 do
+  defp future_h_schedule(spec, horizon, opts, regressor_columns)
+       when regressor_columns > 0 do
     future_regressors =
       Keyword.get(opts, :future_regressors) ||
         raise ArgumentError,
@@ -512,18 +512,22 @@ defmodule BstsNx.Applications.AnomalyDetector do
 
     spec
     |> ModelBuilder.build_future_h(future_t, regressor_columns)
-    |> Enum.map(&BstsNx.Utils.h_to_row_tensor/1)
+    |> ObservationSchedule.from_forward()
   end
 
-  defp future_h_rows(spec, horizon, _opts, _regressor_columns) do
-    static_h =
-      case spec.h do
-        list when is_list(list) -> List.last(list)
-        %Nx.Tensor{} = h_t -> h_t
-      end
+  defp future_h_schedule(spec, horizon, _opts, _regressor_columns) do
+    state_dim = Nx.axis_size(spec.f, 0)
+    schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
 
-    h_row = BstsNx.Utils.h_to_row_tensor(static_h)
-    List.duplicate(h_row, horizon)
+    case ObservationSchedule.kind(schedule) do
+      :time_varying ->
+        ObservationSchedule.repeat_last(schedule, horizon)
+
+      :static ->
+        schedule
+        |> ObservationSchedule.tensor(horizon)
+        |> ObservationSchedule.time_varying()
+    end
   end
 
   defp normalize_future_regressors!(future_regressors, horizon, regressor_columns) do

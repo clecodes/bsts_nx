@@ -605,8 +605,11 @@ defmodule BstsNx.GibbsSampler do
     q_matrix = Structured.build_initial_q(spec.q_specs, state_dim)
     r_var = to_tensor(spec.obs_var)
 
-    # Normalize H to a per-timestep list for residual computation
-    h_list = Structured.normalize_h(spec.h, t)
+    # Materialize the model's observation schedule once for the sampler.
+    h_list =
+      spec.h
+      |> BstsNx.ObservationSchedule.from_model_spec(t, state_dim)
+      |> BstsNx.ObservationSchedule.matrices(t)
 
     case spec.regression do
       %{mode: :spike_and_slab} = regression ->

@@ -13,15 +13,16 @@ defmodule BstsNx.KalmanFilter do
   {z₁, …, z_T} the filter yields posterior state estimates and
   covariances {x̂₁, …, x̂_T}.
 
-  The functions in this module accept scalars, lists or Nx tensors
-  for the transition matrix `F`, observation matrix `H`, process
-  covariance `Q` and observation covariance `R`.  Internally
-  everything is converted to Nx tensors for computation.  See
-  `filter/7` for the public API.
+  The functions in this module accept scalars, lists or Nx tensors for the
+  transition matrix `F`, process covariance `Q`, and observation covariance
+  `R`. The observation mapping `H` additionally accepts an explicit
+  `BstsNx.ObservationSchedule`. Internally everything is converted to Nx
+  tensors for computation. See `filter/7` for the public API.
   """
 
   import Nx, only: [dot: 2, transpose: 1, add: 2, subtract: 2]
   import BstsNx.Utils, only: [to_tensor: 1, safe_solve: 2, missing_observation?: 1]
+  alias BstsNx.ObservationSchedule
   # Require Nx.Defn for compiled implementations
   require Nx.Defn
 
@@ -59,7 +60,7 @@ defmodule BstsNx.KalmanFilter do
   @spec filter(
           [number | list | Nx.t()],
           number | list | Nx.t(),
-          number | list | Nx.t(),
+          number | list | Nx.t() | ObservationSchedule.t(),
           number | list | Nx.t(),
           number | list | Nx.t(),
           number | list | Nx.t(),
@@ -91,7 +92,7 @@ defmodule BstsNx.KalmanFilter do
   @spec filter_with_pred(
           [number | list | Nx.t()],
           number | list | Nx.t(),
-          number | list | Nx.t(),
+          number | list | Nx.t() | ObservationSchedule.t(),
           number | list | Nx.t(),
           number | list | Nx.t(),
           number | list | Nx.t(),
@@ -110,11 +111,13 @@ defmodule BstsNx.KalmanFilter do
     if obs_list == [] do
       {[], []}
     else
-      # Determine H per time step.  If `h` is scalar or a constant matrix,
-      # replicate for each step.  If `h` is a tensor whose first axis matches
-      # the number of observations, materialize the time-varying rows without
-      # per-step slice calls.
-      h_series = normalize_h_series(h, obs_list)
+      steps = length(obs_list)
+
+      h_series =
+        h
+        |> ObservationSchedule.from_kalman_filter(steps, observation_dim(obs_list))
+        |> ObservationSchedule.matrices(steps)
+        |> Enum.map(&squeeze_scalar_observation_matrix/1)
 
       # zip observations and h series
       zipped = Enum.zip(obs_list, h_series)
@@ -252,7 +255,7 @@ defmodule BstsNx.KalmanFilter do
   @spec filter_defn(
           Nx.t(),
           number | Nx.t(),
-          number | Nx.t(),
+          number | Nx.t() | ObservationSchedule.t(),
           number | Nx.t(),
           number | Nx.t(),
           number,
@@ -262,32 +265,15 @@ defmodule BstsNx.KalmanFilter do
     type = {:f, 64}
     obs_t = Nx.as_type(observations, type)
 
-    # wrapper to ensure h is a vector of same length as observations.  Allows constant or vector h.
     t = Nx.axis_size(obs_t, 0)
     f_t = to_tensor(f) |> Nx.as_type(type)
-    # convert h to vector: if scalar, broadcast; otherwise accept a length-t vector
-    # or a {t, 1} column vector for convenience.
+
     h_vec =
-      cond do
-        is_number(h) ->
-          Nx.broadcast(to_tensor(h) |> Nx.as_type(type), {t})
-
-        match?(%Nx.Tensor{}, h) and Nx.rank(h) == 0 ->
-          Nx.broadcast(Nx.as_type(h, type), {t})
-
-        match?(%Nx.Tensor{}, h) and Nx.rank(h) == 1 and Nx.axis_size(h, 0) == t ->
-          Nx.as_type(h, type)
-
-        match?(%Nx.Tensor{}, h) and Nx.rank(h) == 2 and Nx.shape(h) == {t, 1} ->
-          h |> Nx.as_type(type) |> Nx.squeeze(axes: [1])
-
-        match?(%Nx.Tensor{}, h) ->
-          raise ArgumentError,
-                "h must be scalar, rank-1 length #{t}, or rank-2 shape {#{t}, 1} for filter_defn/7"
-
-        true ->
-          raise ArgumentError, "h must be a scalar or a tensor of length equal to observations"
-      end
+      h
+      |> ObservationSchedule.from_filter_defn(t)
+      |> ObservationSchedule.tensor(t)
+      |> Nx.squeeze(axes: [1, 2])
+      |> Nx.as_type(type)
 
     # convert q, r, x0, p0 to scalar tensors outside defn
     q_t = to_tensor(q) |> Nx.as_type(type)
@@ -315,7 +301,7 @@ defmodule BstsNx.KalmanFilter do
   @spec filter_defn_multi(
           Nx.t(),
           number | Nx.t(),
-          number | Nx.t(),
+          number | Nx.t() | ObservationSchedule.t(),
           number | Nx.t(),
           number | Nx.t(),
           number | Nx.t(),
@@ -328,7 +314,14 @@ defmodule BstsNx.KalmanFilter do
     f_t = to_tensor(f) |> Nx.as_type(type)
     x0_t = to_tensor(x0) |> Nx.flatten() |> Nx.as_type(type)
     n = Nx.axis_size(x0_t, 0)
-    h_t = normalize_h_multi(h, t, n) |> Nx.as_type(type)
+
+    h_t =
+      h
+      |> ObservationSchedule.from_filter_defn_multi(t, n)
+      |> ObservationSchedule.tensor(t)
+      |> Nx.squeeze(axes: [1])
+      |> Nx.as_type(type)
+
     q_t = q |> to_tensor() |> ensure_square_matrix_for_multi(n, "q") |> Nx.as_type(type)
     p0_t = p0 |> to_tensor() |> ensure_square_matrix_for_multi(n, "p0") |> Nx.as_type(type)
     r_t = to_tensor(r) |> squeeze_1x1() |> Nx.as_type(type)
@@ -444,110 +437,12 @@ defmodule BstsNx.KalmanFilter do
     {xs_out, ps_out}
   end
 
-  # Normalizes the observation matrix `h` into a list of per-time-step tensors.
-  #
-  # Supports:
-  #   * scalar h (broadcast)
-  #   * list of per-step h entries
-  #   * tensor h:
-  #       - rank 1: time-varying scalar/row coefficients of length T
-  #       - rank 2:
-  #           - static matrix (default)
-  #           - time-varying rows when observations are scalar and shape {T, n}
-  #       - rank >= 3: time-varying matrices with first axis T
-  #
-  # Row matrices ({1, n}) are squeezed to vectors ({n}) for scalar-observation
-  # paths, preserving compatibility with scalar update code.
-  defp normalize_h_series(h, obs_list) do
-    t_len = length(obs_list)
-    obs_dim = observation_dim(obs_list)
-
-    h_series =
-      cond do
-        is_number(h) or (match?(%Nx.Tensor{}, h) and Nx.rank(h) == 0) ->
-          Enum.map(0..(t_len - 1), fn _ -> to_tensor(h) end)
-
-        is_list(h) ->
-          h_list = Enum.map(h, &to_tensor/1)
-
-          if length(h_list) != t_len do
-            raise ArgumentError,
-                  "observation matrix length must match observations length"
-          end
-
-          h_list
-
-        match?(%Nx.Tensor{}, h) ->
-          rank = Nx.rank(h)
-          len = Nx.axis_size(h, 0)
-
-          cond do
-            rank == 1 ->
-              if obs_dim != 1 do
-                raise ArgumentError,
-                      "rank-1 observation matrix h implies scalar observations, got observation dimension #{obs_dim}"
-              end
-
-              if len != t_len do
-                raise ArgumentError,
-                      "observation matrix length must match observations length"
-              end
-
-              # Time-varying scalar coefficients.
-              h_type = Nx.type(h)
-              h |> Nx.to_flat_list() |> Enum.map(&Nx.tensor(&1, type: h_type))
-
-            rank == 2 and obs_dim == 1 and len == t_len ->
-              # Scalar-observation time-varying H encoded as {T, n}
-              h |> Nx.to_batched(1) |> Enum.map(&Nx.squeeze(&1, axes: [0]))
-
-            rank == 2 ->
-              # Rank-2 tensors are static observation matrices by default.
-              # This avoids misclassifying static multivariate H matrices when
-              # rows(H) == T by coincidence. The scalar time-varying case
-              # (len == t_len) is handled by the clause above, so by the time we
-              # reach here a scalar-observation static H must be a single {1, n}
-              # row; any other row count is ambiguous.
-              cond do
-                obs_dim == 1 and len != 1 ->
-                  raise ArgumentError,
-                        "rank-2 observation matrix with #{len} rows is ambiguous for " <>
-                          "#{t_len} scalar observations; pass a {1, n} row for a static H " <>
-                          "or a {#{t_len}, n} matrix for time-varying H"
-
-                obs_dim != 1 and len != obs_dim ->
-                  raise ArgumentError,
-                        "static observation matrix row count #{len} must match observation dimension #{obs_dim}"
-
-                true ->
-                  :ok
-              end
-
-              h_t = to_tensor(h)
-              Enum.map(0..(t_len - 1), fn _ -> h_t end)
-
-            len == t_len ->
-              # Rank-3+ time-varying matrix H_t over first axis
-              h |> Nx.to_batched(1) |> Enum.map(&Nx.squeeze(&1, axes: [0]))
-
-            true ->
-              raise ArgumentError,
-                    "observation matrix H with rank #{rank} and first axis #{len} " <>
-                      "is ambiguous for #{t_len} observations; pass a rank-2 matrix " <>
-                      "for a static H, or ensure the first axis equals the number of observations"
-          end
-
-        true ->
-          raise ArgumentError, "invalid h: must be number, list or Nx tensor"
-      end
-
-    Enum.map(h_series, fn h_i ->
-      if Nx.rank(h_i) == 2 and Nx.axis_size(h_i, 0) == 1 do
-        Nx.squeeze(h_i, axes: [0])
-      else
-        h_i
-      end
-    end)
+  defp squeeze_scalar_observation_matrix(%Nx.Tensor{} = h) do
+    case Nx.shape(h) do
+      {1, 1} -> Nx.squeeze(h)
+      {1, _state_dim} -> Nx.squeeze(h, axes: [0])
+      _shape -> h
+    end
   end
 
   # Squeezes trivial {1,1} matrices or {1} vectors to scalars
@@ -572,57 +467,6 @@ defmodule BstsNx.KalmanFilter do
       true ->
         raise ArgumentError,
               "expected square matrix shape {#{n}, #{n}}, got: #{inspect(Nx.shape(t))}"
-    end
-  end
-
-  defp normalize_h_multi(h, t, n) when is_number(h) do
-    if n != 1 do
-      raise ArgumentError,
-            "scalar h is only valid for one-dimensional state, got state dimension #{n}"
-    end
-
-    Nx.broadcast(Nx.tensor(h), {t, 1})
-  end
-
-  defp normalize_h_multi(%Nx.Tensor{} = h, t, n) do
-    cond do
-      Nx.rank(h) == 0 and n == 1 ->
-        Nx.broadcast(h, {t, 1})
-
-      Nx.rank(h) == 1 and Nx.axis_size(h, 0) == n ->
-        Nx.broadcast(h, {t, n})
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {1, n} ->
-        Nx.broadcast(Nx.squeeze(h, axes: [0]), {t, n})
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {t, n} ->
-        h
-
-      Nx.rank(h) == 3 and Nx.shape(h) == {t, 1, n} ->
-        Nx.squeeze(h, axes: [1])
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {n, 1} and n == 1 ->
-        Nx.broadcast(Nx.reshape(h, {1}), {t, 1})
-
-      true ->
-        raise ArgumentError,
-              "h must be shape {#{n}}, {1, #{n}}, or {#{t}, #{n}} for filter_defn_multi/7, got: #{inspect(Nx.shape(h))}"
-    end
-  end
-
-  defp normalize_h_multi(h, t, n) when is_list(h) do
-    h_t = Nx.tensor(h)
-
-    cond do
-      Nx.rank(h_t) == 1 and Nx.axis_size(h_t, 0) == n ->
-        Nx.broadcast(h_t, {t, n})
-
-      Nx.rank(h_t) == 2 and Nx.shape(h_t) == {t, n} ->
-        h_t
-
-      true ->
-        raise ArgumentError,
-              "list h must normalize to shape {#{n}} or {#{t}, #{n}} for filter_defn_multi/7"
     end
   end
 

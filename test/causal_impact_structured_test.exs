@@ -3,6 +3,7 @@ defmodule BstsNx.CausalImpactStructuredTest do
 
   alias BstsNx.CausalImpact
   alias BstsNx.Components
+  alias BstsNx.ObservationSchedule
 
   @compiled_backend? match?(EMLX.Backend, Nx.default_backend()) or
                        match?({EMLX.Backend, _}, Nx.default_backend()) or
@@ -14,6 +15,29 @@ defmodule BstsNx.CausalImpactStructuredTest do
   # ── Basic structure and API ────────────────────────────────────────────
 
   describe "estimate_structured/5 with local_level_spec" do
+    test "slices an explicit schedule across pre and post periods" do
+      observations = Enum.map(1..8, &(&1 * 1.0))
+
+      spec =
+        Components.local_level_spec(initial_state: 1.0)
+        |> Map.put(
+          :h,
+          ObservationSchedule.time_varying(Nx.tensor(Enum.map(1..8, fn _ -> [1.0] end)))
+        )
+
+      result =
+        CausalImpact.estimate_structured(observations, {1, 5}, {6, 8}, spec,
+          num_samples: 1,
+          burn_in: 0,
+          seed: 42,
+          fused: false
+        )
+
+      assert length(result.actual) == 3
+      assert length(result.counterfactual) == 1
+      assert Enum.all?(result.counterfactual, &(length(&1) == 3))
+    end
+
     test "returns expected result structure" do
       :rand.seed(:exsss, {100, 101, 102})
       pre = Enum.map(1..40, fn _ -> 50.0 + :rand.normal() * 2 end)

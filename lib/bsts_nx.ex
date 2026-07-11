@@ -16,6 +16,7 @@ defmodule BstsNx do
     * `BstsNx.GibbsSampler` — MCMC sampling for state-space models
     * `BstsNx.CausalImpact` — Counterfactual-based causal inference
     * `BstsNx.Components` — Model building blocks (trend, seasonal, regression)
+    * `BstsNx.ObservationSchedule` — Explicit static or time-varying observation mappings
     * `BstsNx.Diagnostics` — MCMC convergence diagnostics (R-hat, ESS)
 
   ## High-Level APIs

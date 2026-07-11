@@ -3,6 +3,7 @@ defmodule BstsNx.ModelBuilderTest do
 
   alias BstsNx.Components
   alias BstsNx.ModelBuilder
+  alias BstsNx.ObservationSchedule
 
   describe "coerce_obs/1" do
     test "preserves missing observations as NaN sentinels" do
@@ -312,6 +313,33 @@ defmodule BstsNx.ModelBuilderTest do
 
       assert Nx.type(first_h) == {:f, 64}
       assert List.last(Nx.to_flat_list(first_h)) == sentinel
+    end
+
+    test "accepts an explicit schedule with a stable structural prefix" do
+      regressors = Nx.tensor([[1.0], [2.0], [3.0]], type: {:f, 64})
+      {spec, :structured} = ModelBuilder.build_spec([1.0, 2.0, 3.0], regressors: regressors)
+
+      schedule =
+        ObservationSchedule.time_varying(
+          Nx.tensor(
+            [
+              [1.0, 0.0, 1.0],
+              [1.0, 0.0, 2.0],
+              [1.0, 0.0, 3.0]
+            ],
+            type: {:f, 64}
+          )
+        )
+
+      future_h =
+        spec
+        |> Map.put(:h, schedule)
+        |> ModelBuilder.build_future_h(Nx.tensor([[4.0], [5.0]], type: {:f, 64}), 1)
+
+      assert Enum.map(future_h, &Nx.to_flat_list/1) == [
+               [1.0, 0.0, 4.0],
+               [1.0, 0.0, 5.0]
+             ]
     end
 
     test "rejects mismatched future regressor columns" do

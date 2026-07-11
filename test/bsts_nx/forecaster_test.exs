@@ -2,7 +2,7 @@ defmodule BstsNx.ForecasterTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
 
-  alias BstsNx.Forecaster
+  alias BstsNx.{Components, Forecaster, ObservationSchedule}
 
   describe "fit/2 and predict/2" do
     test "scalar model fit and predict" do
@@ -287,6 +287,31 @@ defmodule BstsNx.ForecasterTest do
       assert is_map(decomp)
       assert length(decomp.fitted) == 14
       assert length(decomp.states) == 14
+    end
+
+    test "decomposes and projects a hand-built fit with an explicit schedule" do
+      schedule = ObservationSchedule.time_varying(Nx.tensor([[1.0], [0.5]]))
+      spec = Components.local_level_spec() |> Map.put(:h, schedule)
+
+      fit_result = %{
+        method: :structured,
+        posterior_samples: [
+          %{
+            states: [Nx.tensor([1.0]), Nx.tensor([2.0])],
+            q_matrix: Nx.tensor([[0.0]]),
+            obs_var: Nx.tensor(0.0)
+          }
+        ],
+        spec: spec,
+        training_length: 2,
+        n_regression_dims: 0
+      }
+
+      decomposition = Forecaster.decompose(fit_result)
+      forecast = Forecaster.predict(fit_result, horizon: 2, seed: 42)
+
+      assert decomposition.fitted == [1.0, 1.0]
+      assert forecast.mean == [1.0, 1.0]
     end
   end
 

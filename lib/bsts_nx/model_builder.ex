@@ -12,6 +12,7 @@ defmodule BstsNx.ModelBuilder do
   alias BstsNx.Components
   alias BstsNx.CovariateSelection
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
 
   @default_initial_cov 10.0
   @analysis_passthrough_opts [
@@ -394,36 +395,38 @@ defmodule BstsNx.ModelBuilder do
             "future_regressors columns (#{p}) must match training regressors (#{n_regression_dims})"
     end
 
-    static_h =
-      case spec.h do
-        list when is_list(list) ->
-          rows = Enum.map(list, &BstsNx.Utils.h_to_row_tensor/1)
+    schedule = ObservationSchedule.from_model_spec(spec.h, n_state)
 
-          static_rows =
-            Enum.map(rows, fn h_row ->
-              Nx.slice(h_row, [0], [n_non_reg])
-            end)
-
-          [first_static | rest_static] = static_rows
-
-          varying_non_reg? =
-            Enum.any?(rest_static, fn h_row ->
-              Nx.all_close(h_row, first_static, atol: 1.0e-10, rtol: 1.0e-10)
-              |> Nx.to_number() == 0
-            end)
-
-          if varying_non_reg? do
-            raise ArgumentError,
-                  "build_future_h/3 requires a time-invariant non-regression H portion; " <>
-                    "pass a model spec with static trend/seasonal observation mapping"
-          end
-
-          Nx.reshape(first_static, {1, n_non_reg})
-
-        %Nx.Tensor{} = h ->
-          h_row = BstsNx.Utils.h_to_row_tensor(h)
-          Nx.reshape(Nx.slice(h_row, [0], [n_non_reg]), {1, n_non_reg})
+    training_steps =
+      case ObservationSchedule.steps(schedule) do
+        :unbounded -> 1
+        steps -> steps
       end
+
+    static_rows =
+      schedule
+      |> ObservationSchedule.matrices(training_steps)
+      |> Enum.map(fn matrix ->
+        matrix
+        |> Nx.squeeze(axes: [0])
+        |> Nx.slice([0], [n_non_reg])
+      end)
+
+    [first_static | rest_static] = static_rows
+
+    varying_non_reg? =
+      Enum.any?(rest_static, fn h_row ->
+        Nx.all_close(h_row, first_static, atol: 1.0e-10, rtol: 1.0e-10)
+        |> Nx.to_number() == 0
+      end)
+
+    if varying_non_reg? do
+      raise ArgumentError,
+            "build_future_h/3 requires a time-invariant non-regression H portion; " <>
+              "pass a model spec with static trend/seasonal observation mapping"
+    end
+
+    static_h = Nx.reshape(first_static, {1, n_non_reg})
 
     static_h_batched = Nx.broadcast(static_h, {horizon, n_non_reg})
     combined = Nx.concatenate([static_h_batched, future_t], axis: 1)

@@ -324,16 +324,6 @@ defmodule BstsNx.Utils do
   end
 
   @doc """
-  Converts an observation-row tensor into a flat row vector.
-
-  Accepts either `{1, n}` or `{n}` and returns `{n}`.
-  """
-  @spec h_to_row_tensor(Nx.t()) :: Nx.t()
-  def h_to_row_tensor(%Nx.Tensor{} = h_t) do
-    if Nx.rank(h_t) == 2, do: Nx.squeeze(h_t, axes: [0]), else: Nx.flatten(h_t)
-  end
-
-  @doc """
   Extracts a single element on the time axis from a tensor `{t, ...}`.
   """
   @spec take_time_slice_at(Nx.t(), non_neg_integer()) :: Nx.t()

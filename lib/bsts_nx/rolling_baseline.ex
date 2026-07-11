@@ -30,6 +30,7 @@ defmodule BstsNx.RollingBaseline do
   alias BstsNx.Diagnostics
   alias BstsNx.GibbsSampler
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   import Nx.Defn
 
   @default_num_seasons 96
@@ -252,7 +253,15 @@ defmodule BstsNx.RollingBaseline do
     post_regressors = Keyword.get(opts, :post_regressors)
     n_reg = Map.get(fit_result, :n_regression_dims, 0)
 
-    h_series = build_h_for_counterfactual(spec.h, n_state, n_reg, post_regressors, horizon)
+    h_schedule =
+      spec.h
+      |> ObservationSchedule.from_model_spec(n_state)
+      |> build_h_for_counterfactual(n_state, n_reg, post_regressors, horizon)
+
+    h_steps =
+      h_schedule
+      |> ObservationSchedule.tensor(horizon)
+      |> Nx.squeeze(axes: [1])
 
     per_sample =
       Enum.map(samples, fn sample ->
@@ -271,13 +280,7 @@ defmodule BstsNx.RollingBaseline do
         obs_var = Nx.to_number(sample.obs_var)
 
         {means, vars} =
-          case h_series do
-            %Nx.Tensor{} = h_row ->
-              forward_simulate(final_state, final_cov, spec.f, h_row, q_matrix, horizon)
-
-            h_list when is_list(h_list) ->
-              forward_simulate_h(final_state, final_cov, spec.f, h_list, q_matrix, horizon)
-          end
+          forward_simulate_defn(final_state, final_cov, spec.f, h_steps, q_matrix)
 
         {Nx.as_type(means, {:f, 64}), Nx.as_type(vars, {:f, 64}), obs_var}
       end)
@@ -493,31 +496,6 @@ defmodule BstsNx.RollingBaseline do
 
   # -- Private helpers --
 
-  defp forward_simulate(state, cov, f, h_row, q_matrix, horizon) do
-    h_vec = Nx.flatten(h_row)
-    h_steps = Nx.broadcast(h_vec, {horizon, Nx.axis_size(h_vec, 0)})
-    forward_simulate_defn(state, cov, f, h_steps, q_matrix)
-  end
-
-  # Forward-simulates with per-step time-varying H (list of {1, n_state} tensors).
-  defp forward_simulate_h(state, cov, f, h_list, q_matrix, _horizon) do
-    h_steps = h_steps_tensor(h_list)
-    forward_simulate_defn(state, cov, f, h_steps, q_matrix)
-  end
-
-  defp h_steps_tensor(h_list) do
-    stacked = Nx.stack(h_list)
-    horizon = Nx.axis_size(stacked, 0)
-
-    case Nx.rank(stacked) do
-      2 ->
-        stacked
-
-      3 ->
-        Nx.reshape(stacked, {horizon, Nx.axis_size(stacked, 2)})
-    end
-  end
-
   defnp forward_simulate_defn(state, cov, f, h_steps, q_matrix) do
     x0 = Nx.flatten(state)
     type = Nx.type(x0)
@@ -552,37 +530,39 @@ defmodule BstsNx.RollingBaseline do
     {means_out, variances_out}
   end
 
-  # Builds the H observation matrix/series for counterfactual forward simulation.
-  # Returns either a static {1, n_state} tensor or a list of {1, n_state} tensors.
-  defp build_h_for_counterfactual(h, _n_state, 0, nil, horizon) when is_list(h) do
-    # Non-regression time-varying H: replicate last entry for forecast
-    List.duplicate(List.last(h), horizon)
+  defp build_h_for_counterfactual(schedule, n_state, n_reg, post_regressors, horizon) do
+    case {ObservationSchedule.kind(schedule), n_reg, post_regressors} do
+      {:static, 0, nil} ->
+        schedule
+        |> ObservationSchedule.tensor(horizon)
+        |> ObservationSchedule.time_varying()
+
+      {:static, n_reg, post_regressors} ->
+        message =
+          if post_regressors != nil do
+            "RollingBaseline.counterfactual/3 received :post_regressors but the model has static H. " <>
+              "Build the spec with :regressors to enable regression."
+          else
+            "RollingBaseline.counterfactual/3: model has static H but n_regression_dims=#{n_reg}. " <>
+              "This is inconsistent — regression models should have time-varying H."
+          end
+
+        raise ArgumentError, message
+
+      {:time_varying, 0, nil} ->
+        ObservationSchedule.repeat_last(schedule, horizon)
+
+      {:time_varying, _n_reg, nil} ->
+        raise ArgumentError,
+              "RollingBaseline.counterfactual/3 requires :post_regressors when the model has " <>
+                "regression (n_regression_dims > 0). Provide a {horizon, p} tensor."
+
+      {:time_varying, _n_reg, _post_regressors} ->
+        build_regression_schedule(schedule, n_state, n_reg, post_regressors, horizon)
+    end
   end
 
-  defp build_h_for_counterfactual(h, _n_state, _n_reg, nil, _horizon) when is_list(h) do
-    raise ArgumentError,
-          "RollingBaseline.counterfactual/3 requires :post_regressors when the model has " <>
-            "regression (n_regression_dims > 0). Provide a {horizon, p} tensor."
-  end
-
-  defp build_h_for_counterfactual(%Nx.Tensor{} = h, _n_state, 0, nil, _horizon) do
-    h
-  end
-
-  defp build_h_for_counterfactual(%Nx.Tensor{} = _h, _n_state, n_reg, post_regressors, _horizon) do
-    msg =
-      if post_regressors != nil do
-        "RollingBaseline.counterfactual/3 received :post_regressors but the model has static H. " <>
-          "Build the spec with :regressors to enable regression."
-      else
-        "RollingBaseline.counterfactual/3: model has static H but n_regression_dims=#{n_reg}. " <>
-          "This is inconsistent — regression models should have time-varying H."
-      end
-
-    raise ArgumentError, msg
-  end
-
-  defp build_h_for_counterfactual(h, n_state, n_reg, post_regressors, horizon) do
+  defp build_regression_schedule(schedule, n_state, n_reg, post_regressors, horizon) do
     {post_regressors_t, p_post} = normalize_regressors!(post_regressors, horizon)
 
     n_reg_effective =
@@ -605,17 +585,16 @@ defmodule BstsNx.RollingBaseline do
 
     n_structural = n_state - n_reg_effective
 
-    h0 =
-      case h do
-        list when is_list(list) -> List.last(list)
-        %Nx.Tensor{} = h_tensor -> h_tensor
-      end
+    [h0] =
+      schedule
+      |> ObservationSchedule.repeat_last(1)
+      |> ObservationSchedule.matrices(1)
 
     structural_h = Nx.slice(h0, [0, 0], [1, n_structural])
     structural_h_batched = Nx.broadcast(structural_h, {horizon, n_structural})
     combined = Nx.concatenate([structural_h_batched, post_regressors_t], axis: 1)
 
-    BstsNx.Utils.tensor_rows_to_row_matrices(combined)
+    ObservationSchedule.time_varying(combined)
   end
 
   # Splits :regressors from opts into pre-period (for build_spec/fit) and

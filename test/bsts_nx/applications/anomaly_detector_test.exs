@@ -3,8 +3,30 @@ defmodule BstsNx.Applications.AnomalyDetectorTest do
 
   alias BstsNx.Applications.AnomalyDetector
   alias BstsNx.Components
+  alias BstsNx.ObservationSchedule
 
   describe "fit/2 and score/2 with MCMC" do
+    test "fits and scores a custom model with an explicit schedule" do
+      observations = [10.0, 11.0, 12.0]
+
+      spec =
+        Components.local_level_spec(initial_state: 10.0)
+        |> Map.put(:h, ObservationSchedule.time_varying(Nx.tensor([[1.0], [1.0], [0.5]])))
+
+      detector =
+        AnomalyDetector.fit(observations,
+          model_spec: spec,
+          num_samples: 1,
+          burn_in: 0,
+          seed: 42
+        )
+
+      scores = AnomalyDetector.score(detector, observations)
+
+      assert length(detector.posterior_mean) == 3
+      assert length(scores) == 3
+    end
+
     test "fits baseline and scores normal data" do
       :rand.seed(:exsss, {100, 101, 102})
       normal_data = Enum.map(1..30, fn _ -> 100.0 + :rand.normal() * 2 end)

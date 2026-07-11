@@ -26,6 +26,7 @@ defmodule BstsNx.CausalImpact do
   alias BstsNx.Forward
   alias BstsNx.GibbsSampler
   alias BstsNx.ModelBuilder
+  alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
   import BstsNx.Utils, only: [split_key_at: 2]
 
@@ -581,14 +582,20 @@ defmodule BstsNx.CausalImpact do
 
       masked_obs = mask_observations_at_indices(obs_tensor, t, valid_indices)
 
-      h_tensor = normalize_structured_h_for_filter(spec.h, t, state_dim)
+      observation_schedule =
+        ObservationSchedule.from_structured_filter(spec.h, t, state_dim)
+
+      h_tensor =
+        observation_schedule
+        |> ObservationSchedule.tensor(t)
+        |> Nx.squeeze(axes: [1])
 
       # Filter
       {filt_xs, filt_ps} =
         BstsNx.KalmanFilter.filter_defn_multi(
           masked_obs,
           spec.f,
-          h_tensor,
+          observation_schedule,
           q_matrix,
           r_tensor,
           x0,
@@ -870,45 +877,6 @@ defmodule BstsNx.CausalImpact do
     end
   end
 
-  defp normalize_structured_h_for_filter(h, t, state_dim) when is_list(h) do
-    h_rows = h |> Enum.map(&BstsNx.Utils.h_to_row_tensor/1) |> Nx.stack()
-
-    cond do
-      Nx.axis_size(h_rows, 0) == t ->
-        h_rows
-
-      Nx.axis_size(h_rows, 0) == 1 ->
-        Nx.broadcast(Nx.squeeze(h_rows, axes: [0]), {t, state_dim})
-
-      true ->
-        raise ArgumentError,
-              "structured model H covers #{Nx.axis_size(h_rows, 0)} steps, but observations require #{t}"
-    end
-  end
-
-  defp normalize_structured_h_for_filter(%Nx.Tensor{} = h, t, state_dim) do
-    cond do
-      Nx.rank(h) == 0 and state_dim == 1 ->
-        Nx.broadcast(h, {t, 1})
-
-      Nx.rank(h) == 1 and Nx.axis_size(h, 0) == state_dim ->
-        Nx.broadcast(h, {t, state_dim})
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {1, state_dim} ->
-        Nx.broadcast(Nx.squeeze(h, axes: [0]), {t, state_dim})
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {t, state_dim} ->
-        h
-
-      Nx.rank(h) == 3 and Nx.shape(h) == {t, 1, state_dim} ->
-        Nx.squeeze(h, axes: [1])
-
-      true ->
-        raise ArgumentError,
-              "h must be shape {#{state_dim}}, {1, #{state_dim}}, or {#{t}, #{state_dim}} for structured filter, got: #{inspect(Nx.shape(h))}"
-    end
-  end
-
   defp structured_smoother_cross_covariance_sum(valid_indices, h_tensor, filt_ps, sps, f, q) do
     case valid_indices do
       [] ->
@@ -964,50 +932,32 @@ defmodule BstsNx.CausalImpact do
     end)
   end
 
-  # Returns a copy of spec with H sliced for the pre-period.
-  # Handles: list of per-step tensors, static tensor (rank <= 2), and
-  # time-varying tensor (rank 3, shape {t, ...}).
   defp slice_spec_h(%BstsNx.ModelSpec{} = spec, start_idx, count, state_dim) do
-    case spec.h do
-      list when is_list(list) ->
-        %{spec | h: Enum.slice(list, start_idx, count)}
+    schedule =
+      spec.h
+      |> ObservationSchedule.from_model_spec(state_dim)
+      |> ObservationSchedule.slice(start_idx, count)
 
-      %Nx.Tensor{} = h ->
-        if time_varying_h_tensor?(h, state_dim) do
-          %{spec | h: Nx.slice_along_axis(h, start_idx, count, axis: 0)}
-        else
-          spec
-        end
-    end
+    %{spec | h: schedule}
   end
 
-  # Returns a list of H tensors for the post-period forward simulation.
-  # Handles: list of per-step tensors, static tensor (rank <= 2), and
-  # time-varying tensor (rank 3, shape {t, ...}).
   defp post_period_h(h, post_start_0based, n_post, state_dim) do
-    case h do
-      list when is_list(list) ->
-        require_h_coverage!(length(list), post_start_0based, n_post)
-        Enum.slice(list, post_start_0based, n_post)
+    schedule = ObservationSchedule.from_model_spec(h, state_dim)
 
-      %Nx.Tensor{} = t ->
-        if time_varying_h_tensor?(t, state_dim) do
-          require_h_coverage!(Nx.axis_size(t, 0), post_start_0based, n_post)
-
-          # Slice the time axis then split into a list of per-step tensors
-          sliced = Nx.slice_along_axis(t, post_start_0based, n_post, axis: 0)
-          Enum.map(0..(n_post - 1), fn i -> BstsNx.Utils.take_time_slice_at(sliced, i) end)
-        else
-          List.duplicate(t, n_post)
-        end
+    if ObservationSchedule.kind(schedule) == :time_varying do
+      require_h_coverage!(ObservationSchedule.steps(schedule), post_start_0based, n_post)
     end
-  end
 
-  defp time_varying_h_tensor?(%Nx.Tensor{} = h, state_dim) do
-    case Nx.rank(h) do
-      2 -> Nx.axis_size(h, 0) > 1 and Nx.axis_size(h, 1) == state_dim
-      rank when rank >= 3 -> true
-      _ -> false
+    selected = ObservationSchedule.slice(schedule, post_start_0based, n_post)
+
+    case ObservationSchedule.kind(selected) do
+      :time_varying ->
+        selected
+
+      :static ->
+        selected
+        |> ObservationSchedule.tensor(n_post)
+        |> ObservationSchedule.time_varying()
     end
   end
 

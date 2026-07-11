@@ -17,6 +17,7 @@ defmodule BstsNx.Components do
   """
 
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   require Logger
 
   @doc """
@@ -479,13 +480,14 @@ defmodule BstsNx.Components do
   @spec compose_specs(ModelSpec.t(), ModelSpec.t()) :: ModelSpec.t()
   def compose_specs(%ModelSpec{} = spec1, %ModelSpec{} = spec2) do
     n1 = Nx.axis_size(spec1.f, 0)
+    n2 = Nx.axis_size(spec2.f, 0)
     warn_if_observation_priors_differ(spec1, spec2)
 
     # Block-diagonal F
     f = BstsNx.StateSpace.block_diag([spec1.f, spec2.f])
 
     # Compose H (handle mixed static/time-varying)
-    h = compose_h(spec1.h, spec2.h, n1)
+    h = compose_h(spec1.h, spec2.h, n1, n2)
 
     # Concatenate x0
     x0 = Nx.concatenate([Nx.flatten(spec1.x0), Nx.flatten(spec2.x0)])
@@ -546,52 +548,11 @@ defmodule BstsNx.Components do
     Map.put(regression, :start_dim, start_dim + n1)
   end
 
-  # Composes two H specifications. Each may be a tensor (static) or a list
-  # of tensors (time-varying). Returns a single static tensor or a list.
-  defp compose_h(h1, h2, _n1) when is_list(h1) and is_list(h2) do
-    if length(h1) != length(h2) do
-      raise ArgumentError,
-            "time-varying H lists must have same length (got #{length(h1)} and #{length(h2)})"
-    end
-
-    h1_stack = h1 |> Enum.map(&ensure_row/1) |> Nx.stack()
-    h2_stack = h2 |> Enum.map(&ensure_row/1) |> Nx.stack()
-
-    Nx.concatenate([h1_stack, h2_stack], axis: 2)
-    |> BstsNx.Utils.tensor_rows_to_row_matrices()
-  end
-
-  defp compose_h(%Nx.Tensor{} = h1, %Nx.Tensor{} = h2, _n1) do
-    Nx.concatenate([ensure_row(h1), ensure_row(h2)], axis: 1)
-  end
-
-  defp compose_h(%Nx.Tensor{} = h1, h2_list, _n1) when is_list(h2_list) do
-    h1_row = ensure_row(h1)
-    h2_stack = h2_list |> Enum.map(&ensure_row/1) |> Nx.stack()
-    t_len = Nx.axis_size(h2_stack, 0)
-    h1_stack = Nx.broadcast(h1_row, {t_len, Nx.axis_size(h1_row, 0), Nx.axis_size(h1_row, 1)})
-
-    Nx.concatenate([h1_stack, h2_stack], axis: 2)
-    |> BstsNx.Utils.tensor_rows_to_row_matrices()
-  end
-
-  defp compose_h(h1_list, %Nx.Tensor{} = h2, _n1) when is_list(h1_list) do
-    h2_row = ensure_row(h2)
-    h1_stack = h1_list |> Enum.map(&ensure_row/1) |> Nx.stack()
-    t_len = Nx.axis_size(h1_stack, 0)
-    h2_stack = Nx.broadcast(h2_row, {t_len, Nx.axis_size(h2_row, 0), Nx.axis_size(h2_row, 1)})
-
-    Nx.concatenate([h1_stack, h2_stack], axis: 2)
-    |> BstsNx.Utils.tensor_rows_to_row_matrices()
-  end
-
-  # Ensures a tensor is a {1, n} row matrix
-  defp ensure_row(%Nx.Tensor{} = t) do
-    case Nx.rank(t) do
-      0 -> Nx.reshape(t, {1, 1})
-      1 -> Nx.reshape(t, {1, Nx.axis_size(t, 0)})
-      2 -> t
-    end
+  defp compose_h(h1, h2, n1, n2) do
+    h1
+    |> ObservationSchedule.from_component(n1)
+    |> ObservationSchedule.compose(ObservationSchedule.from_component(h2, n2))
+    |> ObservationSchedule.to_model_spec()
   end
 
   # Builds the seasonal transition matrix of size dim × dim.

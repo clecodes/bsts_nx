@@ -60,6 +60,7 @@ defmodule BstsNx.Applications.DemandForecaster do
   alias BstsNx.Forward
   alias BstsNx.GibbsSampler
   alias BstsNx.ModelBuilder
+  alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
   import BstsNx.Utils, only: [split_key_at: 2]
 
@@ -320,17 +321,22 @@ defmodule BstsNx.Applications.DemandForecaster do
     end
   end
 
-  defp resolve_future_h(_spec, future_h, _horizon, _n_state) when is_list(future_h), do: future_h
+  defp resolve_future_h(_spec, future_h, _horizon, _n_state) when is_list(future_h) do
+    ObservationSchedule.from_forward(future_h)
+  end
 
-  defp resolve_future_h(spec, nil, horizon, _n_state) do
-    # No future regressors — use static H
-    h =
-      case spec.h do
-        list when is_list(list) -> List.last(list)
-        %Nx.Tensor{} = t -> t
-      end
+  defp resolve_future_h(spec, nil, horizon, n_state) do
+    schedule = ObservationSchedule.from_model_spec(spec.h, n_state)
 
-    List.duplicate(h, horizon)
+    case ObservationSchedule.kind(schedule) do
+      :time_varying ->
+        ObservationSchedule.repeat_last(schedule, horizon)
+
+      :static ->
+        schedule
+        |> ObservationSchedule.tensor(horizon)
+        |> ObservationSchedule.time_varying()
+    end
   end
 
   defp aggregate(trajectories, horizon, alpha) do
