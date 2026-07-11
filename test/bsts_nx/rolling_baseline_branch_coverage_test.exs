@@ -7,6 +7,15 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
   alias BstsNx.RollingBaseline
 
   describe "fit/3 guard and coercion branches" do
+    test "validates num_samples before burn_in" do
+      assert_raise ArgumentError, ~r/num_samples/, fn ->
+        RollingBaseline.fit([1.0, 2.0], Components.local_level_spec(),
+          num_samples: 0,
+          burn_in: -1
+        )
+      end
+    end
+
     test "rejects negative burn_in" do
       spec = Components.local_level_spec()
 

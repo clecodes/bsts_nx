@@ -2,7 +2,7 @@ defmodule BstsNx.RollingBaseline do
   @moduledoc """
   Rolling-window baseline estimation for TV spot attribution.
 
-  Wraps Components, GibbsSampler, and forward simulation into a
+  Wraps Components, shared MCMC fit preparation, and forward simulation into a
   fit -> predict workflow that produces counterfactual baselines
   compatible with `BstsNx.SpotAttributor.attribute/4`.
 
@@ -29,6 +29,7 @@ defmodule BstsNx.RollingBaseline do
   alias BstsNx.Components
   alias BstsNx.Diagnostics
   alias BstsNx.GibbsSampler
+  alias BstsNx.McmcFit
   alias BstsNx.ModelSpec
   alias BstsNx.ObservationSchedule
   import Nx.Defn
@@ -155,22 +156,17 @@ defmodule BstsNx.RollingBaseline do
 
     num_samples = Keyword.get(opts, :num_samples, @default_num_samples)
     burn_in = Keyword.get(opts, :burn_in, default_burn_in)
+    McmcFit.validate_num_samples!(num_samples: num_samples)
+    McmcFit.validate_burn_in!(burn_in)
 
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
-
-    if not is_integer(burn_in) or burn_in < 0 do
-      raise ArgumentError, "burn_in must be a non-negative integer, got: #{inspect(burn_in)}"
-    end
-
-    sampler_opts =
+    fit_opts =
       opts
       |> Keyword.take([:seed, :key, :thin])
+      |> Keyword.put(:num_samples, num_samples)
       |> Keyword.put(:burn_in, burn_in)
 
-    samples =
-      GibbsSampler.sample_structured(obs_list, effective_spec, num_samples, sampler_opts)
+    %McmcFit{posterior_samples: samples, spec: ^effective_spec, method: :structured} =
+      McmcFit.run(obs_list, effective_spec, fit_opts)
 
     last_sample = List.last(samples)
     final_states = last_sample.states

@@ -186,6 +186,30 @@ defmodule BstsNx.Applications.DemandForecasterTest do
       end
     end
 
+    test "validates num_samples before building the demand model" do
+      assert_raise ArgumentError, ~r/num_samples/, fn ->
+        DemandForecaster.forecast([1.0, 2.0],
+          horizon: 1,
+          num_samples: 0,
+          seasonality: 1
+        )
+      end
+    end
+
+    test "builds the demand model before validating downstream sampler controls" do
+      assert_raise ArgumentError, ~r/future regressors columns/, fn ->
+        DemandForecaster.forecast([1.0, 2.0],
+          horizon: 1,
+          num_samples: 1,
+          burn_in: -1,
+          regressors: %{
+            training: Nx.tensor([[1.0], [2.0]]),
+            future: Nx.tensor([[1.0, 2.0]])
+          }
+        )
+      end
+    end
+
     test "rejects invalid alpha" do
       assert_raise ArgumentError, ~r/alpha/, fn ->
         DemandForecaster.forecast([1.0, 2.0], horizon: 2, alpha: 1.0)

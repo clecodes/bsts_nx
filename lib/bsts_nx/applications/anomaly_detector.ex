@@ -50,8 +50,8 @@ defmodule BstsNx.Applications.AnomalyDetector do
   """
 
   alias BstsNx.Forward
-  alias BstsNx.GibbsSampler
   alias BstsNx.KalmanFilter
+  alias BstsNx.McmcFit
   alias BstsNx.ModelBuilder
   alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
@@ -317,28 +317,29 @@ defmodule BstsNx.Applications.AnomalyDetector do
   # -- Private implementation --
 
   defp fit_mcmc(observations, alpha, z_threshold, opts) do
-    obs_list = ModelBuilder.coerce_obs(observations)
+    fit_opts =
+      Keyword.take(opts, [
+        :num_samples,
+        :burn_in,
+        :seed,
+        :key,
+        :thin,
+        :seasonality,
+        :regressors,
+        :model_spec,
+        :regression_mode,
+        :regression_opts
+      ])
+
+    %McmcFit{
+      observations: obs_list,
+      posterior_samples: samples,
+      method: method_type,
+      spec: spec
+    } = McmcFit.run(observations, :auto, fit_opts)
+
     t = length(obs_list)
-    num_samples = Keyword.get(opts, :num_samples, 200)
-    burn_in = Keyword.get(opts, :burn_in, div(num_samples, 2))
     regressor_columns = regressor_columns_from_opts(opts)
-
-    {spec, method_type} = ModelBuilder.build_spec(obs_list, opts)
-
-    sampler_opts =
-      opts
-      |> Keyword.take([:seed, :key, :thin])
-      |> Keyword.put(:burn_in, burn_in)
-
-    samples =
-      case method_type do
-        :structured ->
-          GibbsSampler.sample_structured(obs_list, spec, num_samples, sampler_opts)
-
-        :scalar ->
-          first = ModelBuilder.first_obs(obs_list)
-          GibbsSampler.sample(obs_list, num_samples, first, 1.0, 1.0, 1.0, sampler_opts)
-      end
 
     # Compute posterior predictive mean and sd at each training point
     n = length(samples)

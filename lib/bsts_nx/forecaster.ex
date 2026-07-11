@@ -42,7 +42,7 @@ defmodule BstsNx.Forecaster do
   """
 
   alias BstsNx.Forward
-  alias BstsNx.GibbsSampler
+  alias BstsNx.McmcFit
   alias BstsNx.ModelBuilder
   alias BstsNx.ModelSpec
   alias BstsNx.ObservationSchedule
@@ -95,43 +95,26 @@ defmodule BstsNx.Forecaster do
   """
   @spec fit([number()], keyword()) :: fit_result()
   def fit(observations, opts \\ []) do
-    if observations == [] do
-      raise ArgumentError, "observations must be non-empty"
-    end
+    fit_opts =
+      Keyword.take(opts, [
+        :num_samples,
+        :burn_in,
+        :seed,
+        :key,
+        :thin,
+        :seasonality,
+        :regressors,
+        :model_spec,
+        :regression_mode,
+        :regression_opts
+      ])
 
-    num_samples = Keyword.get(opts, :num_samples, 200)
-
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{num_samples}"
-    end
-
-    obs_list = ModelBuilder.coerce_obs(observations)
-    {spec, method} = ModelBuilder.build_spec(obs_list, opts)
-    burn_in = Keyword.get(opts, :burn_in, div(num_samples, 2))
-
-    sampler_opts =
-      opts
-      |> Keyword.take([:seed, :key, :thin])
-      |> Keyword.put(:burn_in, burn_in)
-
-    samples =
-      case method do
-        :structured ->
-          GibbsSampler.sample_structured(obs_list, spec, num_samples, sampler_opts)
-
-        :scalar ->
-          first = ModelBuilder.first_obs(obs_list)
-
-          GibbsSampler.sample(
-            obs_list,
-            num_samples,
-            first,
-            1.0,
-            1.0,
-            1.0,
-            sampler_opts
-          )
-      end
+    %McmcFit{
+      observations: obs_list,
+      posterior_samples: samples,
+      spec: spec,
+      method: method
+    } = McmcFit.run(observations, :auto, fit_opts)
 
     n_reg = infer_regression_dims(spec, opts, method)
 

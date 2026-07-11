@@ -328,6 +328,18 @@ defmodule BstsNx.ForecasterTest do
       end
     end
 
+    test "validates num_samples before coercing observations" do
+      assert_raise ArgumentError, ~r/num_samples/, fn ->
+        Forecaster.fit([:bad], num_samples: 0)
+      end
+    end
+
+    test "coerces observations before validating downstream sampler controls" do
+      assert_raise ArgumentError, ~r/observations must be numbers/, fn ->
+        Forecaster.fit([:bad], num_samples: 1, burn_in: -1)
+      end
+    end
+
     test "rejects non-integer num_samples" do
       assert_raise ArgumentError, ~r/num_samples/, fn ->
         Forecaster.fit([1.0, 2.0], num_samples: 5.5)

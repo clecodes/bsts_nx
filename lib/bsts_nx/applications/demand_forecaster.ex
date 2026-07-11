@@ -58,7 +58,7 @@ defmodule BstsNx.Applications.DemandForecaster do
   alias BstsNx.Components
   alias BstsNx.Forecaster
   alias BstsNx.Forward
-  alias BstsNx.GibbsSampler
+  alias BstsNx.McmcFit
   alias BstsNx.ModelBuilder
   alias BstsNx.ObservationSchedule
   alias BstsNx.Validation
@@ -218,12 +218,8 @@ defmodule BstsNx.Applications.DemandForecaster do
     end
 
     alpha = Keyword.get(opts, :alpha, 0.05)
-    num_samples = Keyword.get(opts, :num_samples, 200)
     Validation.validate_alpha!(alpha, "alpha must be between 0 and 1 (exclusive)")
-
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
+    McmcFit.validate_num_samples!(Keyword.take(opts, [:num_samples]))
 
     seed = Keyword.get(opts, :seed, System.os_time())
     root_key = Keyword.get(opts, :key, Nx.Random.key(seed))
@@ -237,15 +233,13 @@ defmodule BstsNx.Applications.DemandForecaster do
 
     {spec, future_h} = build_demand_model(obs_list, horizon, seasonality, regressors)
 
-    burn_in = Keyword.get(opts, :burn_in, div(num_samples, 2))
-
-    sampler_opts =
+    fit_opts =
       opts
-      |> Keyword.take([:thin])
+      |> Keyword.take([:num_samples, :burn_in, :thin])
       |> Keyword.put(:key, sampler_key)
-      |> Keyword.put(:burn_in, burn_in)
 
-    samples = GibbsSampler.sample_structured(obs_list, spec, num_samples, sampler_opts)
+    %McmcFit{posterior_samples: samples, spec: ^spec, method: :structured} =
+      McmcFit.run(obs_list, spec, fit_opts)
 
     h_steps = resolve_future_h(spec, future_h, horizon, Nx.axis_size(spec.f, 0))
     trajectories = Forward.posterior_structured_trajectories(samples, spec, h_steps, forecast_key)
