@@ -19,6 +19,8 @@ defmodule BstsNx.Execution do
           | :elixir_mcmc
           | :r_causal_impact
 
+  @lu_missing_fragment "Nx.Backend.lu/3 not implemented"
+
   @type t :: %{
           mode: mode(),
           engine: engine(),
@@ -97,12 +99,16 @@ defmodule BstsNx.Execution do
     Keyword.get(opts, :fallback) == :mcmc or Keyword.get(opts, :allow_mcmc_fallback, false)
   end
 
+  @doc "The Nx error-message fragment identifying a backend without LU support."
+  @spec lu_missing_fragment() :: String.t()
+  def lu_missing_fragment, do: @lu_missing_fragment
+
   @doc """
   Recognizes the current Nx missing-LU backend error.
   """
   @spec backend_lu_missing?(Exception.t()) :: boolean()
   def backend_lu_missing?(%RuntimeError{message: message}) do
-    String.contains?(message, "Nx.Backend.lu/3 not implemented")
+    String.contains?(message, @lu_missing_fragment)
   end
 
   def backend_lu_missing?(_), do: false

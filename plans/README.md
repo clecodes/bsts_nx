@@ -82,7 +82,7 @@ your row in the table when done.
 | 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
 | 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
 | 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | TODO |
-| 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | TODO |
+| 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
 | 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | TODO |
 | 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | TODO |
 | 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | TODO |
