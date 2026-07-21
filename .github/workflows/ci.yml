@@ -163,6 +163,54 @@ jobs:
       - name: Build docs
         run: mix docs
 
+  site:
+    name: Site (Elixir 1.19 / OTP 28)
+    runs-on: ubuntu-latest
+
+    env:
+      MIX_ENV: test
+
+    defaults:
+      run:
+        working-directory: site
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Elixir + OTP
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.19"
+          otp-version: "28"
+
+      - name: Cache site deps
+        uses: actions/cache@v4
+        with:
+          path: site/deps
+          key: ${{ runner.os }}-mix-site-1.19-28-${{ hashFiles('site/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-site-1.19-28-
+
+      - name: Install Hex/Rebar
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Compile
+        run: mix compile --warnings-as-errors
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Run tests
+        run: mix test
+
   r_parity:
     name: R parity (Elixir 1.19 / OTP 28)
     runs-on: ubuntu-latest

@@ -64,7 +64,7 @@ your row in the table when done.
 
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
-| 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | TODO |
+| 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | DONE |
 | 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | TODO |
 | 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | TODO |
 | 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | TODO |
