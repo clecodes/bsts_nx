@@ -78,14 +78,14 @@ your row in the table when done.
 | 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | TODO |
 | 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
 | 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | DONE |
-| 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | TODO |
+| 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | DONE |
 | 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
 | 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
 | 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | DONE |
 | 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
-| 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | TODO |
+| 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | DONE |
 | 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | DONE |
-| 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | TODO |
+| 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | DONE |
 | 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | TODO |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED (one-line rationale)
