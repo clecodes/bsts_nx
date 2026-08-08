@@ -416,7 +416,7 @@ defmodule BstsNx.CausalImpact do
     Nx.with_default_backend(Nx.BinaryBackend, fn ->
       observations
       |> Nx.tensor(type: {:f, 64})
-      |> estimate_from_filter(intervention_indices, opts)
+      |> estimate_from_filter(intervention_indices, to_host_filter_opts(opts))
     end)
   end
 
@@ -538,7 +538,7 @@ defmodule BstsNx.CausalImpact do
     Nx.with_default_backend(Nx.BinaryBackend, fn ->
       observations
       |> Nx.tensor(type: {:f, 64})
-      |> estimate_structured_from_filter(intervention_indices, spec, opts)
+      |> estimate_structured_from_filter(intervention_indices, to_host_spec(spec), opts)
     end)
   end
 
@@ -969,6 +969,48 @@ defmodule BstsNx.CausalImpact do
     nan_vec = Nx.broadcast(Nx.Constants.nan(), {t})
     Nx.select(mask, nan_vec, obs_tensor)
   end
+
+  # Moves a (potentially device-backed) tensor to the host BinaryBackend.
+  # Mirrors the `to_host/1` idiom in `gibbs_sampler.ex:801-805`.
+  #
+  # `Nx.with_default_backend/2` only controls which backend is used to
+  # create *new* tensors inside its closure — it does not retroactively
+  # convert tensors that already existed before the closure ran (e.g.
+  # tensors a caller built under a different process-global default
+  # backend, such as EXLA). Left unconverted, those tensors get combined
+  # with the freshly-created BinaryBackend tensors inside the
+  # `estimate_from_filter/3` and `estimate_structured_from_filter/4`
+  # BinaryBackend-pinned computations below and crash with
+  # `FunctionClauseError: no function clause matching in
+  # Nx.BinaryBackend.to_binary/1`. Non-tensor values pass through unchanged.
+  defp to_host(%Nx.Tensor{} = tensor), do: Nx.backend_copy(tensor, Nx.BinaryBackend)
+  defp to_host(other), do: other
+
+  # Host-transfers the tensor-valued scalar-filter options consumed by
+  # `estimate_from_filter/3` (:f, :h, :q, :r, :x0, :p0 may each be a plain
+  # number or an Nx tensor; other keys, such as :alpha, pass through).
+  defp to_host_filter_opts(opts) do
+    Enum.map(opts, fn
+      {key, value} when key in [:f, :h, :q, :r, :x0, :p0] -> {key, to_host(value)}
+      other -> other
+    end)
+  end
+
+  # Host-transfers the tensor-valued fields of a ModelSpec (:f, :h, :x0,
+  # :p0) consumed by `estimate_structured_from_filter/4`, so the structured
+  # filter path never mixes a device-backed spec tensor with a host tensor
+  # created inside its BinaryBackend closure.
+  defp to_host_spec(%BstsNx.ModelSpec{} = spec) do
+    %{spec | f: to_host(spec.f), h: to_host_h(spec.h), x0: to_host(spec.x0), p0: to_host(spec.p0)}
+  end
+
+  # `spec.h` may be an explicit ObservationSchedule (wrapping a tensor), a
+  # single tensor, or a list of tensors (time-varying).
+  defp to_host_h(%BstsNx.ObservationSchedule{data: data} = schedule),
+    do: %{schedule | data: to_host(data)}
+
+  defp to_host_h(h) when is_list(h), do: Enum.map(h, &to_host/1)
+  defp to_host_h(h), do: to_host(h)
 
   defp to_number(%Nx.Tensor{} = t), do: Nx.to_number(t)
   defp to_number(x) when is_number(x), do: x + 0.0

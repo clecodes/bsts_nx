@@ -99,8 +99,29 @@ defmodule BstsNx.McmcFitTest do
     default = McmcFit.run([1.0, 2.0, 3.0], :scalar, common)
     explicit = McmcFit.run([1.0, 2.0, 3.0], :scalar, Keyword.put(common, :burn_in, 1))
 
-    assert default.posterior_samples == explicit.posterior_samples
+    assert normalize_tensors(default.posterior_samples) ==
+             normalize_tensors(explicit.posterior_samples)
   end
+
+  # Deep-maps any %Nx.Tensor{} found in the given term to a plain Elixir
+  # value (a number for scalars, a flat list otherwise), so structural `==`
+  # comparisons are exact regardless of which backend/device buffer backs
+  # equal-valued tensors (e.g. BinaryBackend vs. EXLA.Backend).
+  defp normalize_tensors(%Nx.Tensor{} = tensor) do
+    if Nx.rank(tensor) == 0 do
+      Nx.to_number(tensor)
+    else
+      Nx.to_flat_list(tensor)
+    end
+  end
+
+  defp normalize_tensors(%_struct{} = other), do: other
+
+  defp normalize_tensors(map) when is_map(map),
+    do: Map.new(map, fn {k, v} -> {k, normalize_tensors(v)} end)
+
+  defp normalize_tensors(list) when is_list(list), do: Enum.map(list, &normalize_tensors/1)
+  defp normalize_tensors(other), do: other
 
   test "forwards scalar initialization and prior options" do
     assert_raise ArgumentError, ~r/prior_shape must be a positive number/, fn ->
