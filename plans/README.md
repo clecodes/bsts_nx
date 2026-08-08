@@ -66,7 +66,7 @@ your row in the table when done.
 |------|-------|----------|--------|------|------------|--------|
 | 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | DONE |
 | 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | DONE |
-| 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | TODO |
+| 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | DONE |
 | 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | TODO |
 | 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | TODO |
 | 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | TODO |
