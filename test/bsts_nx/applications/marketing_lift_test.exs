@@ -134,6 +134,76 @@ defmodule BstsNx.Applications.MarketingLiftTest do
   end
 
   describe "measure_multi/3 with overlapping campaigns" do
+    test "handles overlapping campaigns with staggered baselines" do
+      :rand.seed(:exsss, {590, 591, 592})
+      baseline = Enum.map(1..20, fn _ -> 100.0 + :rand.normal() * 3 end)
+      campaign_period = Enum.map(1..20, fn _ -> 120.0 + :rand.normal() * 3 end)
+      obs = baseline ++ campaign_period
+
+      campaigns = [
+        %{
+          name: "podcast_a",
+          channel: :podcast,
+          start_index: 21,
+          end_index: 30,
+          baseline_start: 1,
+          baseline_end: 20
+        },
+        %{
+          name: "podcast_b",
+          channel: :podcast,
+          start_index: 24,
+          end_index: 34,
+          baseline_start: 1,
+          baseline_end: 23
+        }
+      ]
+
+      result =
+        MarketingLift.measure_multi(obs, campaigns, num_samples: 10, burn_in: 5, seed: 42)
+
+      assert Enum.map(result.campaigns, & &1.campaign.name) == ["podcast_a", "podcast_b"]
+      assert is_float(result.total_lift)
+      assert result.overlap_groups == [["podcast_a", "podcast_b"]]
+
+      Enum.each(result.campaigns, fn campaign_result ->
+        cumulative = campaign_result.effect.cumulative
+        assert is_float(cumulative)
+        assert cumulative == cumulative
+      end)
+    end
+
+    test "raises a clear error when a group has no valid shared baseline" do
+      obs = Enum.map(1..30, fn i -> 100.0 + i end)
+
+      campaigns = [
+        %{
+          name: "podcast_a",
+          channel: :podcast,
+          start_index: 10,
+          end_index: 15,
+          baseline_start: 12,
+          baseline_end: 14
+        },
+        %{
+          name: "podcast_b",
+          channel: :podcast,
+          start_index: 12,
+          end_index: 18,
+          baseline_start: 12,
+          baseline_end: 14
+        }
+      ]
+
+      assert_raise ArgumentError, ~r/no valid shared baseline/, fn ->
+        MarketingLift.measure_multi(obs, campaigns,
+          num_samples: 10,
+          burn_in: 5,
+          seed: 42
+        )
+      end
+    end
+
     test "uses Shapley allocation for overlapping campaigns" do
       :rand.seed(:exsss, {600, 601, 602})
       baseline = Enum.map(1..20, fn _ -> 100.0 + :rand.normal() * 3 end)

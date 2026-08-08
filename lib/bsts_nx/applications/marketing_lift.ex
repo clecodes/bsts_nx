@@ -270,8 +270,20 @@ defmodule BstsNx.Applications.MarketingLift do
     earliest_campaign = Enum.min_by(group, & &1.start_index).start_index
     latest_campaign = Enum.max_by(group, & &1.end_index).end_index
 
+    # The merged baseline may extend past the earliest campaign start when
+    # baselines are staggered; clamp so the pre-period never overlaps the
+    # post-period (validate_study_periods! requires pre_end < post_start).
+    merged_pre_end = min(latest_baseline_end, earliest_campaign - 1)
+
+    if merged_pre_end < earliest_baseline do
+      raise ArgumentError,
+            "overlapping campaign group has no valid shared baseline: " <>
+              "earliest baseline_start (#{earliest_baseline}) is not before " <>
+              "the earliest campaign start_index (#{earliest_campaign})"
+    end
+
     config = %{
-      pre_period: {earliest_baseline, latest_baseline_end},
+      pre_period: {earliest_baseline, merged_pre_end},
       post_period: {earliest_campaign, latest_campaign}
     }
 
