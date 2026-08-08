@@ -74,6 +74,11 @@ defmodule BstsSiteWeb.Story do
   @doc """
   Instrument readout of the library's self-reported execution metadata.
   Nothing on this site is a screenshot: the badge proves the demo ran here.
+
+  Some pages serve a cached default result (`BstsSite.Demos.DefaultCache`)
+  to every visitor's first mount; on a cache hit the execution map carries
+  `cached: true`, and the badge says so instead of claiming the figure was
+  computed live for this visitor.
   """
   attr(:execution, :map, required: true)
   attr(:class, :string, default: nil)
@@ -86,10 +91,13 @@ defmodule BstsSiteWeb.Story do
       <span aria-hidden="true">·</span>
       <span>{@execution.elapsed_ms} ms</span>
       <span class="hidden sm:inline" aria-hidden="true">·</span>
-      <span class="hidden sm:inline">computed live on this server</span>
+      <span class="hidden sm:inline">{live_or_cached_text(@execution)}</span>
     </span>
     """
   end
+
+  defp live_or_cached_text(%{cached: true}), do: "first computed live on this server · cached"
+  defp live_or_cached_text(_execution), do: "computed live on this server"
 
   @doc """
   The plain-language answer. `tone` colors the leading verdict word:

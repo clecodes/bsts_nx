@@ -35,4 +35,62 @@ defmodule BstsSite.Demos.DefaultCacheTest do
   test "Scenarios.hero/2 is deterministic across calls, protecting the cache's core assumption" do
     assert Scenarios.hero(12, 4) == Scenarios.hero(12, 4)
   end
+
+  describe "fetch/2" do
+    test "reports :miss on the first read and :hit on every read after" do
+      key = {:test, make_ref()}
+
+      assert {:miss, :computed} = DefaultCache.fetch(key, fn -> :computed end)
+      assert {:hit, :computed} = DefaultCache.fetch(key, fn -> :should_not_run end)
+      assert {:hit, :computed} = DefaultCache.fetch(key, fn -> :should_not_run end)
+    end
+
+    test "a hit tags a top-level :execution map with cached: true; a miss does not" do
+      key = {:test, make_ref()}
+      compute = fn -> %{execution: %{method_used: :scalar_forecast_filter, elapsed_ms: 6}} end
+
+      assert {:miss, %{execution: miss_execution}} = DefaultCache.fetch(key, compute)
+      refute Map.has_key?(miss_execution, :cached)
+
+      assert {:hit, %{execution: hit_execution}} = DefaultCache.fetch(key, compute)
+      assert hit_execution.cached == true
+      assert hit_execution.method_used == :scalar_forecast_filter
+      assert hit_execution.elapsed_ms == 6
+    end
+
+    test "a hit tags an :execution map nested one level down; a miss does not" do
+      key = {:test, make_ref()}
+
+      compute = fn ->
+        %{demo: %{execution: %{method_used: :rts_smoother, elapsed_ms: 3}}, prepared: %{}}
+      end
+
+      assert {:miss, %{demo: %{execution: miss_execution}}} = DefaultCache.fetch(key, compute)
+      refute Map.has_key?(miss_execution, :cached)
+
+      assert {:hit, %{demo: %{execution: hit_execution}}} = DefaultCache.fetch(key, compute)
+      assert hit_execution.cached == true
+    end
+
+    test "leaves values with no :execution map untouched on a hit" do
+      key = {:test, make_ref()}
+      compute = fn -> %{foo: :bar} end
+
+      assert {:miss, %{foo: :bar}} = DefaultCache.fetch(key, compute)
+      assert {:hit, %{foo: :bar}} = DefaultCache.fetch(key, compute)
+    end
+  end
+
+  describe "get/2 tagging (compatibility API)" do
+    test "the first call's value is untagged; later calls come back tagged cached: true" do
+      key = {:test, make_ref()}
+      compute = fn -> %{execution: %{method_used: :elixir_mcmc, elapsed_ms: 42}} end
+
+      first = DefaultCache.get(key, compute)
+      refute Map.has_key?(first.execution, :cached)
+
+      second = DefaultCache.get(key, compute)
+      assert second.execution.cached == true
+    end
+  end
 end
