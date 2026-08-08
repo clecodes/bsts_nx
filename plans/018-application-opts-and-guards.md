@@ -21,6 +21,30 @@
 - **Category**: bug
 - **Planned at**: commit `9b7cb8d`, 2026-07-08
 
+## Coordinator addendum (2026-08-08 — adjudication of the Step-1 STOP)
+
+A first execution attempt correctly STOPPED: removing the three keys makes the
+pre-existing test `"build_opts_with_controls/3 preserves execution and sampling
+passthrough options with controls"` (`test/bsts_nx/model_builder_test.exs:144-170`)
+fail — it asserts `result[:n_samples] == 17` survives the passthrough.
+
+**Adjudication: that test codifies the defect, not a spec.** The function's own
+`@doc` declares its output "suitable for passing to
+`InterventionAnalysis.analyze/3`", and `analyze/3` rejects `:n_samples` with
+`ArgumentError "unknown option :n_samples"` — so the asserted behavior can only
+ever produce a downstream crash. All consumers (`intervention_analysis.ex`,
+`applications/marketing_lift.ex:233`, `applications/policy_evaluator.ex:292`)
+feed the result to analyze paths; none consumes the three keys.
+
+**Authorized change to Step 1**: in the same commit, UPDATE that existing test:
+drop (or invert to `refute Keyword.has_key?/2`) its assertions for
+`:n_samples`, `:regression_mode`, `:regression_opts`, keeping its assertions
+for genuinely-accepted keys (e.g. `:num_samples`, `:seed`,
+`:control_regression_*`) intact so the test still guards real passthrough
+behavior. The plan's original STOP condition "any existing test fails after
+Step 1" is amended to exclude this one known, adjudicated test; it still
+applies to any OTHER test failure.
+
 ## Why this matters
 
 Three small, independently verified defects in the application/model-building

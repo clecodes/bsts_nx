@@ -56,7 +56,7 @@ your row in the table when done.
 | 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | DONE |
 | 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | DONE |
 | 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | TODO |
-| 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | TODO³ |
+| 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | DONE³ |
 | 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | DONE |
 | 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | DONE |
 
@@ -68,7 +68,7 @@ your row in the table when done.
 | 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | DONE |
 | 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | DONE |
 | 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | TODO |
-| 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | TODO |
+| 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | DONE |
 | 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | TODO |
 
 ### Batch 4 — 2026-07-08 (maintainer-directed: full backlog + performance)
@@ -77,7 +77,7 @@ your row in the table when done.
 |------|-------|----------|--------|------|------------|--------|
 | 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | TODO |
 | 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
-| 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | TODO |
+| 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | DONE |
 | 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | TODO |
 | 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
 | 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
