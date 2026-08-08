@@ -7,9 +7,9 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
   """
   use BstsSiteWeb, :live_view
 
-  alias BstsSite.Demos.Limiter
   alias BstsSite.Demos.Marketing
   alias BstsSite.Demos.DefaultCache
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,7 +24,7 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
      socket
      |> assign(page_title: "Did the campaign actually work?")
      |> assign(scenario: scenario, fast: fast, mcmc: nil)
-     |> assign(running: false, busy: false, revealed: false)}
+     |> assign(running: false, busy: false, error: false, revealed: false)}
   end
 
   @impl true
@@ -34,48 +34,39 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
 
     # New data invalidates any Bayesian result and reseals the answer key.
     {:noreply,
-     assign(socket, scenario: scenario, fast: fast, mcmc: nil, revealed: false, busy: false)}
-  end
-
-  def handle_event("run_mcmc", _params, %{assigns: %{running: true}} = socket) do
-    {:noreply, socket}
+     assign(socket,
+       scenario: scenario,
+       fast: fast,
+       mcmc: nil,
+       revealed: false,
+       busy: false,
+       error: false
+     )}
   end
 
   def handle_event("run_mcmc", _params, socket) do
     %{lift: lift, noise_sd: noise_sd} = socket.assigns.scenario
-    socket = assign(socket, running: true, busy: false)
 
-    {:noreply,
-     start_async(socket, :mcmc, fn ->
-       case Limiter.run(fn -> Marketing.fit(lift, noise_sd) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :mcmc, fn -> Marketing.fit(lift, noise_sd) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:mcmc, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
-  end
-
-  def handle_async(:mcmc, {:ok, result}, socket) do
-    %{lift: lift, noise_sd: noise_sd} = socket.assigns.scenario
-
-    if result.scenario.lift == lift and result.scenario.noise_sd == noise_sd do
-      {:noreply, assign(socket, running: false, mcmc: result)}
-    else
-      # The sliders moved while this run was sampling; drop the stale result.
-      {:noreply, assign(socket, running: false)}
-    end
-  end
-
-  def handle_async(:mcmc, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
+  def handle_async(:mcmc, outcome, socket) do
+    {:noreply,
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       stale?: fn result, socket ->
+         %{lift: lift, noise_sd: noise_sd} = socket.assigns.scenario
+         result.scenario.lift != lift or result.scenario.noise_sd != noise_sd
+       end,
+       apply_result: fn socket, result -> assign(socket, mcmc: result) end
+     )}
   end
 
   @impl true
@@ -219,6 +210,15 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
         >
           <p>MCMC runs are limited to a few at a time so the demo stays responsive.</p>
         </.verdict_card>
+
+        <.verdict_card
+          :if={@error}
+          class="mt-4"
+          role="alert"
+          aria-live="polite"
+          tone={:warning}
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <div :if={@mcmc}>
           <.figure

@@ -6,50 +6,43 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   use BstsSiteWeb, :live_view
 
   alias BstsSite.Demos.Diagnostics
-  alias BstsSite.Demos.Limiter
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
      |> assign(page_title: "Break your own results")
-     |> assign(scenario: Diagnostics.scenario(), result: nil, running: false, busy: false)
+     |> assign(
+       scenario: Diagnostics.scenario(),
+       result: nil,
+       running: false,
+       busy: false,
+       error: false
+     )
      |> assign(revealed: false)}
   end
 
   @impl true
-  def handle_event("run_checks", _params, %{assigns: %{running: true}} = socket) do
-    {:noreply, socket}
-  end
-
   def handle_event("run_checks", _params, socket) do
     scenario = socket.assigns.scenario
-    socket = assign(socket, running: true, busy: false)
 
-    {:noreply,
-     start_async(socket, :checks, fn ->
-       case Limiter.run(fn -> Diagnostics.run(scenario) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :checks, fn -> Diagnostics.run(scenario) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:checks, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
-  end
-
-  def handle_async(:checks, {:ok, result}, socket) do
-    {:noreply, assign(socket, running: false, busy: false, result: result)}
-  end
-
-  def handle_async(:checks, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
+  def handle_async(:checks, outcome, socket) do
+    {:noreply,
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       apply_result: fn socket, result -> assign(socket, result: result) end
+     )}
   end
 
   @impl true
@@ -126,6 +119,15 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           This page runs four MCMC fits back to back, so concurrent runs are limited on
           this small shared machine.
         </.verdict_card>
+
+        <.verdict_card
+          :if={@error}
+          class="mt-6"
+          role="alert"
+          aria-live="polite"
+          tone={:warning}
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <div :if={@result} class="mt-2">
           <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.9fr)]">

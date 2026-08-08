@@ -6,6 +6,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
   use BstsSiteWeb, :live_view
 
   alias BstsSite.Demos.Demand
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
@@ -22,27 +23,16 @@ defmodule BstsSiteWeb.Demos.DemandLive do
        service_level: 95,
        running: false,
        busy: false,
-       error: nil,
+       error: false,
        revealed: false
      )}
   end
 
   @impl true
-  def handle_event("fit", _params, %{assigns: %{running: true}} = socket) do
-    {:noreply, socket}
-  end
-
   def handle_event("fit", _params, socket) do
     scenario = socket.assigns.scenario
-    socket = assign(socket, running: true, busy: false, error: nil)
 
-    {:noreply,
-     start_async(socket, :fit, fn ->
-       case BstsSite.Demos.Limiter.run(fn -> Demand.fit_and_forecast(scenario) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :fit, fn -> Demand.fit_and_forecast(scenario) end)}
   end
 
   def handle_event("service", %{"service_level" => level}, socket) do
@@ -61,35 +51,20 @@ defmodule BstsSiteWeb.Demos.DemandLive do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:fit, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true, error: nil)}
-  end
-
-  def handle_async(:fit, {:ok, forecast}, socket) do
+  def handle_async(:fit, outcome, socket) do
     {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: nil,
-       forecast: forecast,
-       decision: Demand.decision(forecast, socket.assigns.service_level),
-       coverage: Demand.coverage(forecast, socket.assigns.scenario.future)
-     )}
-  end
-
-  def handle_async(:fit, {:exit, reason}, socket) do
-    require Logger
-    Logger.error("DemandLive async :fit crashed: #{inspect(reason)}")
-
-    {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: "The forecast failed. Please try again.",
-       forecast: nil,
-       decision: nil,
-       coverage: nil
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       apply_result: fn socket, forecast ->
+         assign(socket,
+           forecast: forecast,
+           decision: Demand.decision(forecast, socket.assigns.service_level),
+           coverage: Demand.coverage(forecast, socket.assigns.scenario.future)
+         )
+       end
      )}
   end
 
@@ -191,11 +166,10 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           :if={@error}
           class="my-6"
           role="alert"
+          aria-live="polite"
           tone={:warning}
-          verdict={@error}
-        >
-          <p>The failure was logged so it can be investigated.</p>
-        </.verdict_card>
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <section :if={@forecast}>
           <.figure

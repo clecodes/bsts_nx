@@ -10,6 +10,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
   use BstsSiteWeb, :live_view
 
   alias BstsSite.Demos.Gibbs
+  alias BstsSiteWeb.AsyncDemo
   alias BstsSiteWeb.Format
 
   @reveal_per_tick 3
@@ -21,14 +22,11 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
      socket
      |> assign(page_title: "Honest about the unknown")
      |> assign(scenario: Gibbs.scenario())
-     |> assign(run: nil, running: false, busy: false, error: nil, replaying: false)
+     |> assign(run: nil, running: false, busy: false, error: false, replaying: false)
      |> assign(shown: 0, r_hat_shown: :nan, revealed: false)}
   end
 
   @impl true
-  def handle_event("run", _params, %{assigns: %{running: true}} = socket),
-    do: {:noreply, socket}
-
   def handle_event("run", _params, %{assigns: %{replaying: true}} = socket),
     do: {:noreply, socket}
 
@@ -37,57 +35,30 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
     socket =
       assign(socket,
-        running: true,
-        busy: false,
-        error: nil,
         run: nil,
         shown: 0,
         r_hat_shown: :nan,
         revealed: false
       )
 
-    {:noreply,
-     start_async(socket, :sample, fn ->
-       case BstsSite.Demos.Limiter.run(fn -> Gibbs.sample(observations) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :sample, fn -> Gibbs.sample(observations) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:sample, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true, error: nil)}
-  end
-
-  def handle_async(:sample, {:ok, run}, socket) do
-    Process.send_after(self(), :tick, @tick_ms)
-
+  def handle_async(:sample, outcome, socket) do
     {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: nil,
-       run: run,
-       replaying: true,
-       shown: 0
-     )}
-  end
-
-  def handle_async(:sample, {:exit, reason}, socket) do
-    require Logger
-    Logger.error("GibbsLive async :sample crashed: #{inspect(reason)}")
-
-    {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: "The sampler failed. Please try again.",
-       run: nil
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       apply_result: fn socket, run ->
+         Process.send_after(self(), :tick, @tick_ms)
+         assign(socket, run: run, replaying: true, shown: 0)
+       end
      )}
   end
 
@@ -203,11 +174,10 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           :if={@error}
           class="mt-4"
           role="alert"
+          aria-live="polite"
           tone={:warning}
-          verdict={@error}
-        >
-          <p>The failure was logged so it can be investigated.</p>
-        </.verdict_card>
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <section :if={@run}>
           <div class="mt-6 flex flex-wrap items-center gap-3 font-data text-xs text-(--color-ink-soft)">

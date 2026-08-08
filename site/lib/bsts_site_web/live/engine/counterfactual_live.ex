@@ -7,7 +7,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   use BstsSiteWeb, :live_view
 
   alias BstsSite.Demos.Counterfactual, as: Demo
-  alias BstsSite.Demos.Limiter
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,7 +24,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
        stats: nil,
        running: false,
        busy: false,
-       error: nil,
+       error: false,
        revealed: false
      )}
   end
@@ -40,25 +40,15 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
        fit: nil,
        stats: nil,
        busy: false,
-       error: nil,
+       error: false,
        revealed: false
      )}
   end
 
-  def handle_event("run", _params, %{assigns: %{running: true}} = socket),
-    do: {:noreply, socket}
-
   def handle_event("run", _params, socket) do
     effect = socket.assigns.effect
-    socket = assign(socket, running: true, busy: false, error: nil)
 
-    {:noreply,
-     start_async(socket, :fit, fn ->
-       case Limiter.run(fn -> Demo.fit(effect) end) do
-         {:ok, fit} -> fit
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :fit, fn -> Demo.fit(effect) end)}
   end
 
   def handle_event("adjust_alpha", %{"alpha" => alpha}, socket) do
@@ -77,33 +67,18 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:fit, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true, error: nil)}
-  end
-
-  def handle_async(:fit, {:ok, fit}, socket) do
-    if fit.effect == socket.assigns.effect do
-      stats = Demo.stats(fit.result, socket.assigns.alpha)
-      {:noreply, assign(socket, running: false, busy: false, error: nil, fit: fit, stats: stats)}
-    else
-      # The effect slider moved while the sampler ran; this result answers
-      # a question the page is no longer asking. Drop it.
-      {:noreply, assign(socket, running: false)}
-    end
-  end
-
-  def handle_async(:fit, {:exit, reason}, socket) do
-    require Logger
-    Logger.error("CounterfactualLive async :fit crashed: #{inspect(reason)}")
-
+  def handle_async(:fit, outcome, socket) do
     {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: "The counterfactual fit failed. Please try again.",
-       fit: nil,
-       stats: nil
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       stale?: fn fit, socket -> fit.effect != socket.assigns.effect end,
+       apply_result: fn socket, fit ->
+         stats = Demo.stats(fit.result, socket.assigns.alpha)
+         assign(socket, fit: fit, stats: stats)
+       end
      )}
   end
 
@@ -186,11 +161,10 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
           :if={@error}
           class="my-4"
           role="alert"
+          aria-live="polite"
           tone={:warning}
-          verdict={@error}
-        >
-          <p>The failure was logged so it can be investigated.</p>
-        </.verdict_card>
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <div :if={@fit} class="mt-8">
           <form phx-change="adjust_alpha" class="max-w-sm">

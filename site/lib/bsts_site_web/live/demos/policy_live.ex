@@ -7,8 +7,8 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
   """
   use BstsSiteWeb, :live_view
 
-  alias BstsSite.Demos.Limiter
   alias BstsSite.Demos.Policy
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
@@ -19,7 +19,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
      socket
      |> assign(page_title: "Did the policy change anything?")
      |> assign(scenario: scenario, mcmc: nil)
-     |> assign(running: false, busy: false, error: nil, revealed: false)}
+     |> assign(running: false, busy: false, error: false, revealed: false)}
   end
 
   @impl true
@@ -28,56 +28,31 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
 
     # New data invalidates any fitted result and reseals the answer key.
     {:noreply,
-     assign(socket, scenario: scenario, mcmc: nil, revealed: false, busy: false, error: nil)}
-  end
-
-  def handle_event("run_mcmc", _params, %{assigns: %{running: true}} = socket) do
-    {:noreply, socket}
+     assign(socket, scenario: scenario, mcmc: nil, revealed: false, busy: false, error: false)}
   end
 
   def handle_event("run_mcmc", _params, socket) do
     %{reduction: reduction, noise_sd: noise_sd} = socket.assigns.scenario
-    socket = assign(socket, running: true, busy: false, error: nil)
 
-    {:noreply,
-     start_async(socket, :mcmc, fn ->
-       case Limiter.run(fn -> Policy.fit(reduction, noise_sd) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :mcmc, fn -> Policy.fit(reduction, noise_sd) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:mcmc, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true, error: nil)}
-  end
-
-  def handle_async(:mcmc, {:ok, result}, socket) do
-    %{reduction: reduction, noise_sd: noise_sd} = socket.assigns.scenario
-
-    if result.scenario.reduction == reduction and result.scenario.noise_sd == noise_sd do
-      {:noreply, assign(socket, running: false, busy: false, error: nil, mcmc: result)}
-    else
-      # The sliders moved while this run was sampling; drop the stale result.
-      {:noreply, assign(socket, running: false)}
-    end
-  end
-
-  def handle_async(:mcmc, {:exit, reason}, socket) do
-    require Logger
-    Logger.error("PolicyLive async :mcmc crashed: #{inspect(reason)}")
-
+  def handle_async(:mcmc, outcome, socket) do
     {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: "The policy analysis failed. Please try again.",
-       mcmc: nil
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       stale?: fn result, socket ->
+         %{reduction: reduction, noise_sd: noise_sd} = socket.assigns.scenario
+         result.scenario.reduction != reduction or result.scenario.noise_sd != noise_sd
+       end,
+       apply_result: fn socket, result -> assign(socket, mcmc: result) end
      )}
   end
 
@@ -194,11 +169,10 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
           :if={@error}
           class="mt-4"
           role="alert"
+          aria-live="polite"
           tone={:warning}
-          verdict={@error}
-        >
-          <p>The failure was logged so it can be investigated.</p>
-        </.verdict_card>
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <div :if={@mcmc}>
           <.figure

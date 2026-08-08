@@ -7,50 +7,43 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
   use BstsSiteWeb, :live_view
 
   alias BstsSite.Demos.Calibration
-  alias BstsSite.Demos.Limiter
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
      |> assign(page_title: "The planted truth, systematically")
-     |> assign(series: Calibration.series(), sweep: nil, running: false, busy: false)
+     |> assign(
+       series: Calibration.series(),
+       sweep: nil,
+       running: false,
+       busy: false,
+       error: false
+     )
      |> assign(revealed: false)}
   end
 
   @impl true
-  def handle_event("run_sweep", _params, %{assigns: %{running: true}} = socket) do
-    {:noreply, socket}
-  end
-
   def handle_event("run_sweep", _params, socket) do
     series = socket.assigns.series
-    socket = assign(socket, running: true, busy: false)
 
-    {:noreply,
-     start_async(socket, :sweep, fn ->
-       case Limiter.run(fn -> Calibration.run_sweep(series) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :sweep, fn -> Calibration.run_sweep(series) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:sweep, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
-  end
-
-  def handle_async(:sweep, {:ok, sweep}, socket) do
-    {:noreply, assign(socket, running: false, busy: false, sweep: sweep)}
-  end
-
-  def handle_async(:sweep, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, running: false, busy: true)}
+  def handle_async(:sweep, outcome, socket) do
+    {:noreply,
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       apply_result: fn socket, sweep -> assign(socket, sweep: sweep) end
+     )}
   end
 
   @impl true
@@ -121,6 +114,15 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
           This page runs real MCMC on a small shared machine, so concurrent sweeps are
           limited. Nothing is cached; every run is live.
         </.verdict_card>
+
+        <.verdict_card
+          :if={@error}
+          class="mt-6"
+          role="alert"
+          aria-live="polite"
+          tone={:warning}
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+        />
 
         <div :if={@sweep} class="mt-2">
           <.figure

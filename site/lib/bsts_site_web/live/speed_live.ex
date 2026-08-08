@@ -7,6 +7,7 @@ defmodule BstsSiteWeb.SpeedLive do
 
   alias BstsSite.Demos.Speed
   alias BstsSite.Demos.DefaultCache
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
@@ -15,41 +16,35 @@ defmodule BstsSiteWeb.SpeedLive do
     {:ok,
      socket
      |> assign(page_title: "The two lanes")
-     |> assign(demo: demo, race: nil, racing: false, busy: false, revealed: false)}
+     |> assign(
+       demo: demo,
+       race: nil,
+       racing: false,
+       busy: false,
+       error: false,
+       revealed: false
+     )}
   end
 
   @impl true
-  def handle_event("race", _params, %{assigns: %{racing: true}} = socket) do
-    {:noreply, socket}
-  end
-
   def handle_event("race", _params, socket) do
-    socket = assign(socket, racing: true, busy: false)
-
-    {:noreply,
-     start_async(socket, :race, fn ->
-       case BstsSite.Demos.Limiter.run(fn -> Speed.race() end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :race, :racing, fn -> Speed.race() end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:race, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, racing: false, busy: true)}
-  end
-
-  def handle_async(:race, {:ok, result}, socket) do
-    {:noreply, assign(socket, racing: false, busy: false, race: result)}
-  end
-
-  def handle_async(:race, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, racing: false, busy: true)}
+  def handle_async(:race, outcome, socket) do
+    {:noreply,
+     AsyncDemo.handle_result(socket, outcome,
+       running_flag: :racing,
+       page: __MODULE__,
+       apply_result: fn socket, result -> assign(socket, race: result) end
+     )}
   end
 
   @impl true
@@ -182,6 +177,15 @@ defmodule BstsSiteWeb.SpeedLive do
         >
           The MCMC lane is real work, so we cap how many races run at once.
         </.verdict_card>
+
+        <.verdict_card
+          :if={@error}
+          role="alert"
+          aria-live="polite"
+          verdict="This computation failed on our end — it's been logged. Reload to try again."
+          tone={:warning}
+          class="mt-4"
+        />
 
         <%= if @race do %>
           <.figure
