@@ -65,7 +65,7 @@ your row in the table when done.
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
 | 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | DONE |
-| 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | TODO |
+| 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | DONE |
 | 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | TODO |
 | 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | TODO |
 | 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | TODO |
@@ -76,7 +76,7 @@ your row in the table when done.
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
 | 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | TODO |
-| 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | TODO |
+| 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
 | 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | TODO |
 | 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | TODO |
 | 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
@@ -199,6 +199,20 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
   inverse-gamma distribution independently (`distributions_defn_gamma_test.exs`,
   `distributions_inv_gamma_test.exs`), which is stronger than comparing them to each
   other.
+
+### From the 2026-07-08 execution passes
+
+- **Plan 022 (spike-slab allocation-level optimization): REJECTED — premise
+  refuted by the executor's plan-mandated module read.** The gamma sweep does
+  NOT call the O(k³) `g_prior_model_from_active/2` per column flip; it uses
+  existing Sherman–Morrison-style rank-1 update/downdate paths
+  (`add_g_prior_column/4`, `remove_g_prior_column/3`, gated by
+  `usable_rank_pivot?/1` / `@rank_update_pivot_floor`), all plain-list
+  arithmetic with zero Nx calls. The full-solve function runs once per Gibbs
+  iteration (seeding `model0`) plus a rare ill-conditioned-pivot fallback —
+  so the plan's candidate transformations targeted code that is not hot. Any
+  future spike-slab perf work must profile the rank-1 list arithmetic itself,
+  a different plan with different risk. (STOP condition 3 fired as designed.)
 
 ### From the 2026-07-08 deep pass
 
