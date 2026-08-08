@@ -639,18 +639,9 @@ defmodule BstsNx.Validation do
     mcmc_seed = Keyword.get(opts, :mcmc_seed, seed + 1)
     credible_level = Keyword.get(opts, :credible_level, 0.95)
 
-    if not is_integer(n_pre) or n_pre <= 0 do
-      raise ArgumentError, "n_pre must be a positive integer, got: #{inspect(n_pre)}"
-    end
-
-    if not is_integer(n_post) or n_post <= 0 do
-      raise ArgumentError, "n_post must be a positive integer, got: #{inspect(n_post)}"
-    end
-
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError,
-            "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
+    BstsNx.Utils.validate_positive_integer!("n_pre", n_pre)
+    BstsNx.Utils.validate_positive_integer!("n_post", n_post)
+    BstsNx.Utils.validate_positive_integer!("num_samples", num_samples)
 
     if not is_integer(burn_in) or burn_in < 0 do
       raise ArgumentError, "burn_in must be a non-negative integer, got: #{inspect(burn_in)}"

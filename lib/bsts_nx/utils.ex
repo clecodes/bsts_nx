@@ -139,6 +139,24 @@ defmodule BstsNx.Utils do
   def missing_observation?(_), do: false
 
   @doc """
+  Raises `ArgumentError` unless `value` is a positive integer.
+
+  `name` is interpolated into the message so callers get a field-specific error.
+  Returns `:ok` when valid.
+
+  ## Examples
+
+      iex> BstsNx.Utils.validate_positive_integer!("num_samples", 10)
+      :ok
+  """
+  @spec validate_positive_integer!(String.t(), term()) :: :ok
+  def validate_positive_integer!(_name, value) when is_integer(value) and value > 0, do: :ok
+
+  def validate_positive_integer!(name, value) do
+    raise ArgumentError, "#{name} must be a positive integer, got: #{inspect(value)}"
+  end
+
+  @doc """
   Solves the linear system `a * x = b` with progressive diagonal jitter
   when `a` is near-singular. Falls back to pseudoinverse then zero matrix.
 

@@ -818,11 +818,7 @@ defmodule BstsNx.GibbsSampler do
     raise ArgumentError, "observations must be a non-empty list, got: #{inspect(observations)}"
   end
 
-  defp validate_positive!(_name, value) when is_integer(value) and value > 0, do: :ok
-
-  defp validate_positive!(name, value) do
-    raise ArgumentError, "#{name} must be a positive integer, got: #{inspect(value)}"
-  end
+  defp validate_positive!(name, value), do: BstsNx.Utils.validate_positive_integer!(name, value)
 
   defp validate_non_negative_integer!(_name, value) when is_integer(value) and value >= 0, do: :ok
 
