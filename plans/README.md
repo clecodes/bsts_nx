@@ -84,7 +84,7 @@ your row in the table when done.
 | 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | DONE |
 | 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
 | 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | TODO |
-| 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | TODO |
+| 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | DONE |
 | 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | TODO |
 | 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | TODO |
 
