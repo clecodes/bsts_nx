@@ -6,13 +6,20 @@ This guide gets you from installation to real analysis quickly.
 
 Add `bsts_nx` to your dependencies:
 
+> **Note**: `bsts_nx` is not yet published to Hex. Until it is, install from
+> source:
+
 ```elixir
 def deps do
   [
-    {:bsts_nx, "~> 0.1"}
+    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
+
+Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
+
+<!-- TODO(D-LAUNCH): confirm canonical repo URL and Hex publish; then simplify this section -->
 
 Fetch and compile:
 
