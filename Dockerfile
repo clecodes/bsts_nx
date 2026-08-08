@@ -58,7 +58,7 @@ FROM ${RUNNER_IMAGE}
 # within that snapshot so security rebuilds pick up patched revisions.
 # hadolint ignore=DL3008
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates \
+    apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates libgomp1 \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 RUN sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
