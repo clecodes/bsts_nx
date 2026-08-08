@@ -5,6 +5,8 @@ defmodule BstsSiteWeb.HubLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Hero
   alias BstsSite.Demos.DefaultCache
 
@@ -260,17 +262,5 @@ defmodule BstsSiteWeb.HubLive do
     BstsNx.CausalImpact.summary(result).cumulative_effect
     #=> %{mean: ..., lower: ..., upper: ..., sd: ...}
     """
-  end
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 0)
-  end
-
-  defp pct(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 100.0, decimals: 1) <> "%"
   end
 end

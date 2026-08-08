@@ -307,6 +307,20 @@ defmodule BstsSite.Demos.ShapesTest do
       # with; it must be a vetted (clean) set, or the page's premise breaks.
       assert batch.clean?
     end
+
+    test "an exhausted (non-clean) batch renders the neutral verdict, not the absolute claim" do
+      alias BstsSiteWeb.Engine.NoiseLive
+
+      non_clean = %{clean?: false, labels: NoiseQuiz.labels(), planted: 0}
+
+      assert NoiseLive.verdict_line(0, non_clean) ==
+               "This deal was ambiguous — regenerate for a cleaner one."
+
+      assert NoiseLive.verdict_line(1, non_clean) ==
+               "This deal was ambiguous — regenerate for a cleaner one."
+
+      assert NoiseLive.verdict_tone(0, non_clean) == :neutral
+    end
   end
 
   describe "Policy.fit/2" do

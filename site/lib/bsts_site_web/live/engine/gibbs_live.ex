@@ -9,9 +9,10 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Gibbs
   alias BstsSiteWeb.AsyncDemo
-  alias BstsSiteWeb.Format
 
   @reveal_per_tick 3
   @tick_ms 100
@@ -401,7 +402,4 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
   defp fmt_ess(:nan), do: "n/a"
   defp fmt_ess(v), do: Integer.to_string(v)
-
-  defp fmt1(v), do: Format.decimal1(v)
-  defp fmt2(v), do: Format.decimal2(v)
 end

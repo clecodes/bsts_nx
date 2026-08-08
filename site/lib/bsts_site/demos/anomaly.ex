@@ -16,6 +16,7 @@ defmodule BstsSite.Demos.Anomaly do
 
   alias BstsNx.Applications.AnomalyDetector
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @history_hours 120
   @window_hours 36
@@ -102,7 +103,7 @@ defmodule BstsSite.Demos.Anomaly do
       summary: summary,
       execution: %{
         method_used: detector.method,
-        elapsed_ms: Float.round((t2 - t0) / 1000, 2),
+        elapsed_ms: Timing.elapsed_ms(t2 - t0),
         fit_ms: Float.round((t1 - t0) / 1000, 2),
         score_ms: Float.round((t2 - t1) / 1000, 2)
       }
@@ -173,7 +174,7 @@ defmodule BstsSite.Demos.Anomaly do
 
   def clamp_alpha(_), do: @default_alpha
 
-  defp clamp_int(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  defp clamp_int(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do

@@ -14,6 +14,7 @@ defmodule BstsSite.Demos.KalmanTuner do
 
   alias BstsNx.KalmanFilter
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @t 96
   @seed 314
@@ -89,7 +90,7 @@ defmodule BstsSite.Demos.KalmanTuner do
       regime: regime(q / r),
       execution: %{
         method_used: :kalman_filter,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end

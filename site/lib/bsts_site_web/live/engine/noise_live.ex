@@ -6,6 +6,8 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.NoiseQuiz
   alias BstsSite.Demos.DefaultCache
 
@@ -286,7 +288,19 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
   defp planted_verdict(batch), do: Enum.at(batch.verdicts, batch.planted)
   defp guess_verdict(guess, batch), do: Enum.at(batch.verdicts, guess)
 
-  defp verdict_line(guess, batch) do
+  @doc """
+  The verdict headline. Honest about a batch that exhausted its vetting
+  attempts (`clean?: false`, see `BstsSite.Demos.NoiseQuiz.batch/1`):
+  neither guess branch's claim ("the filter agrees", "the only interval
+  that excludes zero") is guaranteed true off a non-clean set, so neither
+  is rendered. Public so its behavior on a non-clean batch is unit-tested
+  directly (see `shapes_test.exs`).
+  """
+  def verdict_line(_guess, %{clean?: false}) do
+    "This deal was ambiguous — regenerate for a cleaner one."
+  end
+
+  def verdict_line(guess, batch) do
     planted_label = Enum.at(batch.labels, batch.planted)
 
     if guess == batch.planted do
@@ -296,7 +310,9 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
     end
   end
 
-  defp verdict_tone(guess, batch), do: if(guess == batch.planted, do: :truth, else: :neutral)
+  @doc "Card tone paired with `verdict_line/2`; neutral whenever the batch isn't clean."
+  def verdict_tone(_guess, %{clean?: false}), do: :neutral
+  def verdict_tone(guess, batch), do: if(guess == batch.planted, do: :truth, else: :neutral)
 
   defp grade_line(batch) do
     truth = batch.truth.cumulative
@@ -310,11 +326,4 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
   end
 
   defp ci_hint(v), do: "95% CI [#{fmt(v.lower)}, #{fmt(v.upper)}]"
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 0)
-  end
 end

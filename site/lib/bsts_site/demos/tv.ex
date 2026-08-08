@@ -169,7 +169,7 @@ defmodule BstsSite.Demos.Tv do
     end)
   end
 
-  defp clamp(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  defp clamp(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do

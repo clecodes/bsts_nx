@@ -5,6 +5,8 @@ defmodule BstsSiteWeb.SpeedLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Speed
   alias BstsSite.Demos.DefaultCache
   alias BstsSiteWeb.AsyncDemo
@@ -374,10 +376,6 @@ defmodule BstsSiteWeb.SpeedLive do
   defp backend_name(_execution), do: "Nx.BinaryBackend"
 
   # -- Formatting --------------------------------------------------------------
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp fmt1(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 1)
 
   defp fmt_ms(v) when is_number(v) do
     if v < 100 do

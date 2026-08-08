@@ -5,7 +5,7 @@ defmodule BstsSiteWeb.Engine.KalmanLive do
   """
   use BstsSiteWeb, :live_view
 
-  alias BstsSiteWeb.Format
+  import BstsSite.Format
 
   alias BstsSite.Demos.KalmanTuner
   alias BstsSite.Demos.DefaultCache
@@ -192,8 +192,6 @@ defmodule BstsSiteWeb.Engine.KalmanLive do
       :erlang.float_to_binary(v * 1.0, decimals: 2)
     end
   end
-
-  defp fmt2(v), do: Format.decimal2(v)
 
   defp tuning_form(demo) do
     to_form(%{"q_idx" => demo.q_idx, "r_idx" => demo.r_idx}, as: :tune)

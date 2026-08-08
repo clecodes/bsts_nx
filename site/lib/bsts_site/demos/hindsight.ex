@@ -13,6 +13,7 @@ defmodule BstsSite.Demos.Hindsight do
 
   alias BstsNx.{KalmanFilter, Smoother}
   alias BstsSite.Demos.KalmanTuner
+  alias BstsSite.Demos.Timing
 
   @f 1.0
   @draw_seed_base 7000
@@ -59,7 +60,7 @@ defmodule BstsSite.Demos.Hindsight do
       rmse_smooth: rmse(smooth_means, latent),
       execution: %{
         method_used: :rts_smoother,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end
@@ -87,7 +88,7 @@ defmodule BstsSite.Demos.Hindsight do
       points: Enum.map(states, &Nx.to_number/1),
       execution: %{
         method_used: :carter_kohn_draw,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end

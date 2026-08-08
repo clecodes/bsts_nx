@@ -13,6 +13,7 @@ defmodule BstsSite.Demos.Gibbs do
   """
 
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @n 120
   @level0 50.0
@@ -77,7 +78,7 @@ defmodule BstsSite.Demos.Gibbs do
     obs_var_traces = posterior.traces.obs_var
     process_var_traces = posterior.traces.process_var
 
-    elapsed_ms = System.convert_time_unit(elapsed_us, :microsecond, :millisecond)
+    elapsed_ms = Timing.elapsed_ms(elapsed_us)
 
     %{
       obs_var_traces: obs_var_traces,

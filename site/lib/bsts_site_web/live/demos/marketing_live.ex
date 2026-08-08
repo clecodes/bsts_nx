@@ -7,6 +7,8 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Marketing
   alias BstsSite.Demos.DefaultCache
   alias BstsSiteWeb.AsyncDemo
@@ -393,17 +395,5 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
       "The planted truth fell outside the 95% interval this time; that should be rare. " <>
         "Intervals are promises about the long run, not every draw; see the calibration page."
     end
-  end
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 0)
-  end
-
-  defp pct(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 100.0, decimals: 1) <> "%"
   end
 end

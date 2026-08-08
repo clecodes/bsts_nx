@@ -16,6 +16,7 @@ defmodule BstsSite.Demos.NoiseQuiz do
 
   alias BstsNx.CausalImpact
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @n 120
   @half 60
@@ -34,6 +35,14 @@ defmodule BstsSite.Demos.NoiseQuiz do
   @doc """
   The deterministic batch for a regenerate counter: four walks, the planted
   index, the filter verdicts on all four, and the exact planted truth.
+
+  Scans up to `#{@max_attempts}` candidate seed sets for one where the
+  intervals behave (the planted walk excludes zero, the three noise walks
+  don't) and returns the first clean one. If every attempt is exhausted
+  without finding a clean set (rare — a false positive/negative on pure
+  noise happens about one time in twenty), the last candidate is returned
+  anyway, honestly marked `clean?: false`; callers must not assert the
+  "only interval that excludes zero" framing without checking it.
   """
   def batch(counter) when is_integer(counter) and counter >= 0 do
     Enum.reduce_while(0..(@max_attempts - 1), nil, fn attempt, _last ->
@@ -108,7 +117,7 @@ defmodule BstsSite.Demos.NoiseQuiz do
       },
       execution: %{
         method_used: :estimate_from_filter,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end

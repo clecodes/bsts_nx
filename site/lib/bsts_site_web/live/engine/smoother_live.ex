@@ -6,7 +6,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   """
   use BstsSiteWeb, :live_view
 
-  alias BstsSiteWeb.Format
+  import BstsSite.Format
 
   alias BstsSite.Demos.Hindsight
   alias BstsSite.Demos.DefaultCache
@@ -250,7 +250,4 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
 
     "Graded against it: filtered RMSE #{fmt2(prepared.rmse_filt)}, smoothed RMSE #{fmt2(prepared.rmse_smooth)}; hindsight cut the error by #{fmt1(cut)}%."
   end
-
-  defp fmt1(v), do: Format.decimal1(v)
-  defp fmt2(v), do: Format.decimal2(v)
 end

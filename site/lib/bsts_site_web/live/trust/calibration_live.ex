@@ -6,6 +6,8 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Calibration
   alias BstsSiteWeb.AsyncDemo
 
@@ -155,8 +157,8 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
               <:stat
                 :for={{c, i} <- Enum.with_index(@sweep.cases)}
                 label={"case #{case_label(i)}"}
-                value={signed(c.mean)}
-                hint={"CI [#{fmt(c.lower)}, #{fmt(c.upper)}]"}
+                value={signed1(c.mean)}
+                hint={"CI [#{fmt1(c.lower)}, #{fmt1(c.upper)}]"}
               />
             </.verdict_card>
 
@@ -295,14 +297,5 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
       end
 
     "#{sweep.covered_count} of 5 landed inside their intervals. #{placebo}"
-  end
-
-  # ── formatting ──────────────────────────────────────────────────────
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 1)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 1)
   end
 end

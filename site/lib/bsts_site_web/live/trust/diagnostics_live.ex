@@ -5,6 +5,8 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Diagnostics
   alias BstsSiteWeb.AsyncDemo
 
@@ -137,8 +139,8 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
             >
               <:stat
                 label="Cumulative effect"
-                value={"#{signed(@result.cumulative.mean)} units"}
-                hint={"95% CI [#{fmt(@result.cumulative.lower)}, #{fmt(@result.cumulative.upper)}]"}
+                value={"#{signed1(@result.cumulative.mean)} units"}
+                hint={"95% CI [#{fmt1(@result.cumulative.lower)}, #{fmt1(@result.cumulative.upper)}]"}
               />
               <:stat label="Relative lift" value={pct(@result.relative.mean)} />
               <:stat label="Checks passed" value={"#{@result.pass_count} of 5"} />
@@ -146,7 +148,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: +#{fmt(@scenario.truth.per_step)}/day from day #{Diagnostics.post_start()}; #{signed(@scenario.truth.cumulative)} cumulative over the #{@scenario.truth.window_days}-day window."}
+              truth={"Planted: +#{fmt1(@scenario.truth.per_step)}/day from day #{Diagnostics.post_start()}; #{signed1(@scenario.truth.cumulative)} cumulative over the #{@scenario.truth.window_days}-day window."}
               grade={grade_line(@result, @scenario)}
             />
           </div>
@@ -183,7 +185,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               Would catch a baseline that cannot even track the pre-period; everything
               downstream inherits that failure.
               <:stat label="MAPE" value={pct_plain(@result.details.prediction_error.mape)} />
-              <:stat label="RMSE" value={fmt(@result.details.prediction_error.rmse)} />
+              <:stat label="RMSE" value={fmt1(@result.details.prediction_error.rmse)} />
             </.verdict_card>
 
             <.verdict_card
@@ -219,8 +221,8 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               ) + 1}, where nothing happened, and re-fits.
               <:stat
                 label="Fake-window effect"
-                value={signed(@result.details.placebo.lift)}
-                hint={"CI [#{fmt(@result.details.placebo.ci95.lower)}, #{fmt(@result.details.placebo.ci95.upper)}]; #{if @result.details.placebo.is_significant, do: "significant (bad)", else: "not significant"}"}
+                value={signed1(@result.details.placebo.lift)}
+                hint={"CI [#{fmt1(@result.details.placebo.ci95.lower)}, #{fmt1(@result.details.placebo.ci95.upper)}]; #{if @result.details.placebo.is_significant, do: "significant (bad)", else: "not significant"}"}
               />
             </.verdict_card>
 
@@ -333,7 +335,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   # ── verdict helpers ─────────────────────────────────────────────────
 
   defp effect_verdict(%{significant?: true, cumulative: cum}) do
-    "The fit says: real effect, #{signed(cum.mean)} units."
+    "The fit says: real effect, #{signed1(cum.mean)} units."
   end
 
   defp effect_verdict(%{significant?: false}) do
@@ -363,24 +365,5 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
 
   defp cov_pct(result) do
     :erlang.float_to_binary(result.details.coverage.pct * 100.0, decimals: 1)
-  end
-
-  # ── formatting ──────────────────────────────────────────────────────
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 1)
-  defp fmt2(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 2)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 1)
-  end
-
-  defp pct(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 100.0, decimals: 1) <> "%"
-  end
-
-  defp pct_plain(v) when is_number(v) do
-    :erlang.float_to_binary(v * 100.0, decimals: 1) <> "%"
   end
 end

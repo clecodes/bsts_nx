@@ -7,6 +7,8 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Anomaly
   alias BstsSite.Demos.DefaultCache
 
@@ -406,10 +408,6 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
   defp subtle_default, do: Enum.min_by(Anomaly.default_anomalies(), & &1.magnitude)
 
   # -- Formatting ------------------------------------------------------------
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-  defp fmt1(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 1)
-  defp fmt2(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 2)
 
   defp fmt_alpha(alpha), do: :erlang.float_to_binary(alpha * 1.0, decimals: 2)
 

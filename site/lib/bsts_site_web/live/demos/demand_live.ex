@@ -5,6 +5,8 @@ defmodule BstsSiteWeb.Demos.DemandLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Demand
   alias BstsSiteWeb.AsyncDemo
 
@@ -339,8 +341,4 @@ defmodule BstsSiteWeb.Demos.DemandLive do
     "The 95% band covered #{coverage} of #{Demand.horizon()} actual days. At your #{decision.service_level}% service level, " <>
       outcome
   end
-
-  # ── formatting ──────────────────────────────────────────────────────
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
 end

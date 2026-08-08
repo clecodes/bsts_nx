@@ -5,6 +5,8 @@ defmodule BstsSiteWeb.Demos.TvLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Tv
   alias BstsSite.Demos.DefaultCache
 
@@ -324,18 +326,6 @@ defmodule BstsSiteWeb.Demos.TvLive do
 
   defp verb([_]), do: "is"
   defp verb(_), do: "are"
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 0)
-  end
-
-  defp signed1(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 1)
-  end
 
   defp prob(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 2)
 end

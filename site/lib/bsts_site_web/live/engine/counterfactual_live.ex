@@ -6,6 +6,8 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Counterfactual, as: Demo
   alias BstsSiteWeb.AsyncDemo
 
@@ -337,19 +339,4 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         "The planted truth fell outside the #{stats.coverage_pct}% interval. Narrow intervals miss more often; that's the trade the slider is making; see the calibration page."
     end
   end
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-  defp fmt(v), do: to_string(v)
-
-  defp signed(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 1.0, decimals: 0)
-  end
-
-  defp pct(v) when is_number(v) do
-    prefix = if v >= 0, do: "+", else: ""
-    prefix <> :erlang.float_to_binary(v * 100.0, decimals: 1) <> "%"
-  end
-
-  defp pct(v), do: to_string(v)
 end
