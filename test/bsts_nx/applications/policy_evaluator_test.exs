@@ -258,6 +258,66 @@ defmodule BstsNx.Applications.PolicyEvaluatorTest do
       assert result.valid == false
       assert String.contains?(result.reason, "insufficient")
     end
+
+    test "raises when a control series is shorter than pre_period_start" do
+      :rand.seed(:exsss, {600, 601, 602})
+      data = Enum.map(1..30, fn _ -> 50.0 + :rand.normal() * 2 end)
+      # pre_period_start = 5, pre_end = 20; control has only 2 points, so the
+      # slice is empty and the old code raised ArithmeticError from Enum.sum([]) / 0.
+      short_control = [1.0, 2.0]
+
+      intervention = %{
+        intervention_name: "test",
+        intervention_date_index: 21,
+        pre_period_start: 5,
+        control_series: [short_control]
+      }
+
+      assert_raise ArgumentError, ~r/control series must cover the pre-period/, fn ->
+        PolicyEvaluator.pre_trend_check(data, intervention)
+      end
+    end
+
+    test "raises when a control series covers pre_period_start but not pre_end" do
+      :rand.seed(:exsss, {610, 611, 612})
+      data = Enum.map(1..30, fn _ -> 50.0 + :rand.normal() * 2 end)
+      # pre_period_start = 5, pre_end = 20; control has 15 points, so the old
+      # code silently truncated the zip instead of reporting a real error.
+      partial_control = Enum.map(1..15, fn _ -> 40.0 + :rand.normal() * 2 end)
+
+      intervention = %{
+        intervention_name: "test",
+        intervention_date_index: 21,
+        pre_period_start: 5,
+        control_series: [partial_control]
+      }
+
+      assert_raise ArgumentError, ~r/control series must cover the pre-period/, fn ->
+        PolicyEvaluator.pre_trend_check(data, intervention)
+      end
+    end
+
+    test "well-formed control series still returns valid diagnostics" do
+      :rand.seed(:exsss, {620, 621, 622})
+      data = Enum.map(1..30, fn _ -> 50.0 + :rand.normal() * 2 end)
+      control = Enum.map(1..30, fn _ -> 40.0 + :rand.normal() * 2 end)
+
+      intervention = %{
+        intervention_name: "test",
+        intervention_date_index: 21,
+        pre_period_start: 5,
+        control_series: [control]
+      }
+
+      result = PolicyEvaluator.pre_trend_check(data, intervention)
+
+      assert result.valid == true
+      assert is_list(result.control_diagnostics)
+      assert length(result.control_diagnostics) == 1
+      diag = hd(result.control_diagnostics)
+      assert is_float(diag.control_mean)
+      assert is_float(diag.mean_difference)
+    end
   end
 
   describe "validation" do

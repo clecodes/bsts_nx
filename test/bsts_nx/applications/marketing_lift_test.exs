@@ -51,6 +51,36 @@ defmodule BstsNx.Applications.MarketingLiftTest do
       # Effect should be near zero
       assert abs(result.effect.cumulative) < 200.0
     end
+
+    test "drops the orphaned :n_samples passthrough option instead of crashing" do
+      :rand.seed(:exsss, {300, 301, 302})
+      pre = Enum.map(1..30, fn _ -> 100.0 + :rand.normal() * 5 end)
+      post = Enum.map(1..10, fn _ -> 120.0 + :rand.normal() * 5 end)
+      obs = pre ++ post
+
+      campaign = %{
+        name: "summer_email",
+        channel: :email,
+        start_index: 31,
+        end_index: 40,
+        baseline_start: 1,
+        baseline_end: 30
+      }
+
+      # :n_samples (as opposed to :num_samples) is not an accepted
+      # InterventionAnalysis.analyze/3 option; before plan 018 this raised
+      # ArgumentError "unknown option :n_samples" instead of being dropped.
+      result =
+        MarketingLift.measure_lift(obs, campaign,
+          n_samples: 5,
+          num_samples: 10,
+          burn_in: 5,
+          seed: 42
+        )
+
+      assert result.campaign.name == "summer_email"
+      assert is_float(result.effect.cumulative)
+    end
   end
 
   describe "measure_multi/3" do

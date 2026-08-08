@@ -30,7 +30,6 @@ defmodule BstsNx.ModelBuilder do
     :baseline,
     :key,
     :thin,
-    :n_samples,
     :initial_state,
     :initial_cov,
     :process_var,
@@ -39,8 +38,6 @@ defmodule BstsNx.ModelBuilder do
     :p0,
     :q,
     :r,
-    :regression_mode,
-    :regression_opts,
     :control_regression_mode,
     :control_regression_opts
   ]

@@ -256,6 +256,14 @@ defmodule BstsNx.Applications.PolicyEvaluator do
             nil
 
           controls ->
+            Enum.each(controls, fn control ->
+              if length(control) < pre_end do
+                raise ArgumentError,
+                      "control series must cover the pre-period " <>
+                        "(needs at least #{pre_end} points, got #{length(control)})"
+              end
+            end)
+
             Enum.map(controls, fn control ->
               ctrl_pre = Enum.slice(control, (pre_start - 1)..(pre_end - 1))
               ctrl_mean = Enum.sum(ctrl_pre) / length(ctrl_pre)
