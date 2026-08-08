@@ -53,12 +53,12 @@ your row in the table when done.
 |------|-------|----------|--------|------|------------|--------|
 | 007 | Stop `.formatter.exs` from importing optional/dev-only deps (`:exla`, `:ex_doc`) | P2 | S | LOW | — | DONE¹ |
 | 008 | Add a CI-runnable correctness test for `CausalImpact.estimate/4` | P2 | M | LOW | — | DONE² |
-| 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | TODO |
-| 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | TODO |
+| 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | DONE |
+| 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | DONE |
 | 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | TODO |
 | 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | TODO³ |
-| 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | TODO |
-| 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | TODO |
+| 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | DONE |
+| 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | DONE |
 
 ### Batch 3 — 2026-07-08 (deep audit: library + `site/`)
 
@@ -81,7 +81,7 @@ your row in the table when done.
 | 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | TODO |
 | 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
 | 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
-| 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | TODO |
+| 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | DONE |
 | 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
 | 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | TODO |
 | 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | TODO |
