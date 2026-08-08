@@ -12,7 +12,7 @@ defmodule BstsSiteWeb.AsyncDemo do
       rendered as `error: true` (distinct from busy)
   """
   import Phoenix.Component, only: [assign: 2]
-  import Phoenix.LiveView, only: [start_async: 3]
+  import Phoenix.LiveView, only: [get_connect_info: 2, start_async: 3]
   require Logger
 
   @doc """
@@ -20,20 +20,60 @@ defmodule BstsSiteWeb.AsyncDemo do
 
   Clears `busy`/`error` and sets `running_flag: true` before starting. If a
   run is already in flight, returns the socket unchanged (the caller's
-  trigger event effectively no-ops).
+  trigger event effectively no-ops). The fit is limiter-gated per client id
+  (see `client_id/1`) so a single greedy client cannot pin every global slot.
   """
   def run_guarded(socket, key, running_flag \\ :running, work) do
     if socket.assigns[running_flag] do
       socket
     else
+      {client, socket} = ensure_client_id(socket)
+
       socket
       |> assign([{running_flag, true}, {:busy, false}, {:error, false}])
       |> start_async(key, fn ->
-        case BstsSite.Demos.Limiter.run(work) do
+        case BstsSite.Demos.Limiter.run(work, client: client) do
           {:ok, result} -> result
           :busy -> :busy
         end
       end)
+    end
+  end
+
+  # Caches the derived client id in an assign on first use — connect info is
+  # cheap to read but there is no reason to re-derive it on every click.
+  defp ensure_client_id(socket) do
+    case socket.assigns[:client_id] do
+      nil ->
+        client = client_id(socket)
+        {client, assign(socket, client_id: client)}
+
+      client ->
+        {client, socket}
+    end
+  end
+
+  @doc """
+  Derives a per-client identifier from the socket's connect info, for
+  Limiter fairness.
+
+  Prefers the `fly-client-ip` header Fly's proxy sets on the real deploy;
+  falls back to the raw peer address (the only signal available on
+  localhost, or when `:x_headers` carries no such header). Falls back to
+  `:anonymous` when connect info exposes neither — e.g. in tests, where
+  `:anonymous` is exempt from the per-client cap and only counts against the
+  Limiter's global cap, same as before this fairness feature existed.
+  """
+  def client_id(socket) do
+    with headers when is_list(headers) <- get_connect_info(socket, :x_headers),
+         {_, ip} <- List.keyfind(headers, "fly-client-ip", 0) do
+      ip
+    else
+      _ ->
+        case get_connect_info(socket, :peer_data) do
+          %{address: addr} -> addr |> :inet.ntoa() |> to_string()
+          _ -> :anonymous
+        end
     end
   end
 
