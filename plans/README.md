@@ -140,6 +140,27 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
   loop → **022**
 - DX-04 — undocumented env vars → folded into plan 012 (see footnote ³).
 
+## Post-execution follow-up findings (2026-08-08, from batch-4 execution)
+
+- **PERF — route `CausalImpact.estimate` through the fused Gibbs chain when a
+  defn compiler is configured.** Plan 021's coordinator measurement (warm, 144-pt
+  series, 200 samples): Operational forecast 8.4→2.2 ms (3.8×), direct
+  `GibbsSampler.sample` 5290→**294 ms (18×, fused chain engages)**, but
+  `CausalImpact.estimate` only 3946→2617 ms (1.5×) — the estimate path does not
+  reach the fused whole-chain defn loop and stays partly eager per iteration.
+  Wiring it up (with the existing fused/stepwise identical-draws guarantee as
+  the parity gate) would make the site's Limiter-tier demos near-instant. M
+  effort, needs its own plan.
+- **DEBT (trivial) — `fixed_q_matrix/3`** (`lib/bsts_nx/validation.ex`) still
+  carries an inline "must be a positive integer" raise; plan 009's scope
+  deliberately excluded it. Migrate to `Utils.validate_positive_integer!/2`
+  whenever that file is next touched.
+- **NOTE — eager-EXLA full-suite lane**: `BSTS_NX_TEST_BACKEND=exla` (backend
+  without compiler) runs defn through the evaluator with per-op JIT churn; the
+  full suite takes ~42 min and `ar_forecaster_test.exs:136` times out at 300 s.
+  Nothing ships that configuration; the meaningful full-suite lane is
+  `exla_jit` (143 s, 0 failures). Documented so nobody chases the timeout.
+
 ## Findings considered and rejected (do not re-audit)
 
 ### From the 2026-06-20 pass
