@@ -5,7 +5,7 @@ defmodule BstsNx.RollingBaselineRegressionTest do
   alias BstsNx.ModelSpec
 
   # All tests in this module exercise the MCMC sampler
-  @moduletag :external
+  @moduletag :slow
 
   setup do
     :rand.seed(:exsss, {202, 203, 204})

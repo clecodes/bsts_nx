@@ -5,7 +5,7 @@ defmodule BstsNx.ParameterRecoveryTest do
   alias BstsNx.GibbsSampler
   alias BstsNx.Posterior
 
-  @moduletag :external
+  @moduletag :slow
   @moduletag timeout: 300_000
   @emlx_backend? match?(EMLX.Backend, Nx.default_backend()) or
                    match?({EMLX.Backend, _}, Nx.default_backend())

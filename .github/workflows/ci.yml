@@ -14,6 +14,8 @@ on:
         required: false
         default: false
         type: boolean
+  schedule:
+    - cron: "17 6 * * *" # nightly, 06:17 UTC
 
 permissions:
   contents: read
@@ -215,6 +217,62 @@ jobs:
 
       - name: Run tests
         run: mix test
+
+  slow_statistical:
+    name: Nightly statistical suite (Elixir 1.19 / OTP 28)
+    runs-on: ubuntu-latest
+    # Measured locally: 378s (~6.3 min) wall time for `mix test --only slow`.
+    # 30 min gives ~4.7x headroom over that plus setup/compile overhead on
+    # (typically slower) CI hardware.
+    timeout-minutes: 30
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+
+    env:
+      MIX_ENV: test
+      # Same rationale as the `test` job: MLX on Linux CPU aborts the VM on
+      # some of these MCMC-heavy statistical suites, so pin to BinaryBackend.
+      BSTS_NX_TEST_BACKEND: native
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # See the test job: emlx still starts as an application even when the
+      # suite runs on the BinaryBackend, and its NIF needs OpenBLAS to load.
+      - name: Install EMLX runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y libopenblas0
+
+      - name: Setup Elixir + OTP
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-slow-1.19-28-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-slow-1.19-28-
+
+      - name: Install Hex/Rebar
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Compile
+        run: mix compile --warnings-as-errors
+
+      - name: Run slow statistical tests
+        run: mix test --only slow
 
   r_parity:
     name: R parity (Elixir 1.19 / OTP 28)
