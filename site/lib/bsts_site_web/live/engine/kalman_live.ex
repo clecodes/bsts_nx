@@ -8,10 +8,14 @@ defmodule BstsSiteWeb.Engine.KalmanLive do
   alias BstsSiteWeb.Format
 
   alias BstsSite.Demos.KalmanTuner
+  alias BstsSite.Demos.DefaultCache
 
   @impl true
   def mount(_params, _session, socket) do
-    demo = KalmanTuner.run(KalmanTuner.default_q_idx(), KalmanTuner.default_r_idx())
+    demo =
+      DefaultCache.get(:kalman, fn ->
+        KalmanTuner.run(KalmanTuner.default_q_idx(), KalmanTuner.default_r_idx())
+      end)
 
     {:ok,
      socket

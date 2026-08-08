@@ -9,10 +9,11 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   alias BstsSiteWeb.Format
 
   alias BstsSite.Demos.Hindsight
+  alias BstsSite.Demos.DefaultCache
 
   @impl true
   def mount(_params, _session, socket) do
-    prepared = Hindsight.prepare()
+    prepared = DefaultCache.get(:smoother, fn -> Hindsight.prepare() end)
 
     {:ok,
      socket
