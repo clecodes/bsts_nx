@@ -29,8 +29,27 @@ defmodule BstsNx.Applications.PolicyEvaluatorTest do
       assert result.n_pre == 30
       assert result.n_post == 10
       assert is_float(result.effect.cumulative)
+
+      # Planted effect: post (~40) - pre (~50) over 10 post-period steps.
+      planted_cumulative = -10.0 * 10
+      cumulative_tolerance = max(abs(planted_cumulative) * 0.7, 1.0)
+      assert result.effect.cumulative < 0
+      assert_in_delta result.effect.cumulative, planted_cumulative, cumulative_tolerance
+      # NaN guard
+      assert result.effect.cumulative == result.effect.cumulative
+
       assert is_float(result.effect.per_period)
+      planted_per_period = -10.0
+      per_period_tolerance = max(abs(planted_per_period) * 0.7, 1.0)
+      assert result.effect.per_period < 0
+      assert_in_delta result.effect.per_period, planted_per_period, per_period_tolerance
+
       assert is_float(result.effect.relative)
+      planted_relative = planted_cumulative / (50.0 * 10)
+      relative_tolerance = max(abs(planted_relative) * 0.7, 1.0)
+      assert result.effect.relative < 0
+      assert_in_delta result.effect.relative, planted_relative, relative_tolerance
+
       assert is_binary(result.report)
       assert String.contains?(result.report, "speed_limit_reduction")
     end
@@ -129,11 +148,23 @@ defmodule BstsNx.Applications.PolicyEvaluatorTest do
 
       assert result.valid == true
       assert is_float(result.slope)
+      # `obs` tracks `control` with independent noise and no constructed
+      # trend, so the slope has no planted direction — finiteness only.
+      assert result.slope == result.slope
+
       assert is_list(result.control_diagnostics)
       assert length(result.control_diagnostics) == 1
       diag = hd(result.control_diagnostics)
       assert is_float(diag.control_mean)
+
+      # Planted: control ~ N(50, 2).
+      planted_control_mean = 50.0
+      control_mean_tolerance = max(abs(planted_control_mean) * 0.7, 1.0)
+      assert_in_delta diag.control_mean, planted_control_mean, control_mean_tolerance
+
       assert is_float(diag.mean_difference)
+      # No lift is planted between `obs` and `control` — finiteness only.
+      assert diag.mean_difference == diag.mean_difference
     end
 
     test "preserves model_spec when controls are not provided" do
@@ -240,8 +271,14 @@ defmodule BstsNx.Applications.PolicyEvaluatorTest do
 
       assert result.valid == true
       assert is_float(result.slope)
+      # `data` is pure noise around 50.0 with no constructed trend — the
+      # slope and t-statistic have no planted direction, finiteness only.
+      assert result.slope == result.slope
       assert is_float(result.t_statistic)
+      assert result.t_statistic == result.t_statistic
       assert is_boolean(result.significant_trend?)
+      # No trend is planted, so it should not register as significant.
+      assert result.significant_trend? == false
       assert result.n_pre == 20
     end
 

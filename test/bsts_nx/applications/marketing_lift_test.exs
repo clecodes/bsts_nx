@@ -24,10 +24,24 @@ defmodule BstsNx.Applications.MarketingLiftTest do
 
       assert result.campaign.name == "summer_email"
       assert result.effect.cumulative > 0
+
+      # Planted lift: post (~120) - pre (~100) over 10 post-period steps.
+      planted_cumulative = 20.0 * 10
+      cumulative_tolerance = max(abs(planted_cumulative) * 0.7, 1.0)
+      assert_in_delta result.effect.cumulative, planted_cumulative, cumulative_tolerance
+      # NaN guard
+      assert result.effect.cumulative == result.effect.cumulative
+
       assert is_float(result.effect.cumulative_sd)
       assert is_float(result.effect.cumulative_lower)
       assert is_float(result.effect.cumulative_upper)
+
       assert is_float(result.effect.relative)
+      planted_relative = planted_cumulative / (100.0 * 10)
+      relative_tolerance = max(abs(planted_relative) * 0.7, 1.0)
+      assert result.effect.relative > 0
+      assert_in_delta result.effect.relative, planted_relative, relative_tolerance
+
       assert is_boolean(result.significant?)
       assert result.baseline_mean > 0
       assert result.actual_mean > result.baseline_mean
@@ -116,6 +130,15 @@ defmodule BstsNx.Applications.MarketingLiftTest do
 
       assert length(result.campaigns) == 2
       assert is_float(result.total_lift)
+
+      # Planted lift: campaign_a (115-100)*5 + campaign_b (110-100)*5.
+      planted_total_lift = (115.0 - 100.0) * 5 + (110.0 - 100.0) * 5
+      lift_tolerance = max(abs(planted_total_lift) * 0.7, 1.0)
+      assert result.total_lift > 0
+      assert_in_delta result.total_lift, planted_total_lift, lift_tolerance
+      # NaN guard
+      assert result.total_lift == result.total_lift
+
       assert is_float(result.total_lift_sd)
     end
 

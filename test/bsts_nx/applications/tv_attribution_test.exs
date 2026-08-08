@@ -27,8 +27,26 @@ defmodule BstsNx.Applications.TVAttributionTest do
 
       assert length(result.spots) == 2
       assert is_float(result.total_lift)
+
+      # Planted lift: post (~1200) - pre (~1000) over 10 post-period steps.
+      planted_total_lift = 200.0 * 10
+      lift_tolerance = max(abs(planted_total_lift) * 0.7, 1.0)
+      assert result.total_lift > 0
+      assert_in_delta result.total_lift, planted_total_lift, lift_tolerance
+      # NaN guard
+      assert result.total_lift == result.total_lift
+
       assert is_float(result.total_lift_sd)
+      assert result.total_lift_sd > 0
+
       assert is_list(result.overlaps)
+      # spot_1 (window 0-5) and spot_2 (window 5-10) merely touch at index 5;
+      # ShapleyAllocator.detect_overlaps/1 requires window_start strictly less
+      # than the running group end to join a group, so touching-boundary
+      # spots land in separate singleton groups and this yields no overlap
+      # group (verified against BstsNx.ShapleyAllocator.detect_overlaps/1).
+      assert result.overlaps == []
+
       assert is_map(result.causal_impact_summary)
     end
   end
@@ -61,6 +79,14 @@ defmodule BstsNx.Applications.TVAttributionTest do
 
       assert length(result.spots) == 2
       assert is_float(result.total_lift)
+
+      # Planted lift: post (~1200) - pre (~1000) over 10 post-period steps.
+      planted_total_lift = 200.0 * 10
+      lift_tolerance = max(abs(planted_total_lift) * 0.7, 1.0)
+      assert result.total_lift > 0
+      assert_in_delta result.total_lift, planted_total_lift, lift_tolerance
+      # NaN guard
+      assert result.total_lift == result.total_lift
     end
   end
 
