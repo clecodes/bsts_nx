@@ -245,13 +245,13 @@ defmodule BstsNx.SpotAttributor do
 
     lowers =
       sorted
-      |> Nx.slice([lower_idx, 0], [1, n_spots])
+      |> Nx.slice([max(lower_idx, 0), 0], [1, n_spots])
       |> Nx.squeeze(axes: [0])
       |> Nx.to_flat_list()
 
     uppers =
       sorted
-      |> Nx.slice([upper_idx, 0], [1, n_spots])
+      |> Nx.slice([min(upper_idx, n_draws - 1), 0], [1, n_spots])
       |> Nx.squeeze(axes: [0])
       |> Nx.to_flat_list()
 
