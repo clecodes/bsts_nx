@@ -55,7 +55,7 @@ your row in the table when done.
 | 008 | Add a CI-runnable correctness test for `CausalImpact.estimate/4` | P2 | M | LOW | — | DONE² |
 | 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | DONE |
 | 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | DONE |
-| 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | TODO |
+| 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | DONE |
 | 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | DONE³ |
 | 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | DONE |
 | 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | DONE |
@@ -75,7 +75,7 @@ your row in the table when done.
 
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
-| 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | TODO |
+| 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | DONE |
 | 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
 | 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | DONE |
 | 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | DONE |
