@@ -38,7 +38,7 @@ defmodule BstsNx.MixProject do
     [
       # Nx provides numerical computing primitives used throughout the library.
       {:nx, "~> 0.12.0"},
-      {:emlx, "~> 0.3.0", optional: true},
+      {:emlx, "~> 0.3 or ~> 0.4", optional: true},
       {:exla, "~> 0.12.0", optional: true},
       {:xla, "~> 0.10.0", optional: true},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
