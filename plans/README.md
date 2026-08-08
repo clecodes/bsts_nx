@@ -69,7 +69,7 @@ your row in the table when done.
 | 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | DONE |
 | 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | DONE |
 | 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | DONE |
-| 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | TODO |
+| 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | DONE |
 
 ### Batch 4 — 2026-07-08 (maintainer-directed: full backlog + performance)
 
@@ -79,8 +79,8 @@ your row in the table when done.
 | 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
 | 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | DONE |
 | 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | DONE |
-| 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
-| 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
+| 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | DONE |
+| 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | DONE (note: Limiter.run/2 dispatch guards exclude {:via,...} server refs the old API tolerated — no caller affected; revisit if external callers appear) |
 | 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | DONE |
 | 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
 | 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | DONE |
