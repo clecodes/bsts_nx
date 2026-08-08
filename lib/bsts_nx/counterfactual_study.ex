@@ -161,7 +161,7 @@ defmodule BstsNx.CounterfactualStudy do
   defp run_operational!(%__MODULE__{model: :local_level} = study, opts) do
     spec =
       Components.local_level_spec(
-        initial_state: Keyword.get(opts, :x0, first_observation(study.observations)),
+        initial_state: Keyword.get(opts, :x0, first_pre_observation(study)),
         initial_cov: Keyword.get(opts, :p0, 1.0),
         process_var: Keyword.get(opts, :q, 1.0),
         obs_var: Keyword.get(opts, :r, 1.0)
@@ -205,7 +205,7 @@ defmodule BstsNx.CounterfactualStudy do
       opts
       |> Keyword.put(
         :initial_state,
-        Keyword.get(opts, :x0, first_observation(study.observations))
+        Keyword.get(opts, :x0, first_pre_observation(study))
       )
       |> Keyword.put(:initial_cov, Keyword.get(opts, :p0, 1.0))
       |> Keyword.put(:process_var, Keyword.get(opts, :q, 1.0))
@@ -218,13 +218,18 @@ defmodule BstsNx.CounterfactualStudy do
     {%{study | mode: :bayesian}, opts}
   end
 
-  defp first_observation(%Nx.Tensor{} = observations) do
+  # Seed the default initial state from the PRE-period's first observation,
+  # not the full series' (they differ when pre_start > 1) — parity with the
+  # analyze_filter! review fix that landed on main.
+  defp first_pre_observation(%__MODULE__{
+         observations: observations,
+         pre_period: {pre_start, pre_end}
+       }) do
     observations
-    |> Nx.to_flat_list()
+    |> observation_list()
+    |> Enum.slice(pre_start - 1, pre_end - pre_start + 1)
     |> ModelBuilder.first_obs()
   end
-
-  defp first_observation(observations), do: ModelBuilder.first_obs(observations)
 
   defp observation_list(%Nx.Tensor{} = observations) do
     if Nx.rank(observations) != 1 do

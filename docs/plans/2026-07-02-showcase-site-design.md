@@ -142,8 +142,9 @@ site/
 
 - Dockerfile at repo root (build context must include both `site/` and the library);
   standard hexpm/elixir → debian-slim release build.
-- `mix bsts_site.precompute` runs during the Docker build; baked artifacts ship in
-  the image. Seeds fixed → reproducible builds.
+- Precomputed artifacts: once `mix bsts_site.precompute` is added to the Docker
+  build, its ETF outputs will ship in the image.
+  Seeds fixed → reproducible builds.
 - fly.toml: single small machine to start (shared-cpu-2x / 2 GB suggested),
   `min_machines_running = 1` (persistent_term warm), health check on `/`.
 - Re-measure the published latency numbers on the fly machine post-deploy; the
@@ -153,7 +154,7 @@ site/
 
 1. Install: git dependency until Hex publish; never render the bare `{:bsts_nx, "~> 0.1"}` as working today.
 2. License: LGPL-2.1-only, stated plainly. Not "MIT", not "permissive".
-3. Repo link: **confirm** which GitHub URL is public (mix.exs says `Cleveland-Software-LLC/bsts_elixir`; git remote says `treetopdevs/bsts_nx`) before linking.
+3. Repo link: use the confirmed public URL `https://github.com/treetopdevs/bsts_nx` consistently in package metadata and site links.
 4. Maturity: "early-stage, validated against the R reference stack" — never "faster than R", never "feature parity with Google CausalImpact".
 5. Module names: `BstsNx.ShapleyAllocator` (there is no `BstsNx.Shapley`).
 6. Spike-and-slab exists (`regression_spec(mode: :spike_and_slab)`); the stale claim in `docs/bsts_nx_bayesian_review.md` must not leak into copy.

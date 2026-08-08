@@ -128,7 +128,7 @@ Async pattern:
 def handle_event("run", _p, %{assigns: %{running: true}} = socket), do: {:noreply, socket}
 
 def handle_event("run", _p, socket) do
-  socket = assign(socket, running: true, busy: false)
+  socket = assign(socket, running: true, busy: false, error: nil)
   {:noreply,
    start_async(socket, :fit, fn ->
      case BstsSite.Demos.Limiter.run(fn -> Demo.fit(...) end) do
@@ -138,9 +138,15 @@ def handle_event("run", _p, socket) do
    end)}
 end
 
-def handle_async(:fit, {:ok, :busy}, socket), do: {:noreply, assign(socket, running: false, busy: true)}
-def handle_async(:fit, {:ok, result}, socket), do: {:noreply, assign(socket, running: false, result: result)}
-def handle_async(:fit, {:exit, _reason}, socket), do: {:noreply, assign(socket, running: false, busy: true)}
+def handle_async(:fit, {:ok, :busy}, socket),
+  do: {:noreply, assign(socket, running: false, busy: true, error: nil)}
+
+def handle_async(:fit, {:ok, result}, socket),
+  do: {:noreply, assign(socket, running: false, busy: false, error: nil, result: result)}
+def handle_async(:fit, {:exit, reason}, socket) do
+  Logger.error("async fit failed: #{inspect(reason)}")
+  {:noreply, assign(socket, running: false, busy: false, error: "The fit failed. Please try again.")}
+end
 ```
 
 ## Library conventions (get these right or the page crashes/lies)
@@ -191,9 +197,9 @@ Accuracy guardrails (site-wide law):
   READ-ONLY). If a component is missing an ability, work within what exists:
   compose SVG-bearing components you already have; do not invent new shared ones.
 - Replace your assigned stub LiveViews entirely (keep module names/routes).
-- Verify: `cd /Users/nicholas/develop/bsts_nx/site && mix compile --warnings-as-errors`
-  must pass, then `mix format <your files>` only on your files. Do NOT start
-  the phx server (ports collide with other agents); to sanity-check runtime
-  behavior of your demo module, use `mix run -e '...'` one-liners.
+- Verify: from the repo root, run `cd site && mix compile --warnings-as-errors`
+  to confirm compilation, then `mix format <your files>` only on your files.
+  Do NOT start the phx server (ports collide with other agents); to sanity-check
+  runtime behavior of your demo module, use `mix run -e '...'` one-liners.
 - Compile lock is shared across agents. If mix appears to hang briefly, it's
   waiting on the lock; let it finish.
