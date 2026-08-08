@@ -120,7 +120,7 @@ jobs:
         run: mix deps.get
 
       - name: Compile
-        run: mix compile
+        run: mix compile --warnings-as-errors
 
       - name: Run EXLA smoke tests
         run: mix test test/structured_performance_smoke_test.exs test/utils_safe_solve_test.exs
