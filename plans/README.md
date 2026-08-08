@@ -86,7 +86,7 @@ your row in the table when done.
 | 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | DONE |
 | 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | DONE |
 | 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | DONE |
-| 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | TODO |
+| 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED (one-line rationale)
 
@@ -160,6 +160,15 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
   full suite takes ~42 min and `ar_forecaster_test.exs:136` times out at 300 s.
   Nothing ships that configuration; the meaningful full-suite lane is
   `exla_jit` (143 s, 0 failures). Documented so nobody chases the timeout.
+
+- **DEP — nx/exla 0.13.0 minor line released** (surfaced during plan 032,
+  2026-08-08): both stayed on 0.12.x per the plan's patch-only rule. A 0.13
+  migration is a deliberate decision (run the full + slow + exla_jit gates);
+  dependabot will keep surfacing it.
+- **DEP — EMLX native crash on singular-matrix LU** (pre-existing, A/B-verified
+  against emlx 0.3.0 and 0.4.1): the EMLX smoke lane SIGABRTs in a safe_solve
+  fallback path; consistent with the known missing-linalg-coverage note.
+  Not a regression; blocks the EMLX smoke lane until upstream coverage lands.
 
 ## Findings considered and rejected (do not re-audit)
 
