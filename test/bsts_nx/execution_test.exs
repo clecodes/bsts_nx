@@ -33,6 +33,9 @@ defmodule BstsNx.ExecutionTest do
     assert Execution.resolve_mode!(method: :filter) == :operational
     assert Execution.resolve_mode!(method: :mcmc) == :bayesian
     assert Execution.resolve_mode!([], :bayesian) == :bayesian
+    assert Execution.resolve_mode!([], :operational) == :operational
+    assert Execution.resolve_mode!([mode: :operational], :bayesian) == :operational
+    assert Execution.resolve_mode!([method: :filter], :bayesian) == :operational
 
     assert Execution.resolve_mode!(mode: :operational, method: :unsupported) == :operational
   end
@@ -74,6 +77,33 @@ defmodule BstsNx.ExecutionTest do
            }
   end
 
+  test "uses defaults for omitted execution metadata options" do
+    assert Execution.metadata(:operational, :elixir_nx, :scalar_filter, 1_500) == %{
+             mode: :operational,
+             engine: :elixir_nx,
+             method_used: :scalar_filter,
+             elapsed_ms: 2,
+             backend: inspect(Nx.default_backend()),
+             baseline: nil,
+             prepared?: false,
+             fallback?: false,
+             fallback_reason: nil,
+             warnings: []
+           }
+  end
+
+  test "rejects invalid execution metadata categories" do
+    for {mode, engine, method} <- [
+          {:bogus, :elixir_nx, :scalar_filter},
+          {:operational, :bogus, :scalar_filter},
+          {:operational, :elixir_nx, :bogus}
+        ] do
+      assert_raise ArgumentError, fn ->
+        Execution.metadata(mode, engine, method, 0)
+      end
+    end
+  end
+
   test "raises an actionable error for an unsupported structured filter" do
     error = %RuntimeError{message: "Nx.Backend.lu/3 not implemented for TestBackend"}
 
@@ -84,6 +114,7 @@ defmodule BstsNx.ExecutionTest do
 
     assert raised.message =~ "No MCMC fallback was run"
     assert raised.message =~ "fallback: :mcmc"
+    assert raised.message =~ "mode: :bayesian"
     assert raised.message =~ error.message
   end
 
