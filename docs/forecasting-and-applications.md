@@ -2,6 +2,11 @@
 
 This guide explains forecasting APIs and domain-specific wrappers.
 
+For a runnable workflow with daily measurements, several calendar inputs,
+missing values, measurement reliability, a held-out forecast window, and
+scheduled audience delivery, start with
+[Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html).
+
 ## 1. Generic Forecasting (`BstsNx.Forecaster`)
 
 Use this for direct probabilistic forecasts with optional seasonality/regressors.
@@ -60,6 +65,13 @@ observation variance of a reference period whose weight is `1.0`. These are
 relative variance weights, not precision weights: larger values reduce an
 observation's influence, while smaller positive values increase it.
 
+Provide one finite, strictly positive weight for every training row, including
+dates with a missing observation. Retain those missing observations as `nil`
+instead of dropping their dates. Future weights must have length `horizon`;
+when a weighted fit receives no future weights, prediction uses reference
+weights of `1.0`. Weights must describe variance on the modeled response scale
+(for example, logit variance when the response is logit-transformed).
+
 ## 3. Joint draws, audience composition, and delivery risk
 
 `BstsNx.Forecast` preserves dependence across future periods and provides
@@ -90,6 +102,8 @@ share_forecast = BstsNx.Forecast.new(share_result.draws, alpha: share_result.alp
 
 Use `return: :draws` instead of `:both` when only trajectories are needed; the
 draw-only path avoids computing and sorting unused marginal summaries.
+The default is `return: :summary, format: :lists`. A draw-only result does not
+include `alpha`; pass the desired `alpha` directly to `Forecast.new/2`.
 
 For television audience forecasting, combine aligned PUT/HUT and share draws
 instead of multiplying their marginal means:
@@ -102,6 +116,12 @@ audience =
     universe_by_period
   )
 ```
+
+PUT/HUT and share must be proportions, not percentages, and the universe must
+use matching person or household units. When fitting logit responses,
+inverse-logit **each draw** before composition. The full
+[audience walkthrough](audience-forecasting-workflow.html) shows this step and
+the associated data-shape requirements.
 
 Evaluate contract-level delivery by weighting and summing each complete
 trajectory:
@@ -120,11 +140,24 @@ risk.expected_shortfall
 risk.conservative_delivery
 ```
 
+With audience in persons per spot, exposure weights are scheduled spot counts
+and the guarantee is in gross person impressions. `expected_shortfall` averages
+positive shortfalls over all draws; `conditional_expected_shortfall` averages
+only underdelivering draws. `reserve_quantile: 0.10` selects the 10th-percentile
+delivery estimate. It does not reserve ten percent of inventory.
+
 Forecasts being combined must share the same draw count and horizon. Pairing
 draws from independently fitted models represents an independence assumption.
 When shared future drivers or residual dependence matter, align draws through
 explicit common scenarios or fit a joint model; matching random seeds alone is
 not a substitute for a dependence model.
+
+`Forecaster.predict/2` simulates future observations, including observation
+noise. Composing those paths produces measurement-based audience predictions;
+their delivery risk is an illustrative proxy when the intended target is
+latent true delivery. See `examples/audience_forecasting.exs` for the fitted
+workflow and `examples/delivery_scenarios.exs` for an explicit common-scenario
+example of dependence and flight-level aggregation.
 
 ## 4. BCT-AR Scaffold Forecaster
 

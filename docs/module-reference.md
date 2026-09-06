@@ -195,6 +195,9 @@ forecast = BstsNx.Forecast.new([[90.0, 105.0], [100.0, 115.0]])
 delivery = BstsNx.Forecast.weighted_sum(forecast, [1.0, 2.0])
 ```
 
+Draw tensors use `{draw, horizon}` ordering. Each row must remain a complete
+trajectory when computing flight totals or composing related forecasts.
+
 ### `BstsNx.Forecaster`
 
 Use case: probabilistic forecasting with trend, seasonality, regressors, known relative observation-variance weights, and optional joint posterior-draw output.
@@ -203,7 +206,7 @@ Use case: probabilistic forecasting with trend, seasonality, regressors, known r
 fit =
   BstsNx.Forecaster.fit(observations,
     seasonality: 7,
-    observation_variance_weights: reliability_weights,
+    observation_variance_weights: relative_variance_weights,
     num_samples: 200
   )
 
@@ -214,14 +217,24 @@ BstsNx.Forecaster.predict(fit,
 )
 ```
 
+The default prediction result contains list summaries; request `:draws` or
+`:both` to retain trajectories. Supply future regressor rows and future
+relative observation variances when those inputs vary over the forecast
+window. See the [complete audience workflow](audience-forecasting-workflow.html)
+for a fitted example with missing measurements and several regressors.
+
 ### `BstsNx.ObservationWeights`
 
 Use case: validate and apply the exact Gaussian prewhitening transformation used by measurement-weighted forecasting.
 
 ```elixir
 {weighted_observations, weighted_spec} =
-  BstsNx.ObservationWeights.prewhiten(observations, spec, reliability_weights)
+  BstsNx.ObservationWeights.prewhiten(observations, spec, relative_variance_weights)
 ```
+
+Weights multiply observation variance, so larger values mean lower precision.
+`Forecaster.fit/2` applies this transformation automatically when weights are
+supplied; do not prewhiten those inputs a second time.
 
 ### `BstsNx.BCT.ARForecaster`
 
@@ -312,6 +325,10 @@ Use case: multiply aligned universe, PUT/HUT, and share posterior draws so audie
 BstsNx.Applications.AudienceForecast.combine(viewing_forecast, share_forecast, universe)
 ```
 
+Use proportions for viewing and share, with a person universe for PUT or a
+household universe for HUT. Shape compatibility does not establish common
+units, calendar alignment, or dependence between independently fitted models.
+
 ### `BstsNx.Applications.MakegoodRisk`
 
 Use case: aggregate scheduled audience delivery and calculate underdelivery probability, expected shortfall, and conservative inventory from joint forecast draws.
@@ -319,6 +336,12 @@ Use case: aggregate scheduled audience delivery and calculate underdelivery prob
 ```elixir
 BstsNx.Applications.MakegoodRisk.evaluate(audience_forecast, exposure_weights, guarantee)
 ```
+
+Exposure weights can be non-negative spot counts. With audience measured in
+persons per spot, the guarantee and shortfalls are gross person impressions.
+See [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html)
+for the distinction between expected and conditional shortfall, reserve
+quantiles, and measurement-based versus latent-delivery risk.
 
 ## Internal Module
 

@@ -116,6 +116,23 @@ summary = BstsNx.CausalImpact.summary(result)
 summary.cumulative_effect.mean
 ```
 
+### Audience forecasting with multiple inputs
+
+The [audience forecasting walkthrough](docs/audience-forecasting-workflow.md)
+fits daily PUT and share with calendar/event inputs, missing measurements, and
+known relative observation variances. It then transforms complete forecast
+draws into audience and scheduled delivery risk, with a held-out measurement
+report and explicit units and modeling assumptions.
+
+```bash
+mix run examples/audience_forecasting.exs
+mix run examples/delivery_scenarios.exs
+```
+
+The bundled data are synthetic. Forecast paths include future measurement
+noise; the resulting delivery risk illustrates the workflow rather than
+establishing a calibrated forecast of latent delivery.
+
 ### Operational pipeline mode
 
 High-level pipeline APIs now default to an operational Elixir/Nx lane:
@@ -217,6 +234,7 @@ dispatch input.
 - `docs/core-modeling.md` for Kalman/smoother/Gibbs/model composition details
 - `docs/causal-inference-and-attribution.md` for intervention + attribution workflows
 - `docs/forecasting-and-applications.md` for forecasting and domain wrappers
+- [Audience Forecasting and Delivery Risk](docs/audience-forecasting-workflow.md) for a complete multi-input example, measurement weights, and trajectory-based delivery calculations
 - `docs/synthetic-data-and-validation.md` for scenario generation and calibration
 - `docs/module-reference.md` for module-by-module use cases and snippets
 - API docs are generated with ExDoc (`mix docs`)

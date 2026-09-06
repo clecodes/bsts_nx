@@ -25,6 +25,7 @@ Use this map when deciding where to start:
 | Build structured models (trend/seasonal/regression) | `BstsNx.Components` | `BstsNx.ModelSpec`, `BstsNx.GibbsSampler.sample_structured/4` |
 | Measure intervention effects | `BstsNx.InterventionAnalysis` | `BstsNx.CausalImpact`, `BstsNx.Validation` |
 | Forecast future values | `BstsNx.Forecaster` | `BstsNx.Applications.DemandForecaster` |
+| Forecast audience and scheduled delivery | `BstsNx.Forecaster`, `BstsNx.Forecast` | `BstsNx.Applications.AudienceForecast`, `BstsNx.Applications.MakegoodRisk` |
 | Attribute lift across overlapping events | `BstsNx.SpotAttributor` | `BstsNx.ShapleyAllocator`, `BstsNx.Pipeline` |
 | TV-to-web attribution workflow | `BstsNx.Applications.TVAttribution` | `BstsNx.RollingBaseline` |
 | Generate synthetic benchmark datasets | `BstsNx.Synthetic.Scenarios` | `BstsNx.Synthetic.Generator` |
@@ -91,5 +92,6 @@ result.spots
 2. [Core Modeling](core-modeling.html)
 3. [Causal Inference and Attribution](causal-inference-and-attribution.html)
 4. [Forecasting and Applications](forecasting-and-applications.html)
-5. [Synthetic Data and Validation](synthetic-data-and-validation.html)
-6. [Module Reference](module-reference.html)
+5. [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html)
+6. [Synthetic Data and Validation](synthetic-data-and-validation.html)
+7. [Module Reference](module-reference.html)
