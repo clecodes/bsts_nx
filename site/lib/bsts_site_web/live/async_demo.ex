@@ -27,7 +27,7 @@ defmodule BstsSiteWeb.AsyncDemo do
     if socket.assigns[running_flag] do
       socket
     else
-      {client, socket} = ensure_client_id(socket)
+      client = socket.assigns.client_id
 
       socket
       |> assign([{running_flag, true}, {:busy, false}, {:error, false}])
@@ -40,17 +40,12 @@ defmodule BstsSiteWeb.AsyncDemo do
     end
   end
 
-  # Caches the derived client id in an assign on first use — connect info is
-  # cheap to read but there is no reason to re-derive it on every click.
-  defp ensure_client_id(socket) do
-    case socket.assigns[:client_id] do
-      nil ->
-        client = client_id(socket)
-        {client, assign(socket, client_id: client)}
-
-      client ->
-        {client, socket}
-    end
+  @doc """
+  Captures connection information while LiveView is mounting so later events
+  can use the client identifier without reading mount-only socket metadata.
+  """
+  def on_mount(:default, _params, _session, socket) do
+    {:cont, assign(socket, client_id: client_id(socket))}
   end
 
   @doc """
