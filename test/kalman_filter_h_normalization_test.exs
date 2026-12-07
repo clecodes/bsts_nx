@@ -2,19 +2,75 @@ defmodule BstsNx.KalmanFilterHNormalizationTest do
   use ExUnit.Case, async: true
 
   alias BstsNx.KalmanFilter
+  alias BstsNx.ObservationSchedule
 
-  @source_path Path.expand("../lib/bsts_nx/kalman_filter.ex", __DIR__)
-  @external_resource @source_path
+  test "explicit observation schedules match legacy eager filter encodings" do
+    observations = [1.0, 1.4, 1.1, 1.8]
+    f = Nx.tensor([[1.0, 1.0], [0.0, 1.0]])
+    q = Nx.tensor([[0.1, 0.0], [0.0, 0.02]])
+    x0 = Nx.tensor([0.0, 0.0])
+    p0 = Nx.eye(2)
 
-  test "normalize_h_series avoids slice calls for time-varying tensor H setup" do
-    ast = @source_path |> File.read!() |> Code.string_to_quoted!()
-    body = private_function_body!(ast, :normalize_h_series, 2)
-    calls = remote_calls(body)
+    static_h = Nx.tensor([[1.0, 0.0]], type: {:f, 32})
 
-    refute MapSet.member?(calls, {Nx, :slice})
-    refute MapSet.member?(calls, {Nx, :slice_along_axis})
-    assert MapSet.member?(calls, {Nx, :to_flat_list})
-    assert MapSet.member?(calls, {Nx, :to_batched})
+    assert_filter_series_close(
+      KalmanFilter.filter_with_pred(observations, f, static_h, q, 0.5, x0, p0),
+      KalmanFilter.filter_with_pred(
+        observations,
+        f,
+        ObservationSchedule.static(static_h),
+        q,
+        0.5,
+        x0,
+        p0
+      )
+    )
+
+    varying_h = Nx.tensor([[1.0, 0.0], [1.0, 0.2], [1.0, -0.1], [1.0, 0.3]])
+
+    assert_filter_series_close(
+      KalmanFilter.filter_with_pred(observations, f, varying_h, q, 0.5, x0, p0),
+      KalmanFilter.filter_with_pred(
+        observations,
+        f,
+        ObservationSchedule.time_varying(varying_h),
+        q,
+        0.5,
+        x0,
+        p0
+      )
+    )
+  end
+
+  test "compiled scalar filter accepts explicit static and time-varying schedules" do
+    observations = Nx.tensor([1.0, 1.4, 1.1, 1.8])
+    varying_h = Nx.tensor([1.0, 0.9, 1.1, 1.0])
+
+    assert_defn_series_close(
+      KalmanFilter.filter_defn(observations, 1.0, 1.0, 0.1, 0.5, 0.0, 1.0),
+      KalmanFilter.filter_defn(
+        observations,
+        1.0,
+        ObservationSchedule.static(Nx.tensor(1.0)),
+        0.1,
+        0.5,
+        0.0,
+        1.0
+      )
+    )
+
+    assert_defn_series_close(
+      KalmanFilter.filter_defn(observations, 1.0, varying_h, 0.1, 0.5, 0.0, 1.0),
+      KalmanFilter.filter_defn(
+        observations,
+        1.0,
+        ObservationSchedule.time_varying(varying_h),
+        0.1,
+        0.5,
+        0.0,
+        1.0
+      )
+    )
   end
 
   test "time-varying tensor H encodings match equivalent list encodings" do
@@ -111,39 +167,8 @@ defmodule BstsNx.KalmanFilterHNormalizationTest do
     assert Nx.all_close(left, right, atol: 1.0e-8, rtol: 1.0e-8) |> Nx.to_number() == 1
   end
 
-  defp private_function_body!(ast, name, arity) do
-    {_ast, matches} =
-      Macro.prewalk(ast, [], fn
-        {:defp, _, [{^name, _, args}, [do: body]]} = node, acc
-        when is_list(args) and length(args) == arity ->
-          {node, [body | acc]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    case matches do
-      [body] ->
-        body
-
-      [] ->
-        flunk("expected to find defp #{name}/#{arity}")
-
-      _ ->
-        flunk("expected exactly one defp #{name}/#{arity}")
-    end
-  end
-
-  defp remote_calls(ast) do
-    {_ast, calls} =
-      Macro.prewalk(ast, MapSet.new(), fn
-        {{:., _, [{:__aliases__, _, module_parts}, function]}, _, _args} = node, acc ->
-          {node, MapSet.put(acc, {Module.concat(module_parts), function})}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    calls
+  defp assert_defn_series_close({states_a, covariances_a}, {states_b, covariances_b}) do
+    assert_tensor_close(states_a, states_b)
+    assert_tensor_close(covariances_a, covariances_b)
   end
 end

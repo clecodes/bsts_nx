@@ -50,10 +50,9 @@ defmodule BstsNx.InterventionAnalysis do
   """
 
   alias BstsNx.CausalImpact
-  alias BstsNx.Components
+  alias BstsNx.CounterfactualStudy
   alias BstsNx.Execution
   alias BstsNx.ModelBuilder
-  alias BstsNx.Operational
   alias BstsNx.Validation
 
   @type intervention_config :: %{
@@ -98,18 +97,6 @@ defmodule BstsNx.InterventionAnalysis do
     :r,
     :baseline,
     :return
-  ]
-
-  @mcmc_ci_opts [
-    :num_samples,
-    :burn_in,
-    :thin,
-    :seed,
-    :key,
-    :initial_state,
-    :initial_cov,
-    :process_var,
-    :obs_var
   ]
 
   @doc """
@@ -233,13 +220,18 @@ defmodule BstsNx.InterventionAnalysis do
           |> Keyword.put(:alpha, alpha)
       end
 
-    case mode do
-      :bayesian ->
-        analyze_mcmc(observations, pre_period, post_period, alpha, effective_opts)
+    model_spec = resolve_model_spec(observations, pre_period, effective_opts)
 
-      :operational ->
-        analyze_filter(observations, pre_period, post_period, alpha, effective_opts)
-    end
+    %CounterfactualStudy{
+      observations: observations,
+      pre_period: pre_period,
+      post_period: post_period,
+      spots: [],
+      model: model_spec || :local_level,
+      mode: mode
+    }
+    |> CounterfactualStudy.run(effective_opts)
+    |> project_result(alpha, model_spec)
   end
 
   @doc """
@@ -317,109 +309,28 @@ defmodule BstsNx.InterventionAnalysis do
 
   # -- Private implementation --
 
-  defp analyze_mcmc(observations, pre_period, post_period, alpha, opts) do
-    {elapsed_us, result} =
-      Execution.measure(fn ->
-        model_spec = resolve_model_spec(observations, pre_period, opts)
-
-        ci_opts = Keyword.take(opts, @mcmc_ci_opts)
-
-        impact =
-          if model_spec do
-            CausalImpact.estimate_structured(
-              observations,
-              pre_period,
-              post_period,
-              model_spec,
-              ci_opts
-            )
-          else
-            CausalImpact.estimate(observations, pre_period, post_period, ci_opts)
-          end
-
-        summary = CausalImpact.summary(impact, alpha: alpha)
-        sig = is_significant?(summary)
-
-        %{
-          impact: impact,
-          summary: summary,
-          significant?: sig,
-          alpha: alpha,
-          model_spec: model_spec
-        }
-      end)
-
-    Map.put(
-      result,
-      :execution,
-      Execution.metadata(:bayesian, :elixir_nx, :elixir_mcmc, elapsed_us)
-    )
-  end
-
-  defp analyze_filter(
-         observations,
-         {_pre_start, _pre_end} = pre_period,
-         post_period,
-         alpha,
-         opts
-       ) do
-    try do
-      analyze_filter!(observations, pre_period, post_period, alpha, opts)
-    rescue
-      e ->
-        stacktrace = __STACKTRACE__
-
-        cond do
-          Execution.backend_lu_missing?(e) and Execution.explicit_mcmc_fallback?(opts) ->
-            observations
-            |> analyze_mcmc(pre_period, post_period, alpha, Keyword.put(opts, :mode, :bayesian))
-            |> mark_fallback(Exception.message(e))
-
-          Execution.backend_lu_missing?(e) ->
-            Execution.raise_structured_filter_unsupported!(e)
-
-          true ->
-            reraise e, stacktrace
-        end
-    end
-  end
-
-  defp analyze_filter!(observations, pre_period, post_period, alpha, opts) do
-    model_spec = resolve_model_spec(observations, pre_period, opts)
-    {pre_start, pre_end} = pre_period
-    pre_data = Enum.slice(observations, pre_start - 1, pre_end - pre_start + 1)
-
-    spec =
-      model_spec ||
-        Components.local_level_spec(
-          initial_state: Keyword.get(opts, :x0, ModelBuilder.first_obs(pre_data)),
-          initial_cov: Keyword.get(opts, :p0, 1.0),
-          process_var: Keyword.get(opts, :q, 1.0),
-          obs_var: Keyword.get(opts, :r, 1.0)
-        )
-
-    prepared =
-      Operational.prepare(
-        spec,
-        pre_period,
-        post_period,
-        opts
-        |> Keyword.put(:alpha, alpha)
-        |> Keyword.drop([:mode, :method, :num_samples, :burn_in, :control_series])
-      )
-
-    forecast = Operational.forecast(prepared, observations, alpha: alpha)
-    summary = forecast.summary
+  defp project_result(%CounterfactualStudy.Result{} = result, alpha, model_spec) do
+    impact =
+      case result.evidence do
+        {:posterior, impact} -> impact
+        {:moments, _counterfactual} -> nil
+      end
 
     %{
-      impact: nil,
-      summary: summary,
-      significant?: is_significant?(summary),
+      impact: impact,
+      summary: result.summary,
+      significant?: is_significant?(result.summary),
       alpha: alpha,
       model_spec: model_spec,
-      execution: forecast.execution
+      execution: preserve_execution_metadata(result.execution)
     }
   end
+
+  defp preserve_execution_metadata(%{mode: :operational} = execution) do
+    %{execution | prepared?: true}
+  end
+
+  defp preserve_execution_metadata(execution), do: execution
 
   defp validate_known_options!(opts) do
     unknown =
@@ -437,12 +348,6 @@ defmodule BstsNx.InterventionAnalysis do
       many ->
         raise ArgumentError, "unknown options #{inspect(many)}"
     end
-  end
-
-  defp mark_fallback(result, reason) do
-    Map.update!(result, :execution, fn execution ->
-      %{execution | fallback?: true, fallback_reason: reason}
-    end)
   end
 
   defp resolve_model_spec(observations, pre_period, opts) do

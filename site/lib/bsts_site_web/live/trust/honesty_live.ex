@@ -1,6 +1,6 @@
 defmodule BstsSiteWeb.Trust.HonestyLive do
   @moduledoc """
-  Trust: what this is and isn't. The page with no demo; just the facts about
+  Trust: what this is and isn't. The page with no demo, just the facts about
   the library's maturity, lineage, license, conventions, and gaps.
   """
   use BstsSiteWeb, :live_view
@@ -17,7 +17,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
       <div class="mx-auto max-w-3xl">
         <.section_heading level={1} eyebrow="Trust · the fine print" title="What this is and isn't">
           Every other page on this site tries to convince you with live computation.
-          This one just states facts. If you are deciding whether to build on <code>BstsNx</code>, read this page last; it is the honest edge of everything
+          This one just states facts. If you are deciding whether to build on <code>BstsNx</code>, read this page last. It is the honest edge of everything
           you saw before it.
         </.section_heading>
 
@@ -25,21 +25,21 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
         <div class="report-prose mt-2 text-(--color-ink-soft)">
           <p>
             BstsNx is an early-stage library, version 0.1.0. It reimplements the ideas of
-            Bayesian structural time series and counterfactual causal impact; the
-            approach of Brodersen et al.; in pure Elixir on Nx. The R packages <code>bsts</code>
+            Bayesian structural time series and counterfactual causal impact (the
+            approach of Brodersen et al.) in pure Elixir on Nx. The R packages <code>bsts</code>
             and <code>CausalImpact</code>
             are used as reference
             implementations: the library's test suite includes an optional, offline
             R-parity lane that runs the same analyses through CRAN's stack via
             <code>BstsNx.RSidecar</code>
             and compares results. That sidecar is validation
-            tooling; it requires a local R installation, is opt-in, and is not part of
+            tooling. It requires a local R installation, is opt-in, and is not part of
             anything running on this site. No claim is made of parity with or superiority
-            to the R stack; R is the yardstick, not the competition.
+            to the R stack. R is the yardstick, not the competition.
           </p>
           <p>
-            The license is LGPL-2.1-only. The library is not yet published on Hex; you
-            install it as a git dependency; the
+            The license is LGPL-2.1-only. The library is not yet published on Hex, so you
+            install it as a git dependency. The
             <.link
               navigate={~p"/start"}
               class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
@@ -71,7 +71,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
           <p>
             One consequence worth spelling out: spot windows are indexed <em>within the
             post-period</em>, not within the whole series. Every demo on this site
-            follows these conventions; if a figure caption says "days 91–120", that is
+            follows these conventions. If a figure caption says "days 91–120", that is
             the 1-based inclusive reading.
           </p>
         </div>
@@ -82,24 +82,24 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
           <ul>
             <li>
               The compiled <code>defn</code> filter and smoother paths are
-              scalar-oriented; multi-dimensional state runs through the eager
+              scalar-oriented. Multi-dimensional state runs through the eager
               implementations.
             </li>
             <li>
               The structured Gibbs samplers currently learn a diagonal <code>Q</code> and
               a scalar observation variance <code>R</code>, and structured MCMC targets
-              scalar observations per time step; full multivariate-observation support
+              scalar observations per time step. Full multivariate-observation support
               is roadmap, not release.
             </li>
             <li>
-              Structured MCMC on CPU is slow; minutes per run for composed seasonal
+              Structured MCMC on CPU is slow: minutes per run for composed seasonal
               models. That is why this site never runs it live: pages that sample use the
               scalar path, and pages that need structure use the filter lane. No figure
               here fakes a structured posterior.
             </li>
             <li>
               EMLX GPU execution for structured workflows is limited by missing linear
-              algebra primitives; EMLX CPU, EXLA, and the pure BinaryBackend are the
+              algebra primitives. EMLX CPU, EXLA, and the pure BinaryBackend are the
               practical paths today.
             </li>
             <li>Not on Hex yet, as above.</li>
@@ -127,7 +127,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
           </blockquote>
           <p>
             On this site, the fast figures label which one they use. When a page says
-            "counterfactual", it is the forecast-first lane; anything built on
+            "counterfactual", it is the forecast-first lane. Anything built on
             <code>estimate_from_filter</code>
             is called a fast interpolation, because
             that is what it is.
@@ -136,19 +136,19 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
 
         <.under_the_hood
           code={two_lanes_code()}
-          title="The two fast paths; one never peeks, one does"
+          title="The two fast paths: one never peeks, one does"
         />
 
         <h3 class="font-display mt-8 text-xl font-bold">About the figures on this site</h3>
         <div class="report-prose mt-2 text-(--color-ink-soft)">
           <p>
             Every figure is computed server-side by the library at the moment you load or
-            interact with the page; there are no screenshots, no cached results, no
+            interact with the page. There are no screenshots, no cached results, no
             JavaScript chart library. The small badge under each figure
             ("<span class="font-data">method · elapsed · computed live on this server</span>")
             is not site copy: it renders the <code>execution</code>
             metadata map that the
-            library itself returns; <code>method_used</code>
+            library itself returns: <code>method_used</code>
             and <code>elapsed_ms</code>
             as reported by <code>BstsNx.Execution</code>. Where a page runs MCMC, the
             elapsed time is the measured wall time of the sampling you just triggered.
@@ -189,8 +189,8 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
     #=> :scalar_forecast_filter
 
     # Mask-and-smooth: masks the window, then RTS-smooths across it using
-    # data from BOTH sides. Fast, useful; and an interpolation, not a
-    # counterfactual forecast. The docstring says so; so do we.
+    # data from BOTH sides. Fast and useful, but an interpolation, not a
+    # counterfactual forecast. The docstring says so, and so do we.
     BstsNx.CausalImpact.estimate_from_filter(
       observations,
       Enum.to_list(96..143),   # 0-based intervention indices, not period tuples

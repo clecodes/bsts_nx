@@ -1,0 +1,3 @@
+# Interpret posterior draws once
+
+Sampler result maps intentionally expose raw states and parameter tensors, but downstream workflows had each reconstructed variance traces, means, inclusion probabilities, and convergence policy. We will expose `BstsNx.Posterior.interpret/2` as the canonical interpretation boundary for flat or chain-major scalar and structured draws. It preserves raw maps, delegates numerical diagnostics to `BstsNx.Diagnostics`, and derives summaries and policy decisions once. Domain workflows may project this value into legacy result shapes, while simulations that require joint raw draws continue to consume those draws directly.

@@ -14,8 +14,9 @@ defmodule BstsNx.ModelSpec do
   ## Fields
 
     * `:f` — transition matrix, `{n, n}` tensor
-    * `:h` — observation matrix. Either a single `{1, n}` tensor (static)
-      or a list of `{1, n}` tensors (time-varying, one per observation)
+    * `:h` — observation schedule. Accepts an explicit
+      `BstsNx.ObservationSchedule`, a single `{1, n}` tensor (static), or a list
+      of `{1, n}` tensors (time-varying, one per observation)
     * `:x0` — initial state mean, `{n}` vector
     * `:p0` — initial state covariance, `{n, n}` matrix
     * `:obs_var` — initial observation variance (positive float)
@@ -52,7 +53,7 @@ defmodule BstsNx.ModelSpec do
 
   @type t :: %__MODULE__{
           f: Nx.t(),
-          h: Nx.t() | [Nx.t()],
+          h: BstsNx.ObservationSchedule.t() | Nx.t() | [Nx.t()],
           x0: Nx.t(),
           p0: Nx.t(),
           obs_var: float(),
@@ -102,55 +103,27 @@ defmodule BstsNx.ModelSpec do
     n_rows
   end
 
-  defp validate_h!(h, n) when is_list(h) do
-    if h == [] do
-      raise ArgumentError, "h list must be non-empty"
+  defp validate_h!(%BstsNx.ObservationSchedule{} = schedule, n) do
+    validate_model_spec_schedule!(schedule, n)
+  end
+
+  defp validate_h!(h, n) do
+    h
+    |> BstsNx.ObservationSchedule.from_model_spec(n)
+    |> validate_model_spec_schedule!(n)
+  end
+
+  defp validate_model_spec_schedule!(schedule, n) do
+    if BstsNx.ObservationSchedule.observation_dim(schedule) != 1 do
+      raise ArgumentError,
+            "model specification observation schedule must be scalar, got observation dimension " <>
+              "#{BstsNx.ObservationSchedule.observation_dim(schedule)}"
     end
 
-    Enum.each(h, &validate_h_row!(&1, n))
-  end
-
-  defp validate_h!(%Nx.Tensor{} = h, n) do
-    case Nx.rank(h) do
-      1 ->
-        if Nx.axis_size(h, 0) != n do
-          raise ArgumentError,
-                "h rank-1 tensor must have length #{n}, got #{inspect(Nx.shape(h))}"
-        end
-
-      2 ->
-        {_rows, cols} = Nx.shape(h)
-
-        if cols != n do
-          raise ArgumentError,
-                "h rank-2 tensor must have last dimension #{n}, got #{inspect(Nx.shape(h))}"
-        end
-
-      rank ->
-        raise ArgumentError, "h must be rank 1, rank 2, or list of row tensors, got rank #{rank}"
+    if BstsNx.ObservationSchedule.state_dim(schedule) != n do
+      raise ArgumentError,
+            "observation schedule state dimension must be #{n}, got #{BstsNx.ObservationSchedule.state_dim(schedule)}"
     end
-  end
-
-  defp validate_h!(other, _n) do
-    raise ArgumentError, "h must be an Nx tensor or list of tensors, got: #{inspect(other)}"
-  end
-
-  defp validate_h_row!(%Nx.Tensor{} = h_row, n) do
-    cond do
-      Nx.rank(h_row) == 1 and Nx.axis_size(h_row, 0) == n ->
-        :ok
-
-      Nx.rank(h_row) == 2 and Nx.shape(h_row) == {1, n} ->
-        :ok
-
-      true ->
-        raise ArgumentError,
-              "h row must have shape {#{n}} or {1, #{n}}, got #{inspect(Nx.shape(h_row))}"
-    end
-  end
-
-  defp validate_h_row!(other, _n) do
-    raise ArgumentError, "h list entries must be Nx tensors, got: #{inspect(other)}"
   end
 
   defp validate_q_specs!(q_specs, n) when is_list(q_specs) do

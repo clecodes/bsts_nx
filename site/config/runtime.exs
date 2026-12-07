@@ -1,5 +1,24 @@
 import Config
 
+# Numerics backend. EXLA (JIT) in prod; BinaryBackend elsewhere unless
+# explicitly overridden. Library code stays backend-agnostic — this is
+# the site's deployment choice.
+nx_backend =
+  System.get_env("BSTS_SITE_NX_BACKEND") ||
+    if(config_env() == :prod, do: "exla", else: "binary")
+
+case nx_backend do
+  "exla" ->
+    config :nx, default_backend: EXLA.Backend
+    config :nx, default_defn_options: [compiler: EXLA]
+
+  "binary" ->
+    :ok
+
+  other ->
+    raise "unsupported BSTS_SITE_NX_BACKEND=#{inspect(other)} (expected exla or binary)"
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

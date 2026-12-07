@@ -605,8 +605,11 @@ defmodule BstsNx.GibbsSampler do
     q_matrix = Structured.build_initial_q(spec.q_specs, state_dim)
     r_var = to_tensor(spec.obs_var)
 
-    # Normalize H to a per-timestep list for residual computation
-    h_list = Structured.normalize_h(spec.h, t)
+    # Materialize the model's observation schedule once for the sampler.
+    h_list =
+      spec.h
+      |> BstsNx.ObservationSchedule.from_model_spec(t, state_dim)
+      |> BstsNx.ObservationSchedule.matrices(t)
 
     case spec.regression do
       %{mode: :spike_and_slab} = regression ->
@@ -815,11 +818,7 @@ defmodule BstsNx.GibbsSampler do
     raise ArgumentError, "observations must be a non-empty list, got: #{inspect(observations)}"
   end
 
-  defp validate_positive!(_name, value) when is_integer(value) and value > 0, do: :ok
-
-  defp validate_positive!(name, value) do
-    raise ArgumentError, "#{name} must be a positive integer, got: #{inspect(value)}"
-  end
+  defp validate_positive!(name, value), do: BstsNx.Utils.validate_positive_integer!(name, value)
 
   defp validate_non_negative_integer!(_name, value) when is_integer(value) and value >= 0, do: :ok
 

@@ -1334,6 +1334,6 @@ models.
 - [Core modeling guide](core-modeling.md)
 - [Causal inference and attribution guide](causal-inference-and-attribution.md)
 - [Synthetic data and validation guide](synthetic-data-and-validation.md)
-- [Historical implementation plan](implementation-plan.md)
-- [Release readiness plan](release-readiness-plan.md)
+- Historical implementation plan: `docs/internal/implementation-plan.md` (repository only)
+- Release readiness plan: `docs/internal/release-readiness-plan.md` (repository only)
 - [TimesFM repository](https://github.com/google-research/timesfm)

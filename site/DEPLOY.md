@@ -25,12 +25,32 @@ fly deploy --remote-only
 - `Dockerfile`: two-stage build on `hexpm/elixir` 1.19.5 / OTP 28.3.3
   (trixie-slim), mirrors the repo layout (`/app` = library, `/app/site` = app),
   builds assets (tailwind + esbuild download during the build) and a release.
-  Runtime is pure BinaryBackend — no NIFs, no XLA, nothing GPU.
+  Runtime defaults to the EXLA (JIT) backend in prod — see "Numerics backend"
+  below — CPU only, no GPU.
 - No database. Nothing is persisted; every demo is computed per-request from
   seeded scenarios. (If a DB is ever needed, the plan of record is SQLite.)
 - The prod release was smoke-tested locally:
   `MIX_ENV=prod mix assets.deploy && mix release` then `bin/bsts_site start`
   serves all routes in ~15 ms.
+
+## Numerics backend
+
+The site runs its demos on Nx's **EXLA** backend (JIT-compiled) by default in
+prod; every other environment (dev, test) stays on the plain **BinaryBackend**.
+This is a site-only deployment choice — the `bsts_nx` library itself stays
+backend-agnostic.
+
+- `BSTS_SITE_NX_BACKEND` (Fly secret/env var) overrides the default:
+  - `exla` — JIT-compiled EXLA backend (the prod default).
+  - `binary` — plain Elixir BinaryBackend (the dev/test default; also the
+    instant rollback if EXLA misbehaves in prod — set the var and redeploy
+    the same image, no code change needed).
+- Site tests (`cd site && mix test`) intentionally stay on BinaryBackend for
+  deterministic, EXLA-compile-free CI; `site/config/test.exs` needed no
+  changes.
+- First boot with EXLA pays a one-time JIT warmup in the background (see
+  `BstsSite.Application`) so the first real visitor isn't the one who pays
+  compilation latency.
 
 ## Post-deploy checklist
 

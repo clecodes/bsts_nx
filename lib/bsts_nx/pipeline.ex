@@ -31,10 +31,9 @@ defmodule BstsNx.Pipeline do
   """
 
   alias BstsNx.CausalImpact
+  alias BstsNx.CounterfactualStudy
   alias BstsNx.Execution
-  alias BstsNx.Operational
   alias BstsNx.SpotAttributor
-  alias BstsNx.Validation
 
   @typedoc "Full pipeline result."
   @type pipeline_result :: %{
@@ -99,61 +98,36 @@ defmodule BstsNx.Pipeline do
         ) :: pipeline_result()
   def run(observations, pre_period, post_period, spots, spec, opts \\ []) do
     mode = Execution.resolve_mode!(opts, :operational)
-    {sa_opts, ci_opts} = split_options(opts)
 
-    case mode do
-      :operational ->
-        Operational.run(observations, pre_period, post_period, spots, spec, opts)
-
-      :bayesian ->
-        run_bayesian(observations, pre_period, post_period, spots, spec, sa_opts, ci_opts)
-    end
+    %CounterfactualStudy{
+      observations: observations,
+      pre_period: pre_period,
+      post_period: post_period,
+      spots: spots,
+      model: spec,
+      mode: mode
+    }
+    |> CounterfactualStudy.run(opts)
+    |> project_result()
   end
 
-  # ── Private helpers ──────────────────────────────────────────────────
-
-  defp run_bayesian(observations, pre_period, post_period, spots, spec, sa_opts, ci_opts) do
-    {post_start, post_end} = post_period
-    Validation.validate_spot_windows!(spots, post_end - post_start + 1)
-
-    {elapsed_us, result} =
-      Execution.measure(fn ->
-        ci_result =
-          CausalImpact.estimate_structured(observations, pre_period, post_period, spec, ci_opts)
-
-        ci_summary = CausalImpact.summary(ci_result, alpha: Keyword.get(ci_opts, :alpha, 0.05))
-
-        attribution_result =
-          SpotAttributor.attribute_posterior(
-            ci_result.actual,
-            spots,
-            ci_result.counterfactual,
-            0.0,
-            sa_opts
-          )
-
-        %{
-          attributions: attribution_result,
-          causal_impact: ci_result,
-          summary: ci_summary,
-          counterfactual: nil
-        }
-      end)
-
-    Map.put(
-      result,
-      :execution,
-      Execution.metadata(:bayesian, :elixir_nx, :elixir_mcmc, elapsed_us)
-    )
+  defp project_result(%CounterfactualStudy.Result{evidence: {:posterior, impact}} = result) do
+    %{
+      attributions: result.attributions,
+      causal_impact: impact,
+      summary: result.summary,
+      counterfactual: nil,
+      execution: result.execution
+    }
   end
 
-  defp split_options(opts) do
-    sa_keys = [:alpha, :shapley_samples, :n_samples, :decay, :key, :value_fn_mode]
-    pipeline_keys = [:mode, :method]
-    ci_only_keys = [:shapley_samples, :n_samples, :decay, :value_fn_mode]
-    sa_opts = opts |> Keyword.take(sa_keys) |> Validation.attribution_options()
-    ci_opts = Keyword.drop(opts, ci_only_keys ++ pipeline_keys)
-
-    {sa_opts, ci_opts}
+  defp project_result(%CounterfactualStudy.Result{evidence: {:moments, counterfactual}} = result) do
+    %{
+      attributions: result.attributions,
+      causal_impact: nil,
+      summary: result.summary,
+      counterfactual: counterfactual,
+      execution: result.execution
+    }
   end
 end

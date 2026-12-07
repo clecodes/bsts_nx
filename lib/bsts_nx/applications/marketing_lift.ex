@@ -270,8 +270,20 @@ defmodule BstsNx.Applications.MarketingLift do
     earliest_campaign = Enum.min_by(group, & &1.start_index).start_index
     latest_campaign = Enum.max_by(group, & &1.end_index).end_index
 
+    # The merged baseline may extend past the earliest campaign start when
+    # baselines are staggered; clamp so the pre-period never overlaps the
+    # post-period (validate_study_periods! requires pre_end < post_start).
+    merged_pre_end = min(latest_baseline_end, earliest_campaign - 1)
+
+    if merged_pre_end < earliest_baseline do
+      raise ArgumentError,
+            "overlapping campaign group has no valid shared baseline: " <>
+              "earliest baseline_start (#{earliest_baseline}) is not before " <>
+              "the earliest campaign start_index (#{earliest_campaign})"
+    end
+
     config = %{
-      pre_period: {earliest_baseline, latest_baseline_end},
+      pre_period: {earliest_baseline, merged_pre_end},
       post_period: {earliest_campaign, latest_campaign}
     }
 
@@ -292,15 +304,17 @@ defmodule BstsNx.Applications.MarketingLift do
         }
       end)
 
-    # If we have posterior draws, use posterior propagation.
-    # Otherwise fall back to separate per-campaign analyses to avoid assigning
-    # the same group-level effect to every campaign.
-    case analysis.impact do
-      nil ->
+    # Operational analyses are rerun per campaign to avoid assigning the same
+    # group-level effect to every campaign. Bayesian analyses, including an
+    # explicit operational-to-MCMC fallback, propagate the posterior jointly.
+    case analysis.execution.mode do
+      :operational ->
         campaigns = Enum.map(group, &measure_lift(observations, &1, opts))
         %{campaigns: campaigns, group_sd: pooled_sd(campaigns)}
 
-      impact ->
+      :bayesian ->
+        impact = analysis.impact
+
         attr_result =
           BstsNx.SpotAttributor.attribute_posterior(
             impact.actual,

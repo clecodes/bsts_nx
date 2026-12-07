@@ -3,8 +3,30 @@ defmodule BstsNx.Applications.AnomalyDetectorTest do
 
   alias BstsNx.Applications.AnomalyDetector
   alias BstsNx.Components
+  alias BstsNx.ObservationSchedule
 
   describe "fit/2 and score/2 with MCMC" do
+    test "fits and scores a custom model with an explicit schedule" do
+      observations = [10.0, 11.0, 12.0]
+
+      spec =
+        Components.local_level_spec(initial_state: 10.0)
+        |> Map.put(:h, ObservationSchedule.time_varying(Nx.tensor([[1.0], [1.0], [0.5]])))
+
+      detector =
+        AnomalyDetector.fit(observations,
+          model_spec: spec,
+          num_samples: 1,
+          burn_in: 0,
+          seed: 42
+        )
+
+      scores = AnomalyDetector.score(detector, observations)
+
+      assert length(detector.posterior_mean) == 3
+      assert length(scores) == 3
+    end
+
     test "fits baseline and scores normal data" do
       :rand.seed(:exsss, {100, 101, 102})
       normal_data = Enum.map(1..30, fn _ -> 100.0 + :rand.normal() * 2 end)
@@ -15,10 +37,20 @@ defmodule BstsNx.Applications.AnomalyDetectorTest do
       assert is_list(detector.posterior_mean)
       assert length(detector.posterior_mean) == 30
 
+      # Planted baseline: normal_data ~ N(100, 2).
+      avg_posterior_mean = Enum.sum(detector.posterior_mean) / length(detector.posterior_mean)
+      planted_baseline = 100.0
+      baseline_tolerance = max(abs(planted_baseline) * 0.7, 1.0)
+      assert_in_delta avg_posterior_mean, planted_baseline, baseline_tolerance
+
       # Score the training data — most should be normal
       scores = AnomalyDetector.score(detector, normal_data)
 
       assert length(scores) == 30
+
+      # No anomaly is planted in normal_data, so every point should score
+      # as non-anomalous (rank/threshold assertion, seed-stable).
+      assert Enum.count(scores, & &1.anomaly?) == 0
 
       Enum.each(scores, fn s ->
         assert is_float(s.value)
@@ -26,7 +58,9 @@ defmodule BstsNx.Applications.AnomalyDetectorTest do
         assert is_float(s.z_score)
         assert is_float(s.p_value)
         assert is_boolean(s.anomaly?)
+        assert s.anomaly? == false
         assert s.severity in [:normal, :warning, :critical]
+        assert s.severity == :normal
       end)
     end
 
@@ -287,9 +321,15 @@ defmodule BstsNx.Applications.AnomalyDetectorTest do
       scores = AnomalyDetector.score(detector, obs, future_regressors: regressors)
       assert length(scores) == 30
 
+      # The promo spikes are fully explained by the matching future
+      # regressors, so no point (including the promo days) should be
+      # flagged anomalous (rank/threshold assertion, seed-stable).
+      assert Enum.count(scores, & &1.anomaly?) == 0
+
       Enum.each(scores, fn s ->
         assert is_float(s.predicted)
         assert is_float(s.z_score)
+        assert abs(s.z_score) < 3.0
       end)
     end
 

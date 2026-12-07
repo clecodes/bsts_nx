@@ -14,6 +14,7 @@ defmodule BstsSite.Demos.Counterfactual do
 
   alias BstsNx.CausalImpact
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @effect_range 0..20
   @alpha_min 0.05
@@ -62,6 +63,7 @@ defmodule BstsSite.Demos.Counterfactual do
       pre_period: {1, @pre_end},
       post_period: {@pre_end + 1, @total},
       truth: %{
+        baseline: @baseline,
         step: effect * 1.0,
         cumulative: effect * 1.0 * @n_post,
         post_days: @n_post
@@ -77,7 +79,7 @@ defmodule BstsSite.Demos.Counterfactual do
   def fit(effect) do
     scenario = scenario(effect)
 
-    t0 = System.monotonic_time(:millisecond)
+    t0 = System.monotonic_time(:microsecond)
 
     result =
       CausalImpact.estimate(
@@ -89,7 +91,7 @@ defmodule BstsSite.Demos.Counterfactual do
         seed: @mcmc_seed
       )
 
-    elapsed_ms = System.monotonic_time(:millisecond) - t0
+    elapsed_ms = Timing.elapsed_ms(System.monotonic_time(:microsecond) - t0)
 
     draws = result.counterfactual
 
@@ -122,10 +124,10 @@ defmodule BstsSite.Demos.Counterfactual do
     }
   end
 
-  def clamp_effect(value), do: BstsSite.Demos.Params.clamp(value, @effect_range)
+  def clamp_effect(value), do: BstsSite.Demos.Params.clamp_int(value, @effect_range)
 
   def clamp_alpha(value) when is_number(value) do
-    value |> max(@alpha_min) |> min(@alpha_max) |> Float.round(2)
+    BstsSite.Demos.Params.clamp_float(value, @alpha_min, @alpha_max) |> Float.round(2)
   end
 
   def clamp_alpha(value) when is_binary(value) do
@@ -159,7 +161,7 @@ defmodule BstsSite.Demos.Counterfactual do
         seed: 2024
       )
 
-    # One full counterfactual trajectory per draw — this is the spaghetti.
+    # One full counterfactual trajectory per draw: this is the spaghetti.
     length(result.counterfactual)      #=> 60
     length(hd(result.counterfactual))  #=> 30
 

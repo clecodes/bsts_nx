@@ -18,11 +18,9 @@ defmodule BstsNx.Diagnostics do
   target distribution and how many samples are effectively independent.
 
   The functions expect a list of chains, where each chain is a list of
-  sampled values for a single scalar parameter.  For example, to
-  compute R̂ for the process variance sampled from multiple runs of
-  `BstsNx.GibbsSampler`, you can extract the `:process_var` field
-  from each chain of samples and pass the resulting list to
-  `r_hat/1`.
+  sampled values for a single scalar parameter. Use `BstsNx.Posterior` to
+  extract and interpret complete scalar or structured sampler results; call
+  this module directly for low-level diagnostics on already-normalized traces.
   """
 
   @doc """

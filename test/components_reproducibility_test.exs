@@ -4,8 +4,6 @@ defmodule BstsNxComponentsReproducibilityTest do
   alias BstsNx.Components
   alias BstsNx.GibbsSampler
 
-  @moduletag :external
-
   describe "Components" do
     test "local level component produces expected matrices" do
       comp = Components.local_level(0.5)

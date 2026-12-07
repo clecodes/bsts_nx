@@ -59,7 +59,8 @@ samples =
     seed: 42
   )
 
-hd(samples).process_var
+posterior = BstsNx.Posterior.interpret(samples)
+posterior.summaries.process_var
 ```
 
 Structured models:
@@ -70,6 +71,10 @@ samples = BstsNx.GibbsSampler.sample_structured(observations, spec, 200, seed: 4
 ```
 
 Multiple chains are available via `sample_chains/8` and `sample_structured_chains/5`.
+
+Pass either raw result to `BstsNx.Posterior.interpret/2` to derive canonical
+chain-major traces, variance/coefficient summaries, inclusion probabilities,
+and convergence diagnostics while retaining the original draw maps.
 
 `sample_structured/4` supports higher-dimensional latent states and composed
 models; it currently targets scalar observations.

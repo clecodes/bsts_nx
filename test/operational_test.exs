@@ -1,7 +1,42 @@
 defmodule BstsNx.OperationalTest do
   use ExUnit.Case, async: true
 
-  alias BstsNx.{Components, Operational, Pipeline}
+  alias BstsNx.{Components, ObservationSchedule, Operational, Pipeline}
+
+  test "prepare materializes explicit static and time-varying schedules" do
+    varying_spec =
+      Components.local_linear_trend_spec()
+      |> Map.put(
+        :h,
+        ObservationSchedule.time_varying(
+          Nx.tensor([
+            [1.0, 0.1],
+            [1.0, 0.2],
+            [1.0, 0.3],
+            [1.0, 0.4],
+            [1.0, 0.5]
+          ])
+        )
+      )
+
+    prepared = Operational.prepare(varying_spec, {2, 3}, {5, 5})
+
+    assert Nx.all_close(prepared.pre_h, Nx.tensor([[1.0, 0.2], [1.0, 0.3]]))
+           |> Nx.to_number() == 1
+
+    assert Nx.all_close(prepared.post_h, Nx.tensor([[1.0, 0.5]])) |> Nx.to_number() == 1
+    refute prepared.static_scalar_h?
+
+    static_spec =
+      Components.local_level_spec()
+      |> Map.put(:h, ObservationSchedule.static(Nx.tensor(1.0)))
+
+    static_prepared = Operational.prepare(static_spec, {1, 2}, {3, 4})
+
+    assert Nx.to_list(static_prepared.pre_h) == [[1.0], [1.0]]
+    assert static_prepared.scalar?
+    assert static_prepared.static_scalar_h?
+  end
 
   test "forecast baseline does not change when post-period actuals change" do
     pre = List.duplicate(10.0, 20)

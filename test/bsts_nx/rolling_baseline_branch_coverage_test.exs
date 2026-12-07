@@ -3,9 +3,20 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
 
   alias BstsNx.Components
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
+  alias BstsNx.Posterior
   alias BstsNx.RollingBaseline
 
   describe "fit/3 guard and coercion branches" do
+    test "validates num_samples before burn_in" do
+      assert_raise ArgumentError, ~r/num_samples/, fn ->
+        RollingBaseline.fit([1.0, 2.0], Components.local_level_spec(),
+          num_samples: 0,
+          burn_in: -1
+        )
+      end
+    end
+
     test "rejects negative burn_in" do
       spec = Components.local_level_spec()
 
@@ -37,6 +48,42 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
 
       assert result.num_observations == 3
       assert length(result.posterior_samples) == 1
+
+      assert result |> Map.keys() |> Enum.sort() ==
+               [
+                 :convergence,
+                 :final_covs,
+                 :final_states,
+                 :n_regression_dims,
+                 :num_observations,
+                 :posterior_samples,
+                 :spec
+               ]
+
+      last_sample = List.last(result.posterior_samples)
+      assert result.final_states == last_sample.states
+      assert result.final_covs == last_sample.state_covs
+    end
+
+    test "projects canonical posterior diagnostics into the legacy convergence map" do
+      spec = Components.local_level_spec(process_var: 0.1, obs_var: 1.0)
+
+      result =
+        RollingBaseline.fit([1.0, 1.5, 2.0, 2.5], spec,
+          num_samples: 6,
+          burn_in: 0,
+          seed: 121
+        )
+
+      posterior = Posterior.interpret(result.posterior_samples, spec: result.spec)
+
+      assert result.convergence == %{
+               r_hat_obs_var: posterior.convergence.observation_variance.r_hat,
+               ess_obs_var: posterior.convergence.observation_variance.ess,
+               r_hat_process_var: posterior.convergence.process_variances.r_hat,
+               ess_process_var: posterior.convergence.process_variances.ess,
+               converged: posterior.convergence.overall.converged?
+             }
     end
 
     test "validates n_regression_dims against regressor columns" do
@@ -113,6 +160,42 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
 
       assert Nx.shape(result.spec.x0) == Nx.shape(spec.x0)
       assert Nx.shape(result.spec.p0) == Nx.shape(spec.p0)
+    end
+
+    test "warm_start uses canonical posterior means and valid top-level terminal tensors" do
+      spec = Components.local_level_spec(process_var: 0.1, obs_var: 1.0)
+
+      warm_start = %{
+        posterior_samples: [
+          %{
+            obs_var: Nx.tensor(2.0),
+            q_matrix: Nx.tensor([[1.0]]),
+            states: [Nx.tensor([10.0])],
+            state_covs: [Nx.tensor([[5.0]])]
+          },
+          %{
+            obs_var: Nx.tensor(4.0),
+            q_matrix: Nx.tensor([[3.0]]),
+            states: [Nx.tensor([20.0])],
+            state_covs: [Nx.tensor([[6.0]])]
+          }
+        ],
+        final_states: [Nx.tensor([30.0])],
+        final_covs: [Nx.tensor([[7.0]])]
+      }
+
+      result =
+        RollingBaseline.fit([1.0, 1.0, 1.0], spec,
+          num_samples: 1,
+          burn_in: 0,
+          seed: 122,
+          warm_start: warm_start
+        )
+
+      assert_in_delta result.spec.obs_var, 3.0, 1.0e-8
+      assert_in_delta hd(result.spec.q_specs).initial, 2.0, 1.0e-8
+      assert Nx.to_flat_list(result.spec.x0) == [30.0]
+      assert Nx.to_flat_list(result.spec.p0) == [7.0]
     end
 
     test "convergence summaries return :nan for specs with no q_specs" do
@@ -204,6 +287,22 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
       }
 
       fit_result = %{posterior_samples: [sample], spec: spec, n_regression_dims: 0}
+      cf = RollingBaseline.counterfactual(fit_result, 2)
+
+      assert cf.mean == [6.0, 6.0]
+    end
+
+    test "replicates the last row of an explicit observation schedule" do
+      spec =
+        time_varying_h_spec()
+        |> Map.put(:h, ObservationSchedule.time_varying(Nx.tensor([[1.0, 0.0], [3.0, 0.0]])))
+
+      fit_result = %{
+        posterior_samples: [time_varying_sample()],
+        spec: spec,
+        n_regression_dims: 0
+      }
+
       cf = RollingBaseline.counterfactual(fit_result, 2)
 
       assert cf.mean == [6.0, 6.0]

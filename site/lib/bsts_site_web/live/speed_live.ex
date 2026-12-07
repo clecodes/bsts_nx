@@ -5,50 +5,48 @@ defmodule BstsSiteWeb.SpeedLive do
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Speed
+  alias BstsSite.Demos.DefaultCache
+  alias BstsSiteWeb.AsyncDemo
 
   @impl true
   def mount(_params, _session, socket) do
-    demo = Speed.prepare()
+    demo = DefaultCache.get(:speed, fn -> Speed.prepare() end)
 
     {:ok,
      socket
      |> assign(page_title: "The two lanes")
-     |> assign(demo: demo, race: nil, racing: false, busy: false, revealed: false)}
+     |> assign(
+       demo: demo,
+       race: nil,
+       racing: false,
+       busy: false,
+       error: false,
+       revealed: false
+     )}
   end
 
   @impl true
-  def handle_event("race", _params, %{assigns: %{racing: true}} = socket) do
-    {:noreply, socket}
-  end
-
   def handle_event("race", _params, socket) do
-    socket = assign(socket, racing: true, busy: false)
-
-    {:noreply,
-     start_async(socket, :race, fn ->
-       case BstsSite.Demos.Limiter.run(fn -> Speed.race() end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :race, :racing, fn -> Speed.race() end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:race, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, racing: false, busy: true)}
-  end
-
-  def handle_async(:race, {:ok, result}, socket) do
-    {:noreply, assign(socket, racing: false, busy: false, race: result)}
-  end
-
-  def handle_async(:race, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, racing: false, busy: true)}
+  def handle_async(:race, outcome, socket) do
+    {:noreply,
+     AsyncDemo.handle_result(socket, outcome,
+       running_flag: :racing,
+       page: __MODULE__,
+       apply_result: fn socket, result -> assign(socket, race: result) end
+     )}
   end
 
   @impl true
@@ -58,9 +56,9 @@ defmodule BstsSiteWeb.SpeedLive do
       <div class="mx-auto max-w-4xl">
         <.section_heading level={1} eyebrow="The performance argument" title="The two lanes">
           Everything on this site runs in one of two lanes. The <strong>milliseconds lane</strong>
-          is Kalman filtering with fixed variances; fast enough to run per event, per request, per slider drag. The
+          is Kalman filtering with fixed variances, fast enough to run per event, per request, per slider drag. The
           <strong>MCMC lane</strong>
-          is Gibbs sampling; it learns the variances instead
+          is Gibbs sampling: it learns the variances instead
           of assuming them and hands you a full posterior, at a price measured in seconds.
           This page makes the trade concrete: same data, three estimators, one wall clock.
         </.section_heading>
@@ -73,15 +71,15 @@ defmodule BstsSiteWeb.SpeedLive do
             <div class="font-display mt-1 text-lg font-bold">Per-event safe</div>
             <ul class="report-prose mt-2 list-disc space-y-1 pl-4 text-sm text-(--color-ink-soft)">
               <li>
-                <code>Operational.prepare</code> + <code>run</code>; the forecast-first
+                <code>Operational.prepare</code> + <code>run</code>: the forecast-first
                 counterfactual behind the hub, the TV demo, and the marketing fast pass
               </li>
               <li>
-                <code>CausalImpact.estimate_from_filter</code>; one compiled filter +
+                <code>CausalImpact.estimate_from_filter</code>: one compiled filter +
                 smoother pass over the whole series
               </li>
               <li>
-                <code>AnomalyDetector</code> fit and score; a filter pass per window
+                <code>AnomalyDetector</code> fit and score: a filter pass per window
               </li>
             </ul>
             <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
@@ -97,11 +95,11 @@ defmodule BstsSiteWeb.SpeedLive do
             <ul class="report-prose mt-2 list-disc space-y-1 pl-4 text-sm text-(--color-ink-soft)">
               <li>
                 Scalar <code>CausalImpact.estimate</code>
-                and <code>GibbsSampler.sample</code>; under a second at the {Speed.mcmc_samples()} samples raced here, seconds at
+                and <code>GibbsSampler.sample</code>: under a second at the {Speed.mcmc_samples()} samples raced here, seconds at
                 the hundreds you'd use for real work
               </li>
               <li>
-                Structured or seasonal <code>ModelSpec</code>s through MCMC; <em>minutes</em>
+                Structured or seasonal <code>ModelSpec</code>s through MCMC: <em>minutes</em>
                 on CPU. Bluntly: precompute or background-job territory, never a request path
               </li>
             </ul>
@@ -115,13 +113,13 @@ defmodule BstsSiteWeb.SpeedLive do
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
           The racetrack: {Speed.total()} days of orders around a level of 100, with a lift
           planted at day {Speed.pre_end() + 1} and left on. The figure below is the
-          milliseconds lane's opening move, computed on page load; a counterfactual
+          milliseconds lane's opening move, computed on page load: a counterfactual
           projected from the pre-period alone.
         </p>
 
         <.figure
           no="1"
-          caption={"The #{Speed.total()}-day series and the Operational forecast-first counterfactual; projected from days 1–#{Speed.pre_end()} without seeing a single post-period observation."}
+          caption={"The #{Speed.total()}-day series and the Operational forecast-first counterfactual, projected from days 1–#{Speed.pre_end()} without seeing a single post-period observation."}
           execution={@demo.execution}
         >
           <:legend>
@@ -182,10 +180,19 @@ defmodule BstsSiteWeb.SpeedLive do
           The MCMC lane is real work, so we cap how many races run at once.
         </.verdict_card>
 
+        <.verdict_card
+          :if={@error}
+          role="alert"
+          aria-live="polite"
+          verdict="This computation failed on our end and has been logged. Reload to try again."
+          tone={:warning}
+          class="mt-4"
+        />
+
         <%= if @race do %>
           <.figure
             no="2"
-            caption={"Wall-clock time for each estimator on the identical #{Speed.total()}-point series, measured with :timer.tc during this race. The fast lanes are the barely-visible bars; that is the argument."}
+            caption={"Wall-clock time for each estimator on the identical #{Speed.total()}-point series, measured with :timer.tc during this race. The fast lanes are the barely-visible bars. That is the argument."}
           >
             <:legend>
               <.swatch color={:ink} label="measured on this server" />
@@ -224,13 +231,13 @@ defmodule BstsSiteWeb.SpeedLive do
 
           <p class="report-prose text-sm text-(--color-ink-soft)">
             The honest footnotes. <code>estimate_from_filter</code> masks the effect window
-            and smooths; its baseline may use observations from <em>after</em> the window,
+            and smooths, so its baseline may use observations from <em>after</em> the window,
             which makes it an interpolation, not a forecast. In this race the window runs to
-            the end of the series, so there was nothing later to peek at; that's why its
+            the end of the series, so there was nothing later to peek at. That's why its
             mean lands within {fmt1(fast_lane_gap(@race))} orders of the forecast-first lane.
             Point the window at the middle of a series and the two part ways. <code>Operational</code>'s forecast-first baseline never sees post-period data,
             by construction. And the MCMC lane isn't just a slower way to the same number:
-            its interval carries parameter uncertainty; the sampler learned the variances
+            its interval carries parameter uncertainty, because the sampler learned the variances
             the fast lanes were handed for free.
           </p>
 
@@ -255,19 +262,23 @@ defmodule BstsSiteWeb.SpeedLive do
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: +#{fmt(@demo.scenario.truth.lift_per_day)} orders/day for #{@demo.scenario.truth.post_days} days; +#{fmt(@demo.scenario.truth.cumulative_lift)} cumulative."}
+              truth={"Planted: +#{fmt(@demo.scenario.truth.lift_per_day)} orders/day for #{@demo.scenario.truth.post_days} days, +#{fmt(@demo.scenario.truth.cumulative_lift)} cumulative."}
               grade={grade_line(@race, @demo.scenario.truth)}
             />
           </div>
         <% end %>
 
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-          A note on the machine: this server runs Nx's <code>{backend_name(@demo.execution)}</code>
-          ; pure Elixir, no native acceleration.
-          In your own deployment, EXLA can JIT-compile the <code>defn</code>
-          paths the fast
-          lanes are built on. Every number on this page is measured live when you click, so
-          it is machine-dependent by nature; that's a feature, not a caveat.
+          A note on the machine: this server runs Nx's <code>{backend_name(@demo.execution)}</code>.
+          <%= if backend_name(@demo.execution) =~ "EXLA" do %>
+            That is the JIT-compiled lane: the <code>defn</code>
+            kernels the fast lanes are built on run as native code here.
+          <% else %>
+            That is pure Elixir with no native acceleration. In your own deployment, EXLA can
+            JIT-compile the <code>defn</code> paths the fast lanes are built on.
+          <% end %>
+          Every number on this page is measured live when you click, so it depends on the
+          machine. That is the point of measuring it here.
         </p>
 
         <.under_the_hood code={Speed.code_snippet()} />
@@ -286,7 +297,7 @@ defmodule BstsSiteWeb.SpeedLive do
             eyebrow="What the slow lane buys"
             title="The world that didn't happen"
           >
-            Watch what {Speed.mcmc_samples()} posterior draws actually look like; the
+            Watch what {Speed.mcmc_samples()} posterior draws actually look like: the
             spaghetti the fast lanes summarize away.
           </.cross_link>
           <.cross_link
@@ -336,7 +347,7 @@ defmodule BstsSiteWeb.SpeedLive do
   end
 
   defp verdict_line(race) do
-    "Three lanes, roughly one answer; means within #{fmt(race.mean_spread)} orders of each other."
+    "Three lanes, roughly one answer: means within #{fmt(race.mean_spread)} orders of each other."
   end
 
   defp grade_line(race, truth) do
@@ -347,10 +358,10 @@ defmodule BstsSiteWeb.SpeedLive do
         "The planted truth sits inside all #{of_n} intervals. The lanes disagree on cost, not on the answer."
 
       0 ->
-        "The planted truth fell outside every interval this race; rare, and worth a visit to the calibration page."
+        "The planted truth fell outside every interval this race. That is rare, and worth a visit to the calibration page."
 
       _ ->
-        "The planted truth sits inside #{n} of #{of_n} intervals. Interval widths differ by lane; the MCMC interval also carries parameter uncertainty."
+        "The planted truth sits inside #{n} of #{of_n} intervals. Interval widths differ by lane, and the MCMC interval also carries parameter uncertainty."
     end
   end
 
@@ -369,10 +380,6 @@ defmodule BstsSiteWeb.SpeedLive do
   defp backend_name(_execution), do: "Nx.BinaryBackend"
 
   # -- Formatting --------------------------------------------------------------
-
-  defp fmt(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 0)
-
-  defp fmt1(v) when is_number(v), do: :erlang.float_to_binary(v * 1.0, decimals: 1)
 
   defp fmt_ms(v) when is_number(v) do
     if v < 100 do

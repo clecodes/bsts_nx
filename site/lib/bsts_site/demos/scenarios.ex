@@ -42,51 +42,64 @@ defmodule BstsSite.Demos.Scenarios do
     Enum.take(values, n)
   end
 
+  # Monday-first weekday offsets, in visits/day. They sum to zero, so the
+  # weekly rhythm moves traffic between days without changing the weekly mean.
+  @hero_weekly [28.0, 40.0, 36.0, 30.0, 12.0, -62.0, -84.0]
+
   @doc """
-  The hub hero: 144 hours of website traffic around a steady baseline. A
-  campaign goes live after 96 untreated hours (1-based hour 97, 0-based
-  index 96) and its effect ramps in over the first hours
-  (like real carry-over effects do), peaking at `lift` visits/hour. The noise
-  seed is fixed, so moving the lift slider changes only the planted effect —
-  the noise realization stays put.
+  The hub hero: 16 weeks of daily website traffic that grows slowly and
+  breathes with the week (busy midweek, quiet weekends). A campaign goes live
+  after 84 untreated days (1-based day 85, 0-based index 84) and its effect
+  ramps in over the first days (like real carry-over effects do), peaking at
+  `lift` visits/day. The noise seed is fixed, so moving the lift slider
+  changes only the planted effect; the noise realization stays put.
 
-  The baseline is deliberately within the local-level model class, so the
-  hero demo's recovery is honest: no hidden model mismatch flattering or
-  damning the estimate. The engine chapters are where mismatch gets taught.
+  The baseline is deliberately within the model class the hero fits (a local
+  linear trend plus a 7-day seasonal), so the recovery is honest: no hidden
+  model mismatch flattering or damning the estimate. The engine chapters are
+  where mismatch gets taught.
 
-  Returns the observations plus the exact planted truth.
+  Returns the observations plus the exact planted truth, including the
+  noiseless trend and weekly components so the page can grade the model's
+  decomposition as well as its effect estimate.
   """
   def hero(lift, noise_sd, opts \\ []) do
     seed = Keyword.get(opts, :seed, 42)
-    total = 144
-    pre_end = 96
+    total = 112
+    pre_end = 84
     noise = noise(total, noise_sd, seed)
 
-    {observations, truth_effect} =
-      0..(total - 1)
-      |> Enum.map(fn t ->
-        baseline = 84.0
+    rows =
+      noise
+      |> Enum.with_index()
+      |> Enum.map(fn {noise_t, t} ->
+        trend = 420.0 + 0.6 * t
+        weekly = Enum.at(@hero_weekly, rem(t, 7))
 
         effect =
           if t >= pre_end do
-            lift * (1.0 - :math.exp(-(t - pre_end + 1) / 6.0))
+            lift * (1.0 - :math.exp(-(t - pre_end + 1) / 4.0))
           else
             0.0
           end
 
-        {baseline + effect + Enum.at(noise, t), effect}
+        %{obs: trend + weekly + effect + noise_t, trend: trend, weekly: weekly, effect: effect}
       end)
-      |> Enum.unzip()
+
+    truth_effect = Enum.map(rows, & &1.effect)
 
     %{
-      observations: observations,
+      observations: Enum.map(rows, & &1.obs),
       pre_period: {1, pre_end},
       post_period: {pre_end + 1, total},
       pre_end: pre_end,
       truth: %{
-        lift_per_hour: lift * 1.0,
+        lift_per_day: lift * 1.0,
         cumulative_lift: Enum.sum(truth_effect),
-        post_hours: total - pre_end
+        post_days: total - pre_end,
+        trend: Enum.map(rows, & &1.trend),
+        weekly: Enum.map(rows, & &1.weekly),
+        effect: Enum.drop(truth_effect, pre_end)
       }
     }
   end

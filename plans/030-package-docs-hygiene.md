@@ -20,6 +20,34 @@
 - **Category**: tech-debt + docs
 - **Planned at**: commit `9b7cb8d`, 2026-07-08
 
+## Drift addendum (2026-07-08b — READ FIRST, supersedes stale excerpts below)
+
+The repo lineage changed after this plan was written (branch
+`codex/deepen-bsts-architecture`): `mix.exs` no longer lists individual
+`docs/*.md` files in `:files` — it packages the **whole `docs/` tree via a
+bare `"docs"` entry** — and a new **"Reviews" extras group** in
+`extras`/`groups_for_extras` now references five files under `docs/reviews/`
+directly. This makes the leakage this plan targets WORSE (all internal
+artifacts ship in the tarball, and review scratch renders as hexdocs).
+
+Apply the plan's INTENT to the current shape:
+
+1. Step 1 becomes: remove the two internal docs from `extras`/
+   `groups_for_extras`, **remove the entire "Reviews" extras group** (internal
+   leakage of the same class), and replace the bare `"docs"` entry in
+   `:files` with an explicit whitelist of the real guide files (the ones
+   listed in `extras` after your edits).
+2. Step 2 (moves to `docs/internal/`) proceeds as written, except any file
+   the current `mix.exs` references (e.g. the Reviews-group files) has its
+   reference REMOVED in the same commit — that's an expected one-line-per-file
+   fix, not a STOP.
+3. If `docs/plans/` no longer exists on this lineage, skip that move.
+4. The Step 4 tarball audit is unchanged and is the real acceptance gate.
+
+Where this addendum conflicts with "Current state" excerpts below, the
+addendum wins; everything else (scope, STOP conditions, done criteria)
+stands, with done-criteria greps evaluated against the post-addendum shape.
+
 ## Why this matters
 
 Two internal maintainer-process documents ship inside the Hex package and

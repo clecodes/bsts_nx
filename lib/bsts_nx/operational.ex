@@ -13,6 +13,7 @@ defmodule BstsNx.Operational do
   alias BstsNx.Forward
   alias BstsNx.KalmanFilter
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   alias BstsNx.SpotAttributor
   alias BstsNx.Validation
 
@@ -74,6 +75,8 @@ defmodule BstsNx.Operational do
     state_dim = Nx.axis_size(spec.f, 0)
     baseline = resolve_baseline!(Keyword.get(opts, :baseline, :forecast))
     return = resolve_return!(Keyword.get(opts, :return, :lists))
+    observation_schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
+    static_scalar_h? = static_scalar_h?(observation_schedule)
 
     %Prepared{
       spec: spec,
@@ -82,8 +85,8 @@ defmodule BstsNx.Operational do
       baseline: baseline,
       return: return,
       f: spec.f |> Nx.as_type({:f, 64}),
-      pre_h: h_rows_for_period!(spec.h, pre_start, pre_end, state_dim),
-      post_h: h_rows_for_period!(spec.h, post_start, post_end, state_dim),
+      pre_h: h_rows_for_period!(observation_schedule, pre_start, pre_end),
+      post_h: h_rows_for_period!(observation_schedule, post_start, post_end),
       q: Validation.fixed_q_matrix(spec.q_specs, state_dim),
       r: Nx.tensor(spec.obs_var, type: {:f, 64}),
       x0: spec.x0 |> Nx.as_type({:f, 64}) |> Nx.flatten(),
@@ -92,8 +95,8 @@ defmodule BstsNx.Operational do
       pre_count: pre_count,
       post_count: post_count,
       gap_count: post_start - pre_end - 1,
-      scalar?: scalar_spec?(spec),
-      static_scalar_h?: static_scalar_h?(spec.h),
+      scalar?: state_dim == 1 and static_scalar_h?,
+      static_scalar_h?: static_scalar_h?,
       backend: inspect(Nx.default_backend())
     }
   end
@@ -389,72 +392,21 @@ defmodule BstsNx.Operational do
     obs
   end
 
-  defp h_rows_for_period!(h, start_idx, end_idx, state_dim) do
+  defp h_rows_for_period!(%ObservationSchedule{} = schedule, start_idx, end_idx) do
     count = end_idx - start_idx + 1
 
-    rows =
-      case h do
-        list when is_list(list) ->
-          if length(list) < end_idx do
-            raise ArgumentError,
-                  "time-varying H/regressors length (#{length(list)}) must cover period ending at #{end_idx}"
-          end
-
-          list
-          |> Enum.slice(start_idx - 1, count)
-          |> Enum.map(&h_row_tensor!(&1, state_dim))
-          |> Nx.stack()
-
-        %Nx.Tensor{} = tensor ->
-          h_tensor_rows!(tensor, start_idx, end_idx, state_dim)
-      end
-
-    Nx.as_type(rows, {:f, 64})
-  end
-
-  defp h_tensor_rows!(h, start_idx, end_idx, state_dim) do
-    count = end_idx - start_idx + 1
-
-    cond do
-      Nx.rank(h) == 1 and Nx.axis_size(h, 0) == state_dim ->
-        h |> Nx.as_type({:f, 64}) |> Nx.broadcast({count, state_dim})
-
-      Nx.rank(h) == 2 and Nx.shape(h) == {1, state_dim} ->
-        h |> Nx.squeeze(axes: [0]) |> Nx.as_type({:f, 64}) |> Nx.broadcast({count, state_dim})
-
-      Nx.rank(h) == 2 and Nx.axis_size(h, 1) == state_dim and Nx.axis_size(h, 0) >= end_idx ->
-        Nx.slice(h, [start_idx - 1, 0], [count, state_dim])
-
-      Nx.rank(h) == 3 and Nx.shape(h) |> elem(1) == 1 and Nx.shape(h) |> elem(2) == state_dim and
-          Nx.axis_size(h, 0) >= end_idx ->
-        h
-        |> Nx.slice([start_idx - 1, 0, 0], [count, 1, state_dim])
-        |> Nx.squeeze(axes: [1])
-
-      Nx.rank(h) == 2 and Nx.axis_size(h, 1) == state_dim ->
-        raise ArgumentError,
-              "time-varying H/regressors length (#{Nx.axis_size(h, 0)}) must cover period ending at #{end_idx}"
-
-      true ->
-        raise ArgumentError,
-              "h must be static shape {#{state_dim}} / {1, #{state_dim}} or time-varying rows covering the requested periods, got #{inspect(Nx.shape(h))}"
+    if ObservationSchedule.kind(schedule) == :time_varying and
+         ObservationSchedule.steps(schedule) < end_idx do
+      raise ArgumentError,
+            "time-varying H/regressors length (#{ObservationSchedule.steps(schedule)}) " <>
+              "must cover period ending at #{end_idx}"
     end
-  end
 
-  defp h_row_tensor!(row, state_dim) do
-    tensor = BstsNx.Utils.to_tensor(row) |> Nx.as_type({:f, 64})
-
-    cond do
-      Nx.rank(tensor) == 1 and Nx.axis_size(tensor, 0) == state_dim ->
-        tensor
-
-      Nx.rank(tensor) == 2 and Nx.shape(tensor) == {1, state_dim} ->
-        Nx.squeeze(tensor, axes: [0])
-
-      true ->
-        raise ArgumentError,
-              "time-varying H row must have shape {#{state_dim}} or {1, #{state_dim}}, got #{inspect(Nx.shape(tensor))}"
-    end
+    schedule
+    |> ObservationSchedule.slice(start_idx - 1, count)
+    |> ObservationSchedule.tensor(count)
+    |> Nx.squeeze(axes: [1])
+    |> Nx.as_type({:f, 64})
   end
 
   defp maybe_tensor_summary(summary, :lists), do: summary
@@ -542,10 +494,9 @@ defmodule BstsNx.Operational do
     raise ArgumentError, "return must be :lists or :tensors, got: #{inspect(return)}"
   end
 
-  defp scalar_spec?(%ModelSpec{} = spec) do
-    Nx.axis_size(spec.f, 0) == 1 and static_scalar_h?(spec.h)
+  defp static_scalar_h?(%ObservationSchedule{} = schedule) do
+    ObservationSchedule.kind(schedule) == :static and
+      ObservationSchedule.observation_dim(schedule) == 1 and
+      ObservationSchedule.state_dim(schedule) == 1
   end
-
-  defp static_scalar_h?(%Nx.Tensor{} = h), do: Nx.size(h) == 1
-  defp static_scalar_h?(_), do: false
 end

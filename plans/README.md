@@ -53,40 +53,40 @@ your row in the table when done.
 |------|-------|----------|--------|------|------------|--------|
 | 007 | Stop `.formatter.exs` from importing optional/dev-only deps (`:exla`, `:ex_doc`) | P2 | S | LOW | — | DONE¹ |
 | 008 | Add a CI-runnable correctness test for `CausalImpact.estimate/4` | P2 | M | LOW | — | DONE² |
-| 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | TODO |
-| 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | TODO |
-| 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | TODO |
-| 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | TODO³ |
-| 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | TODO |
-| 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | TODO |
+| 009 | Consolidate the duplicated positive-integer validation into `Utils` | P3 | S | LOW | — | DONE |
+| 010 | Add a scalar-vs-multi agreement test for the compiled Kalman filter | P3 | S | LOW | — | DONE |
+| 011 | Align the EXLA CI job's compile flags with the main test job | P3 | S | MED | — | DONE |
+| 012 | Document the undocumented `BSTS_NX_RSCRIPT` and benchmark env vars | P3 | S | LOW | — | DONE³ |
+| 013 | Clamp the percentile slice indices in `SpotAttributor.attribute_posterior` | P3 | S | LOW | — | DONE |
+| 014 | (SPIKE) Design a public backcast / missing-data imputation API | P3 | M | LOW | — | DONE |
 
 ### Batch 3 — 2026-07-08 (deep audit: library + `site/`)
 
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
-| 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | TODO |
-| 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | TODO |
-| 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | TODO |
-| 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | TODO |
-| 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | TODO |
-| 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | TODO |
+| 015 | Give the `site/` Phoenix app an automated verification lane (CI job + `ci.sh` step) | P1 | S | LOW | — | DONE |
+| 017 | Fix `MarketingLift.measure_multi/3` crash on overlapping campaigns with staggered baselines | P1 | M | MED | — | DONE |
+| 019 | Site: cache deterministic demo defaults, debounce sliders, fix hero hot path | P1 | M | LOW-MED | — | DONE |
+| 018 | Fix application-layer option handling and input guards (3 bundled S-fixes) | P2 | S | LOW | — | DONE |
+| 016 | Harden CI (token scope, action SHA pins, `_build` cache, toolchain alignment, branch triggers) | P2 | M | MED | 015 | DONE |
+| 020 | Retag pure-Elixir statistical tests off `:external`; add nightly CI lane | P2 | M | LOW | 016 (soft) | DONE |
 
 ### Batch 4 — 2026-07-08 (maintainer-directed: full backlog + performance)
 
 | Plan | Title | Priority | Effort | Risk | Depends on | Status |
 |------|-------|----------|--------|------|------------|--------|
-| 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | TODO |
-| 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | TODO |
-| 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | TODO |
-| 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | TODO |
-| 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | TODO |
-| 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | TODO |
-| 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | TODO |
-| 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | TODO |
-| 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | TODO |
-| 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | TODO |
-| 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | TODO |
-| 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | TODO |
+| 021 | Run the site's numerics on EXLA (JIT) with full accuracy gates | P1 | M | MED | soft: 019 | DONE |
+| 022 | Profile-gated spike-slab hot-loop optimization (bit-identical outputs) | P2 | M | MED | — | REJECTED (premise refuted — see rejected section) |
+| 023 | Site LiveView smoke tests + demo shape-contract tests | P2 | M | LOW | 015 | DONE |
+| 024 | Shared async-MCMC scaffold; crashes logged + rendered distinctly from "busy" | P2 | M | MED | 023 | DONE |
+| 025 | Site code-quality sweep (Format/Params/Timing, dead components, noise-quiz fallback) | P3 | M | LOW | 024 | DONE |
+| 026 | Per-client fairness cap in the demo Limiter | P2 | M | MED | 024 | DONE (note: Limiter.run/2 dispatch guards exclude {:via,...} server refs the old API tolerated — no caller affected; revisit if external callers appear) |
+| 027 | Site web hardening (CSP, secure cookie, force_ssl exclude) | P3 | M | LOW-MED | — | DONE |
+| 028 | Test `BstsNx.Execution` fallback; single-source the LU error match | P2 | S | LOW | — | DONE |
+| 029 | Planted-truth assertions for Bayesian effect outputs | P3 | M | LOW | after 017/018 | DONE |
+| 030 | Package & docs hygiene (internal docs out of Hex; prune artifacts; fix ignore rule) | P2 | S | LOW | — | DONE |
+| 031 | README/getting-started truthfulness (install, showcase link, Status) | P2 | S | LOW | — | DONE |
+| 032 | Dependency refresh (nx lock alignment, Phoenix patches) + dependabot | P3 | S | LOW | after 021 | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (one-line reason) | REJECTED (one-line rationale)
 
@@ -139,6 +139,36 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
 - New perf (maintainer-requested): site backend → **021**; spike-slab hot
   loop → **022**
 - DX-04 — undocumented env vars → folded into plan 012 (see footnote ³).
+
+## Post-execution follow-up findings (2026-08-08, from batch-4 execution)
+
+- **PERF — route `CausalImpact.estimate` through the fused Gibbs chain when a
+  defn compiler is configured.** Plan 021's coordinator measurement (warm, 144-pt
+  series, 200 samples): Operational forecast 8.4→2.2 ms (3.8×), direct
+  `GibbsSampler.sample` 5290→**294 ms (18×, fused chain engages)**, but
+  `CausalImpact.estimate` only 3946→2617 ms (1.5×) — the estimate path does not
+  reach the fused whole-chain defn loop and stays partly eager per iteration.
+  Wiring it up (with the existing fused/stepwise identical-draws guarantee as
+  the parity gate) would make the site's Limiter-tier demos near-instant. M
+  effort, needs its own plan.
+- **DEBT (trivial) — `fixed_q_matrix/3`** (`lib/bsts_nx/validation.ex`) still
+  carries an inline "must be a positive integer" raise; plan 009's scope
+  deliberately excluded it. Migrate to `Utils.validate_positive_integer!/2`
+  whenever that file is next touched.
+- **NOTE — eager-EXLA full-suite lane**: `BSTS_NX_TEST_BACKEND=exla` (backend
+  without compiler) runs defn through the evaluator with per-op JIT churn; the
+  full suite takes ~42 min and `ar_forecaster_test.exs:136` times out at 300 s.
+  Nothing ships that configuration; the meaningful full-suite lane is
+  `exla_jit` (143 s, 0 failures). Documented so nobody chases the timeout.
+
+- **DEP — nx/exla 0.13.0 minor line released** (surfaced during plan 032,
+  2026-08-08): both stayed on 0.12.x per the plan's patch-only rule. A 0.13
+  migration is a deliberate decision (run the full + slow + exla_jit gates);
+  dependabot will keep surfacing it.
+- **DEP — EMLX native crash on singular-matrix LU** (pre-existing, A/B-verified
+  against emlx 0.3.0 and 0.4.1): the EMLX smoke lane SIGABRTs in a safe_solve
+  fallback path; consistent with the known missing-linalg-coverage note.
+  Not a regression; blocks the EMLX smoke lane until upstream coverage lands.
 
 ## Findings considered and rejected (do not re-audit)
 
@@ -199,6 +229,20 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
   inverse-gamma distribution independently (`distributions_defn_gamma_test.exs`,
   `distributions_inv_gamma_test.exs`), which is stronger than comparing them to each
   other.
+
+### From the 2026-07-08 execution passes
+
+- **Plan 022 (spike-slab allocation-level optimization): REJECTED — premise
+  refuted by the executor's plan-mandated module read.** The gamma sweep does
+  NOT call the O(k³) `g_prior_model_from_active/2` per column flip; it uses
+  existing Sherman–Morrison-style rank-1 update/downdate paths
+  (`add_g_prior_column/4`, `remove_g_prior_column/3`, gated by
+  `usable_rank_pivot?/1` / `@rank_update_pivot_floor`), all plain-list
+  arithmetic with zero Nx calls. The full-solve function runs once per Gibbs
+  iteration (seeding `model0`) plus a rare ill-conditioned-pivot fallback —
+  so the plan's candidate transformations targeted code that is not hot. Any
+  future spike-slab perf work must profile the rank-1 list arithmetic itself,
+  a different plan with different risk. (STOP condition 3 fired as designed.)
 
 ### From the 2026-07-08 deep pass
 

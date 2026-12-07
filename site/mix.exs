@@ -41,6 +41,7 @@ defmodule BstsSite.MixProject do
   defp deps do
     [
       {:bsts_nx, path: ".."},
+      {:exla, "~> 0.12", only: [:dev, :prod]},
       {:makeup_elixir, "~> 1.0"},
       {:phoenix, "~> 1.8.8"},
       {:phoenix_html, "~> 4.1"},

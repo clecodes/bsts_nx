@@ -52,9 +52,10 @@ defmodule BstsNx.Forecaster do
 
   alias BstsNx.Components
   alias BstsNx.Forward
-  alias BstsNx.GibbsSampler
+  alias BstsNx.McmcFit
   alias BstsNx.ModelBuilder
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   alias BstsNx.ObservationWeights
   alias BstsNx.Validation
 
@@ -126,64 +127,27 @@ defmodule BstsNx.Forecaster do
   """
   @spec fit([number()], keyword()) :: fit_result()
   def fit(observations, opts \\ []) do
-    if observations == [] do
-      raise ArgumentError, "observations must be non-empty"
-    end
+    fit_opts =
+      Keyword.take(opts, [
+        :num_samples,
+        :burn_in,
+        :seed,
+        :key,
+        :thin,
+        :seasonality,
+        :regressors,
+        :model_spec,
+        :regression_mode,
+        :regression_opts
+      ])
 
-    num_samples = Keyword.get(opts, :num_samples, 200)
-
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{num_samples}"
-    end
-
-    obs_list = ModelBuilder.coerce_obs(observations)
-
-    variance_weights =
-      opts
-      |> Keyword.get(:observation_variance_weights)
-      |> ObservationWeights.normalize!(length(obs_list), :observation_variance_weights)
-
-    {base_spec, base_method} = ModelBuilder.build_spec(obs_list, opts)
-
-    {spec, method} =
-      ensure_weightable_model(base_spec, base_method, obs_list, variance_weights, opts)
-
-    {fit_observations, sampling_spec} =
-      case variance_weights do
-        nil -> {obs_list, spec}
-        weights -> ObservationWeights.prewhiten(obs_list, spec, weights)
-      end
-
-    burn_in = Keyword.get(opts, :burn_in, div(num_samples, 2))
-
-    sampler_opts =
-      opts
-      |> Keyword.take([:seed, :key, :thin])
-      |> Keyword.put(:burn_in, burn_in)
-
-    samples =
-      case method do
-        :structured ->
-          GibbsSampler.sample_structured(
-            fit_observations,
-            sampling_spec,
-            num_samples,
-            sampler_opts
-          )
-
-        :scalar ->
-          first = ModelBuilder.first_obs(fit_observations)
-
-          GibbsSampler.sample(
-            fit_observations,
-            num_samples,
-            first,
-            1.0,
-            1.0,
-            1.0,
-            sampler_opts
-          )
-      end
+    {%McmcFit{
+       observations: obs_list,
+       posterior_samples: samples,
+       spec: spec,
+       method: method
+     }, variance_weights} =
+      fit_model(observations, Keyword.get(opts, :observation_variance_weights), fit_opts, opts)
 
     n_reg = infer_regression_dims(spec, opts, method)
 
@@ -311,8 +275,6 @@ defmodule BstsNx.Forecaster do
   def decompose(%{method: :scalar}), do: nil
 
   def decompose(%{posterior_samples: samples, spec: spec, training_length: t}) do
-    h = spec.h
-
     sample_state_tensors = Enum.map(samples, fn sample -> Nx.stack(sample.states) end)
     mean_states_t = sample_state_tensors |> Nx.stack() |> Nx.mean(axes: [0])
     {_t_steps, state_dim} = Nx.shape(mean_states_t)
@@ -323,21 +285,17 @@ defmodule BstsNx.Forecaster do
       |> Enum.chunk_every(state_dim)
       |> Enum.take(t)
 
+    h_rows =
+      spec.h
+      |> ObservationSchedule.from_model_spec(t, state_dim)
+      |> ObservationSchedule.tensor(t)
+      |> Nx.squeeze(axes: [1])
+
     fitted =
-      cond do
-        is_list(h) ->
-          h_rows = h |> Enum.map(&BstsNx.Utils.h_to_row_tensor/1) |> Nx.stack()
-
-          h_rows
-          |> Nx.multiply(mean_states_t)
-          |> Nx.sum(axes: [1])
-          |> Nx.to_flat_list()
-          |> Enum.take(t)
-
-        true ->
-          h_row = BstsNx.Utils.h_to_row_tensor(h)
-          mean_states_t |> Nx.dot(h_row) |> Nx.to_flat_list() |> Enum.take(t)
-      end
+      h_rows
+      |> Nx.multiply(mean_states_t)
+      |> Nx.sum(axes: [1])
+      |> Nx.to_flat_list()
 
     %{
       fitted: fitted,
@@ -347,10 +305,56 @@ defmodule BstsNx.Forecaster do
 
   # -- Private implementation --
 
+  defp fit_model(observations, nil, fit_opts, _opts) do
+    {McmcFit.run(observations, :auto, fit_opts), nil}
+  end
+
+  defp fit_model([], _weights, _fit_opts, _opts) do
+    raise ArgumentError, "observations must be non-empty"
+  end
+
+  defp fit_model(observations, weights, fit_opts, opts) do
+    # Preserve the shared fit boundary's validation order before preprocessing.
+    McmcFit.validate_num_samples!(fit_opts)
+    observations = weighted_observations!(observations)
+
+    weights =
+      ObservationWeights.normalize!(weights, length(observations), :observation_variance_weights)
+
+    {base_spec, base_method} = ModelBuilder.build_spec(observations, fit_opts)
+
+    {spec, :structured} =
+      ensure_weightable_model(base_spec, base_method, observations, weights, opts)
+
+    {sampling_observations, sampling_spec} =
+      ObservationWeights.prewhiten(observations, spec, weights)
+
+    fit = McmcFit.run(sampling_observations, sampling_spec, fit_opts)
+
+    # Latent states retain their original units. Keep the original H so
+    # decomposition and future regressors are evaluated on the response scale.
+    {%{fit | observations: observations, spec: spec}, weights}
+  end
+
+  defp weighted_observations!(%Nx.Tensor{} = observations) do
+    if Nx.rank(observations) != 1 do
+      raise ArgumentError,
+            "observations must be a rank-1 tensor, got shape #{inspect(Nx.shape(observations))}"
+    end
+
+    observations |> Nx.to_flat_list() |> ModelBuilder.coerce_obs()
+  end
+
+  defp weighted_observations!(observations) when is_list(observations) do
+    ModelBuilder.coerce_obs(observations)
+  end
+
+  defp weighted_observations!(observations) do
+    raise ArgumentError, "observations must be a list, got: #{inspect(observations)}"
+  end
+
   defp observation_variance_mode(nil), do: :scalar
   defp observation_variance_mode(_weights), do: :scaled_known
-
-  defp ensure_weightable_model(spec, method, _observations, nil, _opts), do: {spec, method}
 
   defp ensure_weightable_model(nil, :scalar, observations, _weights, opts) do
     prior_shape = Keyword.get(opts, :prior_shape, 1.0)
@@ -402,13 +406,18 @@ defmodule BstsNx.Forecaster do
   end
 
   defp future_h(spec, horizon, nil, _n_reg) do
-    static_h =
-      case spec.h do
-        list when is_list(list) -> List.last(list)
-        %Nx.Tensor{} = tensor -> tensor
-      end
+    state_dim = Nx.axis_size(spec.f, 0)
+    schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
 
-    List.duplicate(static_h, horizon)
+    case ObservationSchedule.kind(schedule) do
+      :time_varying ->
+        ObservationSchedule.repeat_last(schedule, horizon)
+
+      :static ->
+        schedule
+        |> ObservationSchedule.tensor(horizon)
+        |> ObservationSchedule.time_varying()
+    end
   end
 
   defp predict_scalar(%{posterior_samples: samples}, horizon, base_key, nil) do
@@ -635,9 +644,23 @@ defmodule BstsNx.Forecaster do
 
   defp infer_regression_dims(_spec, _opts, _method), do: 0
 
-  defp infer_regression_dims_from_spec(%ModelSpec{h: h_list})
-       when is_list(h_list) and h_list != [] do
-    rows = Enum.map(h_list, &h_to_row/1)
+  defp infer_regression_dims_from_spec(%ModelSpec{} = spec) do
+    state_dim = Nx.axis_size(spec.f, 0)
+    schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
+
+    if ObservationSchedule.kind(schedule) == :static do
+      0
+    else
+      rows =
+        schedule
+        |> ObservationSchedule.matrices(ObservationSchedule.steps(schedule))
+        |> Enum.map(&Nx.to_flat_list(&1))
+
+      infer_varying_suffix_length(rows)
+    end
+  end
+
+  defp infer_varying_suffix_length(rows) do
     row_len = rows |> hd() |> length()
 
     varying_flags =
@@ -650,13 +673,5 @@ defmodule BstsNx.Forecaster do
     |> Enum.reverse()
     |> Enum.take_while(& &1)
     |> length()
-  end
-
-  defp infer_regression_dims_from_spec(_), do: 0
-
-  defp h_to_row(%Nx.Tensor{} = h_t) do
-    h_t
-    |> BstsNx.Utils.h_to_row_tensor()
-    |> Nx.to_flat_list()
   end
 end

@@ -5,17 +5,31 @@ It provides Kalman filtering and smoothing for scalar and multi-dimensional stat
 Gibbs samplers for both local-level and structured composed models, and Causal Impact,
 forecasting, and attribution workflows.
 
+## Live showcase
+
+A live showcase site ships in [`site/`](site/README.md) (Phoenix LiveView; every demo
+computed live by this library).
+
+<!-- TODO(D-LAUNCH): swap to https://bsts-nx.fly.dev once deployed -->
+
 ## Installation
 
 Add the dependency to your `mix.exs`:
 
+> **Note**: `bsts_nx` is not yet published to Hex. Until it is, install from
+> source:
+
 ```elixir
 def deps do
   [
-    {:bsts_nx, "~> 0.1"}
+    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
+
+Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
+
+<!-- TODO(D-LAUNCH): confirm canonical repo URL and Hex publish; then simplify this section -->
 
 `bsts_nx` targets the latest Nx stack and requires:
 
@@ -30,11 +44,18 @@ dependency resolution will fail. Upgrade the full graph to Nx 0.12.
 
 For `Mix.install/2`, keep everything in a single call and avoid pinning an older Nx:
 
+> **Note**: `bsts_nx` is not yet published to Hex. Until it is, install from
+> source:
+
 ```elixir
 Mix.install([
-  {:bsts_nx, "~> 0.1"}
+  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
 ])
 ```
+
+Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
+
+<!-- TODO(D-LAUNCH): confirm canonical repo URL and Hex publish; then simplify this section -->
 
 ## Quick start
 
@@ -94,6 +115,23 @@ result =
 summary = BstsNx.CausalImpact.summary(result)
 summary.cumulative_effect.mean
 ```
+
+### Audience forecasting with multiple inputs
+
+The [audience forecasting walkthrough](docs/audience-forecasting-workflow.md)
+fits daily PUT and share with calendar/event inputs, missing measurements, and
+known relative observation variances. It then transforms complete forecast
+draws into audience and scheduled delivery risk, with a held-out measurement
+report and explicit units and modeling assumptions.
+
+```bash
+mix run examples/audience_forecasting.exs
+mix run examples/delivery_scenarios.exs
+```
+
+The bundled data are synthetic. Forecast paths include future measurement
+noise; the resulting delivery risk illustrates the workflow rather than
+establishing a calibrated forecast of latent delivery.
 
 ### Operational pipeline mode
 
@@ -158,7 +196,8 @@ mix bench.structured_backends
 ```
 
 Useful environment overrides include `BSTS_NX_BENCH_BACKENDS`, `BSTS_NX_BENCH_T`,
-`BSTS_NX_BENCH_SAMPLES`, `BSTS_NX_BENCH_BURN_IN`, `BSTS_NX_BENCH_DTYPE`, and
+`BSTS_NX_BENCH_SAMPLES`, `BSTS_NX_BENCH_BURN_IN`, `BSTS_NX_BENCH_CONTROLS`,
+`BSTS_NX_BENCH_WARM_RUNS`, `BSTS_NX_BENCH_DTYPE`, `BSTS_NX_BENCH_SEED`, and
 `BSTS_NX_BENCH_OUTPUT`.
 
 ## Local CI parity
@@ -192,12 +231,11 @@ dispatch input.
 
 - `docs/roadmap.md` for the complete product vision, architecture, and staged roadmap
 - `docs/overview.md` for a map of modules and workflows
-- `docs/hex-publishing-checklist.md` for release and Hex publish prep
-- `docs/release-readiness-plan.md` for staged no-publish release planning
 - `docs/getting-started.md` for an end-to-end starter walkthrough
 - `docs/core-modeling.md` for Kalman/smoother/Gibbs/model composition details
 - `docs/causal-inference-and-attribution.md` for intervention + attribution workflows
 - `docs/forecasting-and-applications.md` for forecasting and domain wrappers
+- [Audience Forecasting and Delivery Risk](docs/audience-forecasting-workflow.md) for a complete multi-input example, measurement weights, and trajectory-based delivery calculations
 - `docs/synthetic-data-and-validation.md` for scenario generation and calibration
 - `docs/module-reference.md` for module-by-module use cases and snippets
 - API docs are generated with ExDoc (`mix docs`)
@@ -206,6 +244,10 @@ dispatch input.
 
 This is an early-stage implementation with solid support for structured model composition
 (trend, seasonal, regression, and composed `ModelSpec`s) and higher-dimensional latent states.
+`BstsNx.Operational` ships as the default operational pipeline lane
+(`prepare/3,4`, `run/3,4`, `run/5,6`): a compiled-filter path with explicit
+execution metadata, intended for Elixir data pipelines and bounded-latency
+demos. Optional R-backed offline parity/reporting is also available.
 
 Current limitations remain in some paths:
 
@@ -213,10 +255,11 @@ Current limitations remain in some paths:
 - structured Gibbs samplers currently learn a diagonal `Q` and scalar observation variance `R`;
 - structured MCMC workflows currently target scalar observations per time step.
 
-The near-term direction is an Elixir-first operational pipeline with explicit
-execution metadata, plus optional R-backed offline parity/reporting. The goal is
-not to outpace CRAN `bsts`/`CausalImpact` immediately, but to make causal impact
-and attribution usable inside Elixir systems while using R as a reference.
+The near-term direction is richer component families and full
+multivariate-observation support through structured MCMC and downstream APIs.
+The goal is not to outpace CRAN `bsts`/`CausalImpact` immediately, but to make
+causal impact and attribution usable inside Elixir systems while using R as a
+reference.
 
 The complete direction—including pluggable forecast providers, hybrid foundation-model
 forecasting, scenario-aware sports and specials, hierarchical panels, and decision risk—is

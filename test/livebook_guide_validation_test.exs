@@ -12,12 +12,12 @@ defmodule LivebookGuideValidationTest do
     CausalImpact,
     Components,
     CovariateSelection,
-    Diagnostics,
     Forecaster,
     GibbsSampler,
     InterventionAnalysis,
     KalmanFilter,
     Pipeline,
+    Posterior,
     RollingBaseline,
     Smoother,
     SpotAttributor,
@@ -246,8 +246,9 @@ defmodule LivebookGuideValidationTest do
         seed: 11
       )
 
-    q_chain = Enum.map(scalar_samples, &Nx.to_number(&1.process_var))
-    r_chain = Enum.map(scalar_samples, &Nx.to_number(&1.obs_var))
+    posterior = Posterior.interpret(scalar_samples, max_r_hat: 1.05, min_ess: 100)
+    [q_chain] = posterior.traces.process_var
+    [r_chain] = posterior.traces.obs_var
 
     assert length(q_chain) == 50
     assert length(r_chain) == 50
@@ -273,12 +274,12 @@ defmodule LivebookGuideValidationTest do
         seed: 123
       )
 
-    q_chains = Enum.map(chains, fn chain -> Enum.map(chain, &Nx.to_number(&1.process_var)) end)
+    posterior = Posterior.interpret(chains, max_r_hat: 1.05, min_ess: 100)
+    q_chains = posterior.traces.process_var
 
     assert length(q_chains) == 3
 
-    r_hat = Diagnostics.r_hat(q_chains)
-    ess = Diagnostics.effective_sample_size(q_chains)
+    %{r_hat: r_hat, ess: ess} = posterior.convergence.by_parameter.process_var
 
     assert is_float(r_hat)
     assert is_float(ess) or is_integer(ess)
@@ -759,8 +760,11 @@ defmodule LivebookGuideValidationTest do
       BstsNx.KalmanFilter,
       BstsNx.Smoother,
       BstsNx.GibbsSampler,
+      BstsNx.Posterior,
       BstsNx.Components,
+      BstsNx.ObservationSchedule,
       BstsNx.CausalImpact,
+      BstsNx.CounterfactualStudy,
       BstsNx.InterventionAnalysis,
       BstsNx.Forecaster,
       BstsNx.Pipeline,

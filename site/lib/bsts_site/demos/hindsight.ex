@@ -13,6 +13,7 @@ defmodule BstsSite.Demos.Hindsight do
 
   alias BstsNx.{KalmanFilter, Smoother}
   alias BstsSite.Demos.KalmanTuner
+  alias BstsSite.Demos.Timing
 
   @f 1.0
   @draw_seed_base 7000
@@ -26,7 +27,15 @@ defmodule BstsSite.Demos.Hindsight do
   {state, covariance} pairs around so `draw/2` can sample trajectories
   without re-running the forward pass.
   """
-  def prepare do
+  def prepare, do: eager(&do_prepare/0)
+
+  # This chapter runs the eager, list-based algorithms on purpose (they are
+  # the readable ones). Eager scalar ops are slow on EXLA's backend, where
+  # every op is a native call, so they are pinned to the binary backend: about
+  # 1 ms instead of hundreds. The compiled lanes elsewhere stay on EXLA.
+  defp eager(fun), do: Nx.with_default_backend(Nx.BinaryBackend, fun)
+
+  defp do_prepare do
     %{observations: obs, latent: latent, q_true: q, r_true: r} = KalmanTuner.scenario()
     x0 = hd(obs)
     p0 = q + r
@@ -59,7 +68,7 @@ defmodule BstsSite.Demos.Hindsight do
       rmse_smooth: rmse(smooth_means, latent),
       execution: %{
         method_used: :rts_smoother,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end
@@ -69,7 +78,9 @@ defmodule BstsSite.Demos.Hindsight do
   smoother, seeded deterministically from the draw counter. Returns the
   trajectory as floats plus its own measured execution metadata.
   """
-  def draw(prepared, i) when is_integer(i) do
+  def draw(prepared, i) when is_integer(i), do: eager(fn -> do_draw(prepared, i) end)
+
+  defp do_draw(prepared, i) do
     key = Nx.Random.key(@draw_seed_base + i)
 
     {elapsed_us, {states, _key_out}} =
@@ -87,7 +98,7 @@ defmodule BstsSite.Demos.Hindsight do
       points: Enum.map(states, &Nx.to_number/1),
       execution: %{
         method_used: :carter_kohn_draw,
-        elapsed_ms: div(max(elapsed_us, 0) + 999, 1000)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end
@@ -104,7 +115,7 @@ defmodule BstsSite.Demos.Hindsight do
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
     ~S"""
-    # Forward pass — same series and true Q/R as the Kalman chapter.
+    # Forward pass: same series and true Q/R as the Kalman chapter.
     {filtered, predicted} =
       BstsNx.KalmanFilter.filter_with_pred(observations, 1.0, 1.0, 0.3, 3.0, x0, p0)
 

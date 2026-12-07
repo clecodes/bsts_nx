@@ -65,6 +65,7 @@ defmodule BstsSite.Demos.Marketing do
       pre_period: {1, @pre_end},
       post_period: {@pre_end + 1, @total},
       truth: %{
+        baseline: @baseline,
         lift_per_day: lift * 1.0,
         cumulative_lift: Enum.sum(effects),
         post_days: @post_days
@@ -187,12 +188,12 @@ defmodule BstsSite.Demos.Marketing do
   defp safe_ratio(_num, denom) when abs(denom) < 1.0e-10, do: 0.0
   defp safe_ratio(num, denom), do: num / denom
 
-  def clamp(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  def clamp(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
     ~S"""
-    # Lane 1 — the instant first impression (milliseconds, measured on this
+    # Lane 1: the instant first impression (milliseconds, measured on this
     # server). A Kalman filter projects the pre-campaign baseline forward;
     # it never sees the post-campaign data, but we do hand it the noise level.
     spec =
@@ -207,7 +208,7 @@ defmodule BstsSite.Demos.Marketing do
     fast = BstsNx.Operational.run(prepared, daily_conversions, [], return: :lists)
     fast.execution.method_used  #=> :scalar_forecast_filter
 
-    # Lane 2 — the full Bayesian analysis (~1.4 s measured on this server).
+    # Lane 2: the full Bayesian analysis (a second or two; the badge shows the live time).
     # Gibbs sampling learns the level and both variances from the pre-period,
     # then draws 80 counterfactual futures for the campaign window.
     result =

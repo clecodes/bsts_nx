@@ -25,9 +25,11 @@ Use this map when deciding where to start:
 | Goal | Start Here | Then Use |
 |---|---|---|
 | Learn/filter latent state | `BstsNx.KalmanFilter` | `BstsNx.Smoother`, `BstsNx.GibbsSampler` |
+| Interpret retained posterior draws | `BstsNx.Posterior` | `BstsNx.Diagnostics` |
 | Build structured models (trend/seasonal/regression) | `BstsNx.Components` | `BstsNx.ModelSpec`, `BstsNx.GibbsSampler.sample_structured/4` |
 | Measure intervention effects | `BstsNx.InterventionAnalysis` | `BstsNx.CausalImpact`, `BstsNx.Validation` |
 | Forecast future values | `BstsNx.Forecaster` | `BstsNx.Applications.DemandForecaster` |
+| Forecast audience and scheduled delivery | `BstsNx.Forecaster`, `BstsNx.Forecast` | `BstsNx.Applications.AudienceForecast`, `BstsNx.Applications.MakegoodRisk` |
 | Attribute lift across overlapping events | `BstsNx.SpotAttributor` | `BstsNx.ShapleyAllocator`, `BstsNx.Pipeline` |
 | TV-to-web attribution workflow | `BstsNx.Applications.TVAttribution` | `BstsNx.RollingBaseline` |
 | Generate synthetic benchmark datasets | `BstsNx.Synthetic.Scenarios` | `BstsNx.Synthetic.Generator` |
@@ -95,9 +97,6 @@ result.spots
 3. [Core Modeling](core-modeling.html)
 4. [Causal Inference and Attribution](causal-inference-and-attribution.html)
 5. [Forecasting and Applications](forecasting-and-applications.html)
-6. [Synthetic Data and Validation](synthetic-data-and-validation.html)
-7. [Module Reference](module-reference.html)
-
-## Publishing Prep
-
-Use [Hex Publishing Checklist](hex-publishing-checklist.html) before tagging and releasing.
+6. [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html)
+7. [Synthetic Data and Validation](synthetic-data-and-validation.html)
+8. [Module Reference](module-reference.html)

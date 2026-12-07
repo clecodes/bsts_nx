@@ -13,6 +13,7 @@ defmodule BstsSite.Demos.Gibbs do
   """
 
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @n 120
   @level0 50.0
@@ -73,12 +74,11 @@ defmodule BstsSite.Demos.Gibbs do
         )
       end)
 
-    obs_var_traces = for chain <- chains, do: Enum.map(chain, &Nx.to_number(&1.obs_var))
+    posterior = BstsNx.Posterior.interpret(chains)
+    obs_var_traces = posterior.traces.obs_var
+    process_var_traces = posterior.traces.process_var
 
-    process_var_traces =
-      for chain <- chains, do: Enum.map(chain, &Nx.to_number(&1.process_var))
-
-    elapsed_ms = System.convert_time_unit(elapsed_us, :microsecond, :millisecond)
+    elapsed_ms = Timing.elapsed_ms(elapsed_us)
 
     %{
       obs_var_traces: obs_var_traces,
@@ -86,9 +86,9 @@ defmodule BstsSite.Demos.Gibbs do
       total: @num_samples,
       elapsed_ms: elapsed_ms,
       execution: %{method_used: :sample_chains, elapsed_ms: elapsed_ms},
-      obs_var_summary: summarize(List.flatten(obs_var_traces)),
-      process_var_summary: summarize(List.flatten(process_var_traces)),
-      ess_obs_var: ess(obs_var_traces),
+      obs_var_summary: summarize(posterior.summaries.obs_var, obs_var_traces),
+      process_var_summary: summarize(posterior.summaries.process_var, process_var_traces),
+      ess_obs_var: round_ess(posterior.convergence.observation_variance.ess),
       trace_domain: trace_domain(obs_var_traces)
     }
   end
@@ -108,15 +108,16 @@ defmodule BstsSite.Demos.Gibbs do
     truth >= summary.lower and truth <= summary.upper
   end
 
-  defp summarize(draws) do
+  defp summarize(summary, traces) do
+    draws = List.flatten(traces)
     sorted = Enum.sort(draws)
     n = length(sorted)
     {lower, upper} = BstsNx.Utils.percentile_interval(sorted, n, 0.05)
-    %{mean: Enum.sum(draws) / n, lower: lower, upper: upper, n: n}
+    %{mean: summary.mean, lower: lower, upper: upper, n: summary.draw_count}
   end
 
-  defp ess(traces) do
-    case BstsNx.Diagnostics.effective_sample_size(traces) do
+  defp round_ess(ess) do
+    case ess do
       :nan -> :nan
       v -> round(v)
     end
@@ -151,10 +152,10 @@ defmodule BstsSite.Demos.Gibbs do
 
     # Each draw: %{states: [...], state_covs: [...],
     #              process_var: tensor, obs_var: tensor}
-    obs_var_traces =
-      for chain <- chains, do: Enum.map(chain, &Nx.to_number(&1.obs_var))
+    posterior = BstsNx.Posterior.interpret(chains)
+    obs_var_traces = posterior.traces.obs_var
 
-    # Gelman-Rubin R-hat across the three chains — the page recomputes
+    # Gelman-Rubin R-hat across the three chains; the page recomputes
     # this on every replay tick, on exactly the draws revealed so far.
     BstsNx.Diagnostics.r_hat(obs_var_traces)
     #=> 1.001 (values near 1.0 mean the chains agree)

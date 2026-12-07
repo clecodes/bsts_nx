@@ -387,42 +387,6 @@ defmodule BstsNx.GibbsSampler.Structured do
     end
   end
 
-  def normalize_h(h, t) when is_list(h) do
-    if length(h) != t do
-      raise ArgumentError,
-            "time-varying H list length (#{length(h)}) must match observations length (#{t})"
-    end
-
-    h
-  end
-
-  def normalize_h(%Nx.Tensor{} = h, t) do
-    rank = Nx.rank(h)
-
-    unless rank >= 1 and rank <= 2 do
-      raise ArgumentError,
-            "observation matrix H must be rank 1 or 2, got rank #{rank}"
-    end
-
-    cond do
-      rank == 1 ->
-        List.duplicate(h, t)
-
-      rank == 2 and Nx.axis_size(h, 0) == t ->
-        Enum.map(0..(t - 1), fn i ->
-          Nx.slice(h, [i, 0], [1, Nx.axis_size(h, 1)])
-        end)
-
-      rank == 2 ->
-        if Nx.axis_size(h, 0) != 1 and Nx.axis_size(h, 1) != 1 do
-          raise ArgumentError,
-                "structured sampler expects static H with a singleton axis, got shape #{inspect(Nx.shape(h))}"
-        end
-
-        List.duplicate(h, t)
-    end
-  end
-
   def observations_to_filter_tensor(observations),
     do: Residuals.observations_to_filter_tensor(observations)
 

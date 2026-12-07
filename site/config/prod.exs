@@ -10,14 +10,21 @@ config :bsts_site, BstsSiteWeb.Endpoint, cache_static_manifest: "priv/static/cac
 # Force using SSL in production. This also sets the "strict-security-transport" header,
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.
+#
+# The exclude list intentionally does NOT contain `hosts:` (a host-header
+# bypass of HTTPS enforcement). Only `/healthz` is excluded, by path: Fly's
+# HTTP health check (fly.toml [checks.http]) hits the app directly on the
+# internal port, bypassing the edge that sets `x-forwarded-proto`, and needs a
+# 2xx rather than the 301 redirect.
 config :bsts_site, BstsSiteWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
-    exclude: [
-      # paths: ["/health"],
-      hosts: ["localhost", "127.0.0.1"]
-    ]
+    exclude: [paths: ["/healthz"]]
   ]
+
+# Session cookie gets the `Secure` attribute in production only (dev keeps it
+# unset so http://localhost retains its session/CSRF flow).
+config :bsts_site, secure_session_cookie: true
 
 # Do not print debug messages in production
 config :logger, level: :info

@@ -2,8 +2,6 @@ defmodule BstsNxCausalImpactTest do
   use ExUnit.Case
   alias BstsNx.CausalImpact
 
-  @moduletag :external
-
   test "estimate returns expected structure" do
     :rand.seed(:exsss, {19, 20, 21})
     pre_data = Enum.map(1..60, fn _ -> :rand.uniform() * 10 end)

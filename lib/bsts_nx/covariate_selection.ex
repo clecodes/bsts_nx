@@ -385,17 +385,13 @@ defmodule BstsNx.CovariateSelection do
          pip_threshold,
          max_controls
        ) do
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
+    BstsNx.Utils.validate_positive_integer!("num_samples", num_samples)
 
     if not is_integer(burn_in) or burn_in < 0 do
       raise ArgumentError, "burn_in must be a non-negative integer, got: #{inspect(burn_in)}"
     end
 
-    if not is_integer(thin) or thin <= 0 do
-      raise ArgumentError, "thin must be a positive integer, got: #{inspect(thin)}"
-    end
+    BstsNx.Utils.validate_positive_integer!("thin", thin)
 
     if not is_number(prior_inclusion) or prior_inclusion <= 0.0 or prior_inclusion >= 1.0 do
       raise ArgumentError,

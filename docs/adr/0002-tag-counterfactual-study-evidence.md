@@ -1,0 +1,3 @@
+# Tag counterfactual-study evidence
+
+Pipeline, intervention, and marketing workflows previously selected their engines independently and inferred posterior availability from `nil` result fields. We will expose `BstsNx.CounterfactualStudy` as the canonical request and result boundary, require new callers to choose `:operational` or `:bayesian` explicitly, and tag result evidence as either `{:moments, counterfactual}` or `{:posterior, impact}`. Existing high-level APIs remain compatibility adapters with their prior defaults and exact map shapes. Operational-to-MCMC fallback is allowed only when requested explicitly, and the resulting execution metadata reports the Bayesian engine and fallback reason.

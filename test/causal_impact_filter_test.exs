@@ -3,6 +3,7 @@ defmodule BstsNx.CausalImpactFilterTest do
 
   alias BstsNx.CausalImpact
   alias BstsNx.Components
+  alias BstsNx.ObservationSchedule
   alias BstsNx.TestHelpers
 
   @emlx_backend? match?(EMLX.Backend, Nx.default_backend()) or
@@ -481,5 +482,46 @@ defmodule BstsNx.CausalImpactFilterTest do
     assert length(result.actual) == 2
     assert length(result.baseline) == 2
     assert length(result.point_effects.mean) == 2
+  end
+
+  if @emlx_backend? do
+    @tag skip:
+           "EMLX backend does not implement Nx.Backend.lu/3 required by structured filter smoothing"
+  end
+
+  test "estimate_structured_from_filter accepts explicit observation schedules" do
+    observations = Enum.map(1..8, &(&1 * 1.0))
+    intervention_indices = [5, 6]
+
+    base_spec =
+      Components.local_linear_trend_spec(
+        initial_level: 1.0,
+        initial_slope: 1.0,
+        initial_cov_level: 1.0,
+        initial_cov_slope: 1.0,
+        var_level: 0.1,
+        var_slope: 0.01
+      )
+
+    static_spec =
+      Map.put(base_spec, :h, ObservationSchedule.static(Nx.tensor([[1.0, 0.0]])))
+
+    varying_spec =
+      Map.put(
+        base_spec,
+        :h,
+        ObservationSchedule.time_varying(
+          Nx.tensor(Enum.map(1..8, fn i -> [1.0, i / 10] end), type: {:f, 64})
+        )
+      )
+
+    Enum.each([static_spec, varying_spec], fn spec ->
+      result =
+        CausalImpact.estimate_structured_from_filter(observations, intervention_indices, spec)
+
+      assert length(result.actual) == 2
+      assert length(result.baseline) == 2
+      assert length(result.point_effects.mean) == 2
+    end)
   end
 end

@@ -2,7 +2,7 @@ defmodule BstsNx.RollingBaseline do
   @moduledoc """
   Rolling-window baseline estimation for TV spot attribution.
 
-  Wraps Components, GibbsSampler, and forward simulation into a
+  Wraps Components, shared MCMC fit preparation, and forward simulation into a
   fit -> predict workflow that produces counterfactual baselines
   compatible with `BstsNx.SpotAttributor.attribute/4`.
 
@@ -27,10 +27,12 @@ defmodule BstsNx.RollingBaseline do
   """
 
   alias BstsNx.Components
-  alias BstsNx.Diagnostics
   alias BstsNx.Forward
   alias BstsNx.GibbsSampler
+  alias BstsNx.McmcFit
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
+  alias BstsNx.Posterior
 
   @default_num_seasons 96
   @default_num_samples 200
@@ -154,28 +156,26 @@ defmodule BstsNx.RollingBaseline do
 
     num_samples = Keyword.get(opts, :num_samples, @default_num_samples)
     burn_in = Keyword.get(opts, :burn_in, default_burn_in)
+    McmcFit.validate_num_samples!(num_samples: num_samples)
+    McmcFit.validate_burn_in!(burn_in)
 
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
-
-    if not is_integer(burn_in) or burn_in < 0 do
-      raise ArgumentError, "burn_in must be a non-negative integer, got: #{inspect(burn_in)}"
-    end
-
-    sampler_opts =
+    fit_opts =
       opts
       |> Keyword.take([:seed, :key, :thin])
+      |> Keyword.put(:num_samples, num_samples)
       |> Keyword.put(:burn_in, burn_in)
 
-    samples =
-      GibbsSampler.sample_structured(obs_list, effective_spec, num_samples, sampler_opts)
+    %McmcFit{posterior_samples: samples, spec: ^effective_spec, method: :structured} =
+      McmcFit.run(obs_list, effective_spec, fit_opts)
 
     last_sample = List.last(samples)
     final_states = last_sample.states
     final_covs = last_sample.state_covs
 
-    convergence = compute_convergence(samples, effective_spec)
+    convergence =
+      samples
+      |> Posterior.interpret(spec: effective_spec)
+      |> project_convergence()
 
     n_regression_dims =
       case {Keyword.fetch(opts, :n_regression_dims), Keyword.get(opts, :regressors)} do
@@ -252,13 +252,15 @@ defmodule BstsNx.RollingBaseline do
     post_regressors = Keyword.get(opts, :post_regressors)
     n_reg = Map.get(fit_result, :n_regression_dims, 0)
 
-    h_series = build_h_for_counterfactual(spec.h, n_state, n_reg, post_regressors, horizon)
+    h_schedule =
+      spec.h
+      |> ObservationSchedule.from_model_spec(n_state)
+      |> build_h_for_counterfactual(n_state, n_reg, post_regressors, horizon)
 
     h_steps =
-      case h_series do
-        %Nx.Tensor{} = h_row -> List.duplicate(h_row, horizon)
-        h_list when is_list(h_list) -> h_list
-      end
+      h_schedule
+      |> ObservationSchedule.tensor(horizon)
+      |> Nx.squeeze(axes: [1])
 
     Forward.baseline_moments_from_samples(samples, spec, h_steps)
   end
@@ -299,22 +301,13 @@ defmodule BstsNx.RollingBaseline do
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: []}), do: spec
 
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: prev_samples} = warm_start) do
-    # Posterior mean of obs_var
-    n = length(prev_samples)
-
-    obs_var_mean =
-      prev_samples
-      |> Enum.map(fn s -> Nx.to_number(s.obs_var) end)
-      |> Enum.sum()
-      |> Kernel./(n)
-
-    # Posterior mean of each Q diagonal entry
-    q_means = posterior_q_means(prev_samples, spec.q_specs)
+    posterior = Posterior.interpret(prev_samples, spec: spec)
+    obs_var_mean = posterior.summaries.obs_var.mean
 
     updated_q_specs =
       Enum.map(spec.q_specs, fn qs ->
-        case Map.fetch(q_means, qs.dim_index) do
-          {:ok, mean_val} -> %{qs | initial: mean_val}
+        case Map.fetch(posterior.summaries, {:q, qs.dim_index}) do
+          {:ok, summary} -> %{qs | initial: summary.mean}
           :error -> qs
         end
       end)
@@ -324,79 +317,16 @@ defmodule BstsNx.RollingBaseline do
     %{spec | obs_var: obs_var_mean, q_specs: updated_q_specs, x0: x0, p0: p0}
   end
 
-  # Computes the posterior mean for each Q diagonal entry across all samples.
-  # Returns %{dim_index => mean_value}.
-  defp posterior_q_means(_samples, []), do: %{}
-
-  defp posterior_q_means(samples, q_specs) do
-    n = length(samples)
-    all_diags = Enum.map(samples, fn s -> Nx.take_diagonal(s.q_matrix) |> Nx.to_flat_list() end)
-
-    Enum.reduce(q_specs, %{}, fn qs, acc ->
-      dim = qs.dim_index
-
-      sum =
-        Enum.reduce(all_diags, 0.0, fn diag, s ->
-          val = Enum.at(diag, dim, 0.0)
-          s + val
-        end)
-
-      Map.put(acc, dim, sum / n)
-    end)
-  end
-
   # -- Convergence diagnostics --
 
-  # Computes convergence diagnostics from the posterior samples.
-  # Uses split R-hat and ESS for observation variance and every process
-  # variance component; reports conservative summaries across Q dimensions.
-  defp compute_convergence(samples, %ModelSpec{} = spec) do
-    obs_var_chain = Enum.map(samples, fn s -> Nx.to_number(s.obs_var) end)
-    all_diags = Enum.map(samples, fn s -> Nx.take_diagonal(s.q_matrix) |> Nx.to_flat_list() end)
-
-    r_hat_obs = Diagnostics.split_r_hat(obs_var_chain)
-    ess_obs = Diagnostics.ess_single(obs_var_chain)
-
-    process_diags =
-      Enum.map(spec.q_specs, fn qs ->
-        chain = Enum.map(all_diags, &Enum.at(&1, qs.dim_index, 0.0))
-
-        %{
-          dim_index: qs.dim_index,
-          r_hat: Diagnostics.split_r_hat(chain),
-          ess: Diagnostics.ess_single(chain)
-        }
-      end)
-
-    r_hat_proc = summarize_process_r_hat(process_diags)
-    ess_proc = summarize_process_ess(process_diags)
-
-    process_converged =
-      process_diags == [] or Enum.all?(process_diags, &converged?(&1.r_hat, &1.ess))
-
-    converged = converged?(r_hat_obs, ess_obs) and process_converged
-
+  defp project_convergence(%Posterior{} = posterior) do
     %{
-      r_hat_obs_var: r_hat_obs,
-      ess_obs_var: ess_obs,
-      r_hat_process_var: r_hat_proc,
-      ess_process_var: ess_proc,
-      converged: converged
+      r_hat_obs_var: posterior.convergence.observation_variance.r_hat,
+      ess_obs_var: posterior.convergence.observation_variance.ess,
+      r_hat_process_var: posterior.convergence.process_variances.r_hat,
+      ess_process_var: posterior.convergence.process_variances.ess,
+      converged: posterior.convergence.overall.converged?
     }
-  end
-
-  defp summarize_process_r_hat([]), do: :nan
-
-  defp summarize_process_r_hat(process_diags) do
-    values = Enum.map(process_diags, & &1.r_hat)
-    if Enum.all?(values, &is_number/1), do: Enum.max(values), else: :nan
-  end
-
-  defp summarize_process_ess([]), do: :nan
-
-  defp summarize_process_ess(process_diags) do
-    values = Enum.map(process_diags, & &1.ess)
-    if Enum.all?(values, &is_number/1), do: Enum.min(values), else: :nan
   end
 
   defp warm_start_state_init(warm_start, prev_samples, %ModelSpec{} = spec) do
@@ -446,46 +376,41 @@ defmodule BstsNx.RollingBaseline do
 
   defp cov_shape_matches?(_, _), do: false
 
-  # Checks whether a single parameter has converged based on R-hat and ESS.
-  defp converged?(r_hat, ess) when is_number(r_hat) and is_number(ess) do
-    r_hat < 1.1 and ess > 100
-  end
-
-  defp converged?(_r_hat, _ess), do: false
-
   # -- Private helpers --
 
-  # Builds the H observation matrix/series for counterfactual forward simulation.
-  # Returns either a static {1, n_state} tensor or a list of {1, n_state} tensors.
-  defp build_h_for_counterfactual(h, _n_state, 0, nil, horizon) when is_list(h) do
-    # Non-regression time-varying H: replicate last entry for forecast
-    List.duplicate(List.last(h), horizon)
+  defp build_h_for_counterfactual(schedule, n_state, n_reg, post_regressors, horizon) do
+    case {ObservationSchedule.kind(schedule), n_reg, post_regressors} do
+      {:static, 0, nil} ->
+        schedule
+        |> ObservationSchedule.tensor(horizon)
+        |> ObservationSchedule.time_varying()
+
+      {:static, n_reg, post_regressors} ->
+        message =
+          if post_regressors != nil do
+            "RollingBaseline.counterfactual/3 received :post_regressors but the model has static H. " <>
+              "Build the spec with :regressors to enable regression."
+          else
+            "RollingBaseline.counterfactual/3: model has static H but n_regression_dims=#{n_reg}. " <>
+              "This is inconsistent — regression models should have time-varying H."
+          end
+
+        raise ArgumentError, message
+
+      {:time_varying, 0, nil} ->
+        ObservationSchedule.repeat_last(schedule, horizon)
+
+      {:time_varying, _n_reg, nil} ->
+        raise ArgumentError,
+              "RollingBaseline.counterfactual/3 requires :post_regressors when the model has " <>
+                "regression (n_regression_dims > 0). Provide a {horizon, p} tensor."
+
+      {:time_varying, _n_reg, _post_regressors} ->
+        build_regression_schedule(schedule, n_state, n_reg, post_regressors, horizon)
+    end
   end
 
-  defp build_h_for_counterfactual(h, _n_state, _n_reg, nil, _horizon) when is_list(h) do
-    raise ArgumentError,
-          "RollingBaseline.counterfactual/3 requires :post_regressors when the model has " <>
-            "regression (n_regression_dims > 0). Provide a {horizon, p} tensor."
-  end
-
-  defp build_h_for_counterfactual(%Nx.Tensor{} = h, _n_state, 0, nil, _horizon) do
-    h
-  end
-
-  defp build_h_for_counterfactual(%Nx.Tensor{} = _h, _n_state, n_reg, post_regressors, _horizon) do
-    msg =
-      if post_regressors != nil do
-        "RollingBaseline.counterfactual/3 received :post_regressors but the model has static H. " <>
-          "Build the spec with :regressors to enable regression."
-      else
-        "RollingBaseline.counterfactual/3: model has static H but n_regression_dims=#{n_reg}. " <>
-          "This is inconsistent — regression models should have time-varying H."
-      end
-
-    raise ArgumentError, msg
-  end
-
-  defp build_h_for_counterfactual(h, n_state, n_reg, post_regressors, horizon) do
+  defp build_regression_schedule(schedule, n_state, n_reg, post_regressors, horizon) do
     {post_regressors_t, p_post} = normalize_regressors!(post_regressors, horizon)
 
     n_reg_effective =
@@ -508,17 +433,16 @@ defmodule BstsNx.RollingBaseline do
 
     n_structural = n_state - n_reg_effective
 
-    h0 =
-      case h do
-        list when is_list(list) -> List.last(list)
-        %Nx.Tensor{} = h_tensor -> h_tensor
-      end
+    [h0] =
+      schedule
+      |> ObservationSchedule.repeat_last(1)
+      |> ObservationSchedule.matrices(1)
 
     structural_h = Nx.slice(h0, [0, 0], [1, n_structural])
     structural_h_batched = Nx.broadcast(structural_h, {horizon, n_structural})
     combined = Nx.concatenate([structural_h_batched, post_regressors_t], axis: 1)
 
-    BstsNx.Utils.tensor_rows_to_row_matrices(combined)
+    ObservationSchedule.time_varying(combined)
   end
 
   # Splits :regressors from opts into pre-period (for build_spec/fit) and

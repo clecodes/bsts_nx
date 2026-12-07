@@ -13,6 +13,7 @@ defmodule BstsSite.Demos.Demand do
   alias BstsNx.Applications.DemandForecaster
   alias BstsNx.{Forecaster, Forward}
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @history_days 100
   @horizon 21
@@ -102,7 +103,7 @@ defmodule BstsSite.Demos.Demand do
       n_draws: length(totals),
       execution: %{
         method_used: :"#{fit.method}_mcmc_forecast",
-        elapsed_ms: System.convert_time_unit(elapsed_us, :microsecond, :millisecond)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end
@@ -150,7 +151,7 @@ defmodule BstsSite.Demos.Demand do
     |> Enum.count(fn {y, lo, hi} -> y >= lo and y <= hi end)
   end
 
-  def clamp(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  def clamp(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
@@ -169,7 +170,7 @@ defmodule BstsSite.Demos.Demand do
     trajectories =
       BstsNx.Forward.posterior_scalar_trajectories(fit.posterior_samples, 21, key)
 
-    # The service-level slider is just a quantile of trajectory totals —
+    # The service-level slider is just a quantile of trajectory totals,
     # no refit. Correlation between days comes along for free.
     totals = trajectories |> Enum.map(&Enum.sum/1) |> Enum.sort()
     order_qty = Enum.at(totals, ceil(0.95 * (length(totals) - 1)))

@@ -57,6 +57,7 @@ defmodule BstsNx.Applications.DemandForecaster do
 
   alias BstsNx.Components
   alias BstsNx.Forecaster
+  alias BstsNx.McmcFit
   alias BstsNx.ModelBuilder
   alias BstsNx.Validation
   import BstsNx.Utils, only: [split_key_at: 2]
@@ -208,12 +209,8 @@ defmodule BstsNx.Applications.DemandForecaster do
     end
 
     alpha = Keyword.get(opts, :alpha, 0.05)
-    num_samples = Keyword.get(opts, :num_samples, 200)
     Validation.validate_alpha!(alpha, "alpha must be between 0 and 1 (exclusive)")
-
-    if not is_integer(num_samples) or num_samples <= 0 do
-      raise ArgumentError, "num_samples must be a positive integer, got: #{inspect(num_samples)}"
-    end
+    McmcFit.validate_num_samples!(Keyword.take(opts, [:num_samples]))
 
     seed = Keyword.get(opts, :seed, System.os_time())
     root_key = Keyword.get(opts, :key, Nx.Random.key(seed))
