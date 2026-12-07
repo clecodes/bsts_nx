@@ -10,7 +10,11 @@ defmodule BstsSite.Application do
   alias BstsSite.Demos.DefaultCache
   alias BstsSite.Demos.Hero
   alias BstsSite.Demos.Hindsight
+  alias BstsSite.Demos.Limiter
   alias BstsSite.Demos.Speed
+
+  @warmup_slot_wait_ms 500
+  @warmup_slot_attempts 240
 
   @impl true
   def start(_type, _args) do
@@ -96,9 +100,14 @@ defmodule BstsSite.Application do
     Enum.each(default_fits(), fn {key, fit} ->
       # Always overwrite: a visitor who arrived mid-warmup may have stored a
       # result timed under contention and JIT compilation.
-      {us, result} = :timer.tc(fn -> DefaultCache.warm_then_run(fit) end)
-      DefaultCache.put(key, result)
-      Logger.info("warmup #{key} ready in #{div(us, 1000)} ms")
+      case warm_fit(fit, @warmup_slot_attempts) do
+        {:ok, {us, result}} ->
+          DefaultCache.put(key, result)
+          Logger.info("warmup #{key} ready in #{div(us, 1000)} ms")
+
+        :busy ->
+          Logger.info("warmup #{key} skipped: no sampling slot free")
+      end
     end)
 
     :ok
@@ -106,5 +115,21 @@ defmodule BstsSite.Application do
     error ->
       Logger.warning("JIT warmup failed: #{Exception.format(:error, error, __STACKTRACE__)}")
       :ok
+  end
+
+  # Warm-up fits take a sampling slot like any visitor's fit, so warm-up plus
+  # early visitors never exceed the Limiter's global cap. When every slot is
+  # taken, wait for one instead of piling on.
+  defp warm_fit(_fit, 0), do: :busy
+
+  defp warm_fit(fit, attempts) do
+    case Limiter.run(fn -> :timer.tc(fn -> DefaultCache.warm_then_run(fit) end) end) do
+      {:ok, timed} ->
+        {:ok, timed}
+
+      :busy ->
+        Process.sleep(@warmup_slot_wait_ms)
+        warm_fit(fit, attempts - 1)
+    end
   end
 end
