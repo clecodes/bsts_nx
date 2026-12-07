@@ -11,17 +11,15 @@ config :bsts_site, BstsSiteWeb.Endpoint, cache_static_manifest: "priv/static/cac
 # known as HSTS. If you have a health check endpoint, you may want to exclude it below.
 # Note `:force_ssl` is required to be set at compile-time.
 #
-# The exclude list intentionally does NOT contain `hosts:` — a host-header
-# bypass of HTTPS enforcement. Fly's HTTP health check (fly.toml [checks.http],
-# `GET /`) hits the app directly on the internal port, bypassing the edge that
-# sets `x-forwarded-proto`, so it will receive a 301 redirect under this
-# config. Whether that fails the check can only be confirmed on the next
-# deploy (see plans/027-site-web-hardening.md Step 3) — if it does, add a
-# dedicated `/healthz` route and exclude it by path instead.
+# The exclude list intentionally does NOT contain `hosts:` (a host-header
+# bypass of HTTPS enforcement). Only `/healthz` is excluded, by path: Fly's
+# HTTP health check (fly.toml [checks.http]) hits the app directly on the
+# internal port, bypassing the edge that sets `x-forwarded-proto`, and needs a
+# 2xx rather than the 301 redirect.
 config :bsts_site, BstsSiteWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
-    exclude: []
+    exclude: [paths: ["/healthz"]]
   ]
 
 # Session cookie gets the `Secure` attribute in production only (dev keeps it
