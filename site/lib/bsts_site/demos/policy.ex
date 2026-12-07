@@ -64,6 +64,7 @@ defmodule BstsSite.Demos.Policy do
       pre_period: {1, @pre_end},
       post_period: {@pre_end + 1, @total},
       truth: %{
+        baseline: @baseline,
         change_per_month: reduction * 1.0,
         cumulative_change: Enum.sum(effects),
         post_months: @post_months

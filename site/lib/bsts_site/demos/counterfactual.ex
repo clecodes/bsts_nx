@@ -63,6 +63,7 @@ defmodule BstsSite.Demos.Counterfactual do
       pre_period: {1, @pre_end},
       post_period: {@pre_end + 1, @total},
       truth: %{
+        baseline: @baseline,
         step: effect * 1.0,
         cumulative: effect * 1.0 * @n_post,
         post_days: @n_post
@@ -160,7 +161,7 @@ defmodule BstsSite.Demos.Counterfactual do
         seed: 2024
       )
 
-    # One full counterfactual trajectory per draw — this is the spaghetti.
+    # One full counterfactual trajectory per draw: this is the spaghetti.
     length(result.counterfactual)      #=> 60
     length(hd(result.counterfactual))  #=> 30
 

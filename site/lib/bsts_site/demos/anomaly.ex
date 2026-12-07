@@ -182,7 +182,7 @@ defmodule BstsSite.Demos.Anomaly do
     # Fit the streaming baseline on 120 hours of normal latency.
     detector =
       BstsNx.Applications.AnomalyDetector.fit(history,
-        method: :filter,   # scalar Kalman lane — no MCMC anywhere
+        method: :filter,   # scalar Kalman lane, no MCMC anywhere
         alpha: 0.05,       # flag when |z| > 1.96 (two-tailed)
         q: 0.09,           # how fast the true level may drift, per hour
         r: 16.0            # observation noise variance (sd 4 ms)
@@ -192,7 +192,7 @@ defmodule BstsSite.Demos.Anomaly do
     scores = BstsNx.Applications.AnomalyDetector.score(detector, window)
 
     # Each score is the filter's one-step prediction error, scaled by
-    # the sd the filter itself reports — a calibrated z-score.
+    # the sd the filter itself reports, a calibrated z-score.
     Enum.at(scores, 8)
     #=> %{value: 150.7, predicted: 120.8, predicted_sd: 4.2, residual: 29.9,
     #     z_score: 7.2, p_value: 0.0, anomaly?: true, severity: :critical}

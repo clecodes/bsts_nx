@@ -262,6 +262,7 @@ defmodule BstsSiteWeb.Story do
     <.link
       navigate={@navigate}
       class={[
+        "min-w-0 [overflow-wrap:anywhere]",
         "block rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-4",
         "transition-colors hover:border-(--color-model)",
         @class

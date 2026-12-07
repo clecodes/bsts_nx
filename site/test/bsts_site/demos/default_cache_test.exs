@@ -93,4 +93,43 @@ defmodule BstsSite.Demos.DefaultCacheTest do
       assert second.execution.cached == true
     end
   end
+
+  describe "peek/1 and put/2" do
+    test "peek reports :miss without computing, then serves what put stored, tagged cached" do
+      key = {:peek_put, System.unique_integer()}
+      assert DefaultCache.peek(key) == :miss
+
+      :ok = DefaultCache.put(key, %{execution: %{elapsed_ms: 5}, value: 1})
+
+      assert {:ok, %{execution: %{elapsed_ms: 5, cached: true}, value: 1}} =
+               DefaultCache.peek(key)
+    end
+
+    test "a hit tags every execution-prefixed map, such as the diagnostics page's two stages" do
+      key = {:two_stage, System.unique_integer()}
+
+      :ok =
+        DefaultCache.put(key, %{
+          execution_fit: %{elapsed_ms: 3},
+          execution_checks: %{elapsed_ms: 9},
+          checks: %{passed: 5}
+        })
+
+      assert {:ok, hit} = DefaultCache.peek(key)
+      assert hit.execution_fit.cached
+      assert hit.execution_checks.cached
+      assert hit.checks == %{passed: 5}
+    end
+  end
+
+  test "warm_then_run/1 runs once under the interpreting evaluator used in tests" do
+    counter = :counters.new(1, [])
+
+    assert DefaultCache.warm_then_run(fn ->
+             :counters.add(counter, 1, 1)
+             :done
+           end) == :done
+
+    assert :counters.get(counter, 1) == 1
+  end
 end

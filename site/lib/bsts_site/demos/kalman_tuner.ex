@@ -58,7 +58,15 @@ defmodule BstsSite.Demos.KalmanTuner do
   clamped server-side) and returns everything the page draws: the one-step
   predictions, the filtered estimates with a 95% band, and both MAEs.
   """
-  def run(q_idx, r_idx) do
+  def run(q_idx, r_idx), do: eager(fn -> do_run(q_idx, r_idx) end)
+
+  # These chapters run the eager, list-based algorithms on purpose (they are
+  # the readable ones). Eager scalar ops are slow on EXLA's backend, where
+  # every op is a native call, so they are pinned to the binary backend: about
+  # 1 ms instead of hundreds. The compiled lanes elsewhere stay on EXLA.
+  defp eager(fun), do: Nx.with_default_backend(Nx.BinaryBackend, fun)
+
+  defp do_run(q_idx, r_idx) do
     q_idx = clamp_idx(q_idx)
     r_idx = clamp_idx(r_idx)
     q = Enum.at(@grid, q_idx)
@@ -126,8 +134,8 @@ defmodule BstsSite.Demos.KalmanTuner do
     {filtered, predicted} =
       BstsNx.KalmanFilter.filter_with_pred(
         observations,
-        1.0,   # F — the level carries over
-        1.0,   # H — we observe the level directly
+        1.0,   # F: the level carries over
+        1.0,   # H: we observe the level directly
         q,     # process variance: how much the level may move per step
         r,     # observation variance: how noisy each reading is
         hd(observations),  # x0

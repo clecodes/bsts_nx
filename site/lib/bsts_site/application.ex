@@ -9,6 +9,7 @@ defmodule BstsSite.Application do
 
   alias BstsSite.Demos.DefaultCache
   alias BstsSite.Demos.Hero
+  alias BstsSite.Demos.Hindsight
   alias BstsSite.Demos.Speed
 
   @impl true
@@ -52,17 +53,53 @@ defmodule BstsSite.Application do
     defn_opts = Application.get_env(:nx, :default_defn_options, [])
 
     if Keyword.get(defn_opts, :compiler) do
-      Task.start(fn -> warmup() end)
+      Task.start(fn ->
+        # Warm-up is about a dozen fits. Run it below request priority so
+        # pages served while it works stay responsive.
+        Process.flag(:priority, :low)
+        warmup()
+      end)
     end
+  end
+
+  defp default_fits do
+    [
+      marketing_mcmc: &BstsSiteWeb.Demos.MarketingLive.default_fit/0,
+      policy_mcmc: &BstsSiteWeb.Demos.PolicyLive.default_fit/0,
+      demand_fit: &BstsSiteWeb.Demos.DemandLive.default_fit/0,
+      counterfactual_fit: &BstsSiteWeb.Engine.CounterfactualLive.default_fit/0,
+      gibbs_run: &BstsSiteWeb.Engine.GibbsLive.default_fit/0,
+      calibration_sweep: &BstsSiteWeb.Trust.CalibrationLive.default_fit/0,
+      diagnostics_result: &BstsSiteWeb.Trust.DiagnosticsLive.default_fit/0
+    ]
   end
 
   defp warmup do
     DefaultCache.get(:hub, fn ->
       prepared = Hero.prepare()
-      %{prepared: prepared, demo: Hero.run(prepared, 12, 4)}
+      %{prepared: prepared, demo: Hero.default_run(prepared)}
     end)
 
     DefaultCache.get(:speed, fn -> Speed.prepare() end)
+
+    # Discarded: the smoother chapter's first trajectory draw pays JIT
+    # compilation of the random-number kernels.
+    Hindsight.draw(Hindsight.prepare(), 0)
+
+    # Discarded: the first race pays JIT compilation, which would otherwise
+    # land in the first visitor's "measured live" bars.
+    Speed.race()
+
+    # The sampling pages open with their default result drawn. Each fit is
+    # deterministic, so prime them here; a page visited before its turn falls
+    # back to running the fit itself.
+    Enum.each(default_fits(), fn {key, fit} ->
+      # Always overwrite: a visitor who arrived mid-warmup may have stored a
+      # result timed under contention and JIT compilation.
+      {us, result} = :timer.tc(fn -> DefaultCache.warm_then_run(fit) end)
+      DefaultCache.put(key, result)
+      Logger.info("warmup #{key} ready in #{div(us, 1000)} ms")
+    end)
 
     :ok
   rescue

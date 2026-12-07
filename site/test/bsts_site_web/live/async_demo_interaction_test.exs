@@ -3,16 +3,29 @@ defmodule BstsSiteWeb.AsyncDemoInteractionTest do
 
   import Phoenix.LiveViewTest
 
-  test "marketing analysis starts after mount and renders its posterior", %{conn: conn} do
+  test "marketing opens by running its default analysis and renders the posterior", %{
+    conn: conn
+  } do
     {:ok, view, _html} = live(conn, ~p"/demos/marketing")
 
-    view
-    |> element("button[phx-click=run_mcmc]")
-    |> render_click()
-
+    # The connected mount starts the default fit itself (or serves it from the
+    # default cache), so there is nothing to click.
     render_async(view, 30_000)
 
     assert has_element?(view, "#marketing-mcmc")
     assert has_element?(view, "#marketing-posterior")
+  end
+
+  test "marketing analysis can be re-run from the button after a slider change", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/demos/marketing")
+    render_async(view, 30_000)
+
+    view |> form("#marketing-controls") |> render_change(%{"lift" => "30", "noise" => "10"})
+    refute has_element?(view, "#marketing-mcmc")
+
+    view |> element("button[phx-click=run_mcmc]") |> render_click()
+    render_async(view, 30_000)
+
+    assert has_element?(view, "#marketing-mcmc")
   end
 end

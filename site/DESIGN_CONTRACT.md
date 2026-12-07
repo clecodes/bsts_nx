@@ -23,11 +23,21 @@ Nothing on this site is a screenshot.
    primary heading; nested sections keep the default `level={2}`. Eyebrow is
    the question or chapter label; body is 2–4 sentences of scene-setting prose.
 3. Controls (sliders/selects in a `phx-change` form) where interactive.
+   A page never opens on an empty chart and a "Run" button. Instant pages
+   compute their default in `mount/3` through `DefaultCache.get/2`. Sampling
+   pages call `AsyncDemo.open_with_default/3` in `mount/3`: it serves the
+   cached default result, or starts the page's ordinary limiter-gated run and
+   caches the outcome. Expose the default fit as a public `default_fit/0` and
+   add it to `default_fits/0` in `application.ex` so boot warm-up primes it.
+   The "Run" button stays for re-running after a control changes.
 4. `<.figure no="1" caption="..." execution={...}>` wrapping a chart component.
    Number figures sequentially per page ("1", "2", ...). Caption = one factual
    sentence about what is drawn. Add `<:legend>` with `<.swatch>` entries.
 5. `<.verdict_card>`: the plain-language answer with stats.
-6. `<.reveal_truth>` where a truth was planted.
+6. `<.reveal_truth>` where a truth was planted. After the reveal, draw the
+   planted structure on the figures themselves in `:truth` green (the planted
+   baseline on the series chart, the planted value on the histogram), not only
+   in the answer-key text.
 7. `<.under_the_hood code={...}>`: the REAL library calls the page runs,
    kept as a `code_snippet/0` function in the page's demo module, adjacent to
    the code it mirrors so it cannot drift.
@@ -86,7 +96,8 @@ context changes.
 ## Components API (import is automatic via `use BstsSiteWeb, :live_view`)
 
 `BstsSiteWeb.Charts`:
-- `<.line_figure id= title= desc= series=[%{points: [float], x_offset: 0, color: :ink|:model|:lift|:truth, dash: bool, width: float, opacity: float, draw: bool}] bands=[%{lower:, upper:, x_offset:, fill: "var(--color-model-band)"|"var(--color-lift-band)"}] vlines=[%{x:, label:}] hlines=[%{y:, label:, color:}] markers=[%{x:, y:, color:, shape: :dot|:x}] y_label= height=300 y_domain={min,max}|:auto />`
+- `<.line_figure id= title= desc= series=[%{points: [float], x_offset: 0, color: :ink|:model|:lift|:truth, dash: bool, width: float, opacity: float, draw: bool}] bands=[%{lower:, upper:, x_offset:, fill: "var(--color-model-band)"|"var(--color-lift-band)"}] vlines=[%{x:, label:}] hlines=[%{y:, label:, color:}] markers=[%{x:, y:, color:, shape: :dot|:x}] y_label= height=300 width=720 y_domain={min,max}|:auto x_domain={min,max}|:auto />`
+  Lower `width` (for example 440) when the chart sits in a half-width column, so axis text stays legible.
 - `<.bar_figure id= title= desc= items=[%{label:, value:, lower:, upper:, color:}] unit="" height=220 />`
 - `<.gantt id= title= desc= rows=[%{id:, start:, stop:, color:}] domain={min,max} height=140 />` (half-open windows)
 - `<.matrix_grid id= title= desc= matrix=[[num]] blocks=[%{from:, size:, label:}] />`
@@ -106,6 +117,22 @@ planted ground truth and ONLY that.
 `under_the_hood`, `mantra`, `cross_link`, `section_heading`, `param_slider`.
 
 ## Latency tiers (measured on BinaryBackend: obey strictly)
+
+The site runs EXLA in production (`BSTS_SITE_NX_BACKEND=exla`) and
+BinaryBackend in dev and test. Three consequences:
+
+- Timing shown to visitors must be steady-state, not JIT compile time.
+  `DefaultCache` runs every default twice under a defn compiler and keeps the
+  second run; do not hand-roll this per page.
+- Eager, list-based algorithms (`KalmanFilter.filter_with_pred`,
+  `Smoother.rts`, `Smoother.simulate_with_key`) are hundreds of milliseconds
+  on EXLA's backend and about 1 ms on BinaryBackend. Pages that teach with
+  them pin the call with `Nx.with_default_backend(Nx.BinaryBackend, fun)`
+  (see `KalmanTuner` and `Hindsight`). Compiled `defn` lanes stay on EXLA.
+- A structured `ModelSpec` through the *filter* (`Operational`) is fine live
+  with a small state (the hub runs 8 states per slider drag). The ban below is
+  on structured *MCMC*. Keep seasonal periods small: a 25-state spec is fast
+  on EXLA and tens of seconds on BinaryBackend, where the tests run.
 
 - **Instant (<50 ms)**: Kalman/RTS/FFBS on ≤200 pts, `Operational.prepare+run`,
   `CausalImpact.estimate_from_filter`, AnomalyDetector fit/score, Shapley given
@@ -191,6 +218,9 @@ Accuracy guardrails (site-wide law):
 
 ## Working rules
 
+- The hub hero is now a trend plus weekly-rhythm model with effect and
+  decomposition figures. Other pages keep level-plus-noise data because their
+  slow lane is the scalar sampler; do not give them seasonal data.
 - Touch ONLY your assigned files. Never edit: contract components
   (`charts.ex`, `story.ex`), layouts, router, `scenarios.ex`, `hero.ex`,
   `hub_live.ex`, `mix.exs`, CSS, or anything in `../lib` (the library is

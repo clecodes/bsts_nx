@@ -12,8 +12,46 @@ defmodule BstsSiteWeb.AsyncDemo do
       rendered as `error: true` (distinct from busy)
   """
   import Phoenix.Component, only: [assign: 2]
-  import Phoenix.LiveView, only: [get_connect_info: 2, start_async: 3]
+  import Phoenix.LiveView, only: [connected?: 1, get_connect_info: 2, start_async: 3]
   require Logger
+
+  alias BstsSite.Demos.DefaultCache
+
+  @doc """
+  Opens a sampling page with its default result already drawn.
+
+  The default fit is deterministic (fixed seeds, default parameters), so it is
+  the same for every visitor. On a cache hit the result is applied straight
+  away. On a miss the connected mount starts the page's ordinary limiter-gated
+  run and `handle_result/3` stores the outcome for the next visitor. Mount
+  never blocks on a fit and never bypasses the limiter.
+
+  Options:
+
+    * `:key` (required): the `start_async` key the page already handles
+    * `:work` (required): `(-> result)`, the default-parameter fit
+    * `:apply_cached` (required): `(socket, result) -> socket`
+    * `:running_flag` (default `:running`)
+  """
+  def open_with_default(socket, cache_key, opts) do
+    case DefaultCache.peek(cache_key) do
+      {:ok, result} ->
+        Keyword.fetch!(opts, :apply_cached).(socket, result)
+
+      :miss ->
+        if connected?(socket) do
+          socket
+          |> assign(default_cache_key: cache_key)
+          |> run_guarded(
+            Keyword.fetch!(opts, :key),
+            Keyword.get(opts, :running_flag, :running),
+            Keyword.fetch!(opts, :work)
+          )
+        else
+          socket
+        end
+    end
+  end
 
   @doc """
   Starts the async fit unless one is already running (per `running_flag`).
@@ -89,6 +127,11 @@ defmodule BstsSiteWeb.AsyncDemo do
     apply_result = Keyword.fetch!(opts, :apply_result)
     page = Keyword.fetch!(opts, :page)
 
+    # A run started by `open_with_default/3` is the default fit. It is stored
+    # only if it is still the answer to the question on the page (not stale).
+    default_key = socket.assigns[:default_cache_key]
+    socket = assign(socket, default_cache_key: nil)
+
     case outcome do
       {:ok, :busy} ->
         assign(socket, [{running_flag, false}, {:busy, true}])
@@ -97,6 +140,8 @@ defmodule BstsSiteWeb.AsyncDemo do
         if stale?.(result, socket) do
           assign(socket, [{running_flag, false}])
         else
+          if default_key, do: DefaultCache.put(default_key, result)
+
           socket
           |> assign([{running_flag, false}, {:busy, false}])
           |> apply_result.(result)
