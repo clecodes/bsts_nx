@@ -141,20 +141,7 @@ defmodule BstsNx.Forward do
   """
   @spec posterior_scalar_trajectories([sample()], non_neg_integer(), Nx.t()) :: [[float()]]
   def posterior_scalar_trajectories(samples, horizon, base_key) do
-    horizon = non_negative_integer!(horizon, :horizon)
-    sample_keys = Nx.Random.split(base_key, parts: length(samples))
-
-    samples
-    |> Enum.with_index()
-    |> Enum.map(fn {sample, idx} ->
-      scalar_trajectory(
-        List.last(sample.states),
-        Map.fetch!(sample, :process_var),
-        Map.fetch!(sample, :obs_var),
-        horizon,
-        Utils.split_key_at(sample_keys, idx)
-      )
-    end)
+    scalar_trajectories_for_samples(samples, horizon, base_key)
   end
 
   @doc """
@@ -171,21 +158,148 @@ defmodule BstsNx.Forward do
   end
 
   def posterior_structured_trajectories(samples, spec, h_steps, base_key) do
-    schedule = ObservationSchedule.from_forward(h_steps)
-    sample_keys = Nx.Random.split(base_key, parts: length(samples))
+    structured_trajectories_for_samples(samples, spec.f, h_steps, base_key)
+  end
 
-    samples
-    |> Enum.with_index()
-    |> Enum.map(fn {sample, idx} ->
-      structured_trajectory(
-        List.last(sample.states),
-        spec.f,
-        schedule,
-        Map.fetch!(sample, :q_matrix),
-        Map.fetch!(sample, :obs_var),
-        Utils.split_key_at(sample_keys, idx)
-      )
-    end)
+  @doc """
+  Batched scalar simulation over posterior samples.
+
+  Sample `i` uses `Nx.Random.split(base_key, parts: n)[i]`, exactly as the
+  per-sample `scalar_trajectory/6` path, so draws are identical. Returns one
+  list of floats per sample. Options: `:gap_steps`.
+  """
+  @spec scalar_trajectories_for_samples([sample()], non_neg_integer(), Nx.t(), keyword()) ::
+          [[float()]]
+  def scalar_trajectories_for_samples(samples, steps, base_key, opts \\ []) do
+    steps = non_negative_integer!(steps, :steps)
+    gap_steps = non_negative_integer!(Keyword.get(opts, :gap_steps, 0), :gap_steps)
+
+    cond do
+      samples == [] ->
+        []
+
+      steps == 0 ->
+        List.duplicate([], length(samples))
+
+      true ->
+        keys = Nx.Random.split(base_key, parts: length(samples))
+
+        initial_states =
+          samples |> Enum.map(&scalar_tensor(List.last(&1.states))) |> Nx.stack()
+
+        process_vars = stack_scalars(samples, :process_var)
+        obs_vars = stack_scalars(samples, :obs_var)
+
+        initial_states
+        |> scalar_trajectories_batch(process_vars, obs_vars, keys, steps, gap_steps: gap_steps)
+        |> tensor_rows()
+    end
+  end
+
+  @doc """
+  Batched scalar trajectories as an `{n, steps}` f64 tensor.
+
+  `initial_states`, `process_vars` and `obs_vars` are `{n}` tensors and `keys`
+  is an `{n, 2}` stack of per-sample PRNG keys. Variances are clamped at zero.
+  """
+  @spec scalar_trajectories_batch(Nx.t(), Nx.t(), Nx.t(), Nx.t(), pos_integer(), keyword()) ::
+          Nx.t()
+  def scalar_trajectories_batch(initial_states, process_vars, obs_vars, keys, steps, opts \\ []) do
+    gap_steps = non_negative_integer!(Keyword.get(opts, :gap_steps, 0), :gap_steps)
+
+    scalar_trajectories_defn(
+      Nx.as_type(initial_states, {:f, 64}),
+      Nx.as_type(process_vars, {:f, 64}),
+      Nx.as_type(obs_vars, {:f, 64}),
+      keys,
+      gap_steps: gap_steps,
+      steps: steps
+    )
+  end
+
+  @doc """
+  Batched structured simulation over posterior samples.
+
+  Sample `i` uses `Nx.Random.split(base_key, parts: n)[i]`, matching the
+  per-sample `structured_trajectory/7` path. Options: `:gap_steps`.
+  """
+  @spec structured_trajectories_for_samples(
+          [sample()],
+          Nx.t(),
+          [Nx.t()] | Nx.t() | ObservationSchedule.t(),
+          Nx.t(),
+          keyword()
+        ) :: [[float()]]
+  def structured_trajectories_for_samples(samples, f, h_steps, base_key, opts \\ []) do
+    gap_steps = non_negative_integer!(Keyword.get(opts, :gap_steps, 0), :gap_steps)
+
+    if samples == [] do
+      []
+    else
+      h_tensor = if h_steps == [], do: nil, else: h_steps_tensor(h_steps)
+      n_steps = if h_tensor, do: Nx.axis_size(h_tensor, 0), else: 0
+
+      if n_steps == 0 do
+        List.duplicate([], length(samples))
+      else
+        keys = Nx.Random.split(base_key, parts: length(samples))
+
+        final_states =
+          samples
+          |> Enum.map(&(&1.states |> List.last() |> Nx.flatten() |> Nx.as_type({:f, 64})))
+          |> Nx.stack()
+
+        q_matrices =
+          samples
+          |> Enum.map(&Nx.as_type(Map.fetch!(&1, :q_matrix), {:f, 64}))
+          |> Nx.stack()
+
+        obs_vars = stack_scalars(samples, :obs_var)
+
+        final_states
+        |> structured_trajectories_batch(f, h_tensor, q_matrices, obs_vars, keys,
+          gap_steps: gap_steps
+        )
+        |> tensor_rows()
+      end
+    end
+  end
+
+  @doc """
+  Batched structured trajectories as an `{n, steps}` f64 tensor.
+
+  `final_states` is `{n, d}`, `q_matrices` `{n, d, d}`, `obs_vars` `{n}`,
+  `keys` `{n, 2}`; `f` and the `{steps, d}` H schedule are shared.
+  """
+  @spec structured_trajectories_batch(
+          Nx.t(),
+          Nx.t(),
+          Nx.t(),
+          Nx.t(),
+          Nx.t(),
+          Nx.t(),
+          keyword()
+        ) :: Nx.t()
+  def structured_trajectories_batch(
+        final_states,
+        f,
+        h_tensor,
+        q_matrices,
+        obs_vars,
+        keys,
+        opts \\ []
+      ) do
+    gap_steps = non_negative_integer!(Keyword.get(opts, :gap_steps, 0), :gap_steps)
+
+    structured_trajectories_defn(
+      Nx.as_type(final_states, {:f, 64}),
+      Nx.as_type(f, {:f, 64}),
+      Nx.as_type(h_tensor, {:f, 64}),
+      Nx.as_type(q_matrices, {:f, 64}),
+      Nx.as_type(obs_vars, {:f, 64}),
+      keys,
+      gap_steps: gap_steps
+    )
   end
 
   @doc """
@@ -400,6 +514,90 @@ defmodule BstsNx.Forward do
     {means_out, variances_out, cumulative_variance_out}
   end
 
+  defn scalar_trajectories_defn(initial_states, process_vars, obs_vars, keys, opts \\ []) do
+    opts = keyword!(opts, [:gap_steps, :steps])
+    gap_steps = opts[:gap_steps]
+    steps = opts[:steps]
+    total_steps = gap_steps + steps
+    n = Nx.axis_size(initial_states, 0)
+    zero = Nx.tensor(0.0, type: {:f, 64})
+    out = Nx.broadcast(zero, {n, steps})
+
+    {_, out, _, _, _, _} =
+      while {i = Nx.tensor(0, type: {:s, 64}), out, initial_states, process_vars, obs_vars, keys},
+            i < n do
+        key = take_time_slice_defn(keys, i)
+        sub = Nx.Random.split(key, parts: 2)
+        key_process = take_time_slice_defn(sub, 0)
+        key_obs = take_time_slice_defn(sub, 1)
+
+        {z_process, _} = Nx.Random.normal(key_process, 0.0, 1.0, shape: {total_steps})
+        {z_obs, _} = Nx.Random.normal(key_obs, 0.0, 1.0, shape: {steps})
+
+        sd_process = Nx.sqrt(Nx.max(take_time_slice_defn(process_vars, i), zero))
+        sd_obs = Nx.sqrt(Nx.max(take_time_slice_defn(obs_vars, i), zero))
+
+        process_noise = z_process |> Nx.as_type({:f, 64}) |> Nx.multiply(sd_process)
+        states = take_time_slice_defn(initial_states, i) + Nx.cumulative_sum(process_noise)
+        post_states = Nx.slice_along_axis(states, gap_steps, steps, axis: 0)
+        obs_noise = z_obs |> Nx.as_type({:f, 64}) |> Nx.multiply(sd_obs)
+        row = Nx.add(post_states, obs_noise)
+
+        out = Nx.put_slice(out, [i, 0], Nx.reshape(row, {1, steps}))
+        {i + 1, out, initial_states, process_vars, obs_vars, keys}
+      end
+
+    out
+  end
+
+  defn structured_trajectories_defn(
+         final_states,
+         f_mat,
+         h_tensor,
+         q_matrices,
+         obs_vars,
+         keys,
+         opts \\ []
+       ) do
+    opts = keyword!(opts, [:gap_steps])
+    gap_steps = opts[:gap_steps]
+    {n, state_dim} = Nx.shape(final_states)
+    {n_steps, _} = Nx.shape(h_tensor)
+    total_steps = gap_steps + n_steps
+    gap = Nx.as_type(gap_steps, {:s, 64})
+    out = Nx.broadcast(Nx.tensor(0.0, type: {:f, 64}), {n, n_steps})
+
+    {_, out, _, _, _, _, _, _} =
+      while {i = Nx.tensor(0, type: {:s, 64}), out, final_states, q_matrices, obs_vars, keys,
+             f_mat, h_tensor},
+            i < n do
+        key = take_time_slice_defn(keys, i)
+        sub = Nx.Random.split(key, parts: 2)
+        key_state = take_time_slice_defn(sub, 0)
+        key_obs = take_time_slice_defn(sub, 1)
+
+        {z_state, _} = Nx.Random.normal(key_state, 0.0, 1.0, shape: {total_steps, state_dim})
+        {z_obs, _} = Nx.Random.normal(key_obs, 0.0, 1.0, shape: {n_steps})
+
+        row =
+          structured_trajectory_defn(
+            take_time_slice_defn(final_states, i),
+            f_mat,
+            h_tensor,
+            take_time_slice_defn(q_matrices, i),
+            take_time_slice_defn(obs_vars, i),
+            Nx.as_type(z_state, {:f, 64}),
+            Nx.as_type(z_obs, {:f, 64}),
+            gap
+          )
+
+        out = Nx.put_slice(out, [i, 0], Nx.reshape(row, {1, n_steps}))
+        {i + 1, out, final_states, q_matrices, obs_vars, keys, f_mat, h_tensor}
+      end
+
+    out
+  end
+
   defnp structured_trajectory_defn(
           final_state,
           f_mat,
@@ -543,6 +741,14 @@ defmodule BstsNx.Forward do
       Enum.reduce(values, 0.0, fn x, acc -> acc + :math.pow(x - mean, 2) end) / (n - 1)
     end
   end
+
+  defp stack_scalars(samples, field) do
+    samples
+    |> Enum.map(&scalar_tensor(Map.fetch!(&1, field)))
+    |> Nx.stack()
+  end
+
+  defp tensor_rows(tensor), do: tensor |> Nx.to_list()
 
   defp scalar_tensor(%Nx.Tensor{} = tensor), do: tensor |> Nx.reshape({}) |> Nx.as_type({:f, 64})
   defp scalar_tensor(number) when is_number(number), do: Nx.tensor(number, type: {:f, 64})
