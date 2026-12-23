@@ -12,7 +12,6 @@ defmodule BstsNx.BCT.ARForecaster do
   public contract is stable when tree inference is introduced.
   """
 
-  alias BstsNx.Distributions
   alias BstsNx.ModelBuilder
   alias BstsNx.Utils
   alias BstsNx.Validation
@@ -296,24 +295,37 @@ defmodule BstsNx.BCT.ARForecaster do
   end
 
   defp simulate_paths(fit_result, horizon, num_samples, key) do
-    keys = Nx.Random.split(key, parts: num_samples) |> Nx.to_list()
+    noise = key |> path_noise(num_samples, horizon) |> Nx.to_flat_list()
 
-    Enum.map(keys, fn key_row ->
-      simulate_single_path(fit_result, horizon, Nx.tensor(key_row, type: Nx.type(key)))
-    end)
+    noise
+    |> Enum.chunk_every(horizon)
+    |> Enum.map(&simulate_single_path(fit_result, &1))
   end
 
-  defp simulate_single_path(fit_result, horizon, key) do
-    step_keys = Nx.Random.split(key, parts: horizon) |> Nx.to_list()
+  # Draws every path's noise in one call. The keys follow the nested path, step,
+  # draw splits of `Distributions.normal_sample/2`, vectorized, so each value
+  # equals the one drawn from that step's key on its own.
+  defp path_noise(key, num_samples, horizon) do
+    draw_keys =
+      key
+      |> Nx.Random.split(parts: num_samples)
+      |> Nx.vectorize(:path)
+      |> Nx.Random.split(parts: horizon)
+      |> Nx.vectorize(:step)
+      |> Nx.Random.split(parts: 2)
 
+    {noise, _next_keys} = Nx.Random.normal(draw_keys[0], 0.0, 1.0)
+    Nx.devectorize(noise, keep_names: false)
+  end
+
+  defp simulate_single_path(fit_result, noise) do
     initial_window =
       fit_result.observations |> Enum.take(-fit_result.order) |> left_pad(fit_result.order)
 
     {_window, draws} =
-      Enum.reduce(step_keys, {initial_window, []}, fn step_key, {window, acc} ->
+      Enum.reduce(noise, {initial_window, []}, fn z, {window, acc} ->
         mean = ar_mean(window, fit_result.coefficients)
-        {z, _} = Distributions.normal_sample(Nx.tensor(step_key, type: Nx.type(key)))
-        draw = mean + Nx.to_number(z) * fit_result.innovation_sd
+        draw = mean + z * fit_result.innovation_sd
         next_window = window |> tl() |> Kernel.++([draw])
         {next_window, [draw | acc]}
       end)
