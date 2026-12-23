@@ -22,7 +22,7 @@ defmodule BstsNx.KalmanFilter do
 
   import Nx, only: [dot: 2, transpose: 1, add: 2, subtract: 2]
   import BstsNx.Utils, only: [to_tensor: 1, safe_solve: 2, missing_observation?: 1]
-  alias BstsNx.ObservationSchedule
+  alias BstsNx.{HostKernels, ObservationSchedule}
   # Require Nx.Defn for compiled implementations
   require Nx.Defn
 
@@ -280,8 +280,12 @@ defmodule BstsNx.KalmanFilter do
     r_t = to_tensor(r) |> Nx.as_type(type)
     x0_t = to_tensor(x0) |> Nx.as_type(type)
     p0_t = to_tensor(p0) |> Nx.as_type(type)
-    # call compiled function with vector h
-    filter_defn_vec(obs_t, f_t, h_vec, q_t, r_t, x0_t, p0_t)
+
+    HostKernels.run(
+      [obs_t, f_t, h_vec, q_t, r_t, x0_t, p0_t],
+      fn -> HostKernels.filter_scalar(obs_t, f_t, h_vec, q_t, r_t, x0_t, p0_t) end,
+      fn -> filter_defn_vec(obs_t, f_t, h_vec, q_t, r_t, x0_t, p0_t) end
+    )
   end
 
   @doc """
@@ -325,7 +329,12 @@ defmodule BstsNx.KalmanFilter do
     q_t = q |> to_tensor() |> ensure_square_matrix_for_multi(n, "q") |> Nx.as_type(type)
     p0_t = p0 |> to_tensor() |> ensure_square_matrix_for_multi(n, "p0") |> Nx.as_type(type)
     r_t = to_tensor(r) |> squeeze_1x1() |> Nx.as_type(type)
-    filter_defn_multi_impl(obs_t, f_t, h_t, q_t, r_t, x0_t, p0_t)
+
+    HostKernels.run(
+      [obs_t, f_t, h_t, q_t, r_t, x0_t, p0_t],
+      fn -> HostKernels.filter_matrix(obs_t, f_t, h_t, q_t, r_t, x0_t, p0_t) end,
+      fn -> filter_defn_multi_impl(obs_t, f_t, h_t, q_t, r_t, x0_t, p0_t) end
+    )
   end
 
   # compiled defn that accepts vector h for each time step and supports missing data via NaN sentinel.

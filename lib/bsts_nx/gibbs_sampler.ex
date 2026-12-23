@@ -334,8 +334,8 @@ defmodule BstsNx.GibbsSampler do
                                                                           {q_prev, r_prev, acc, k} ->
         {xs, ps} = KalmanFilter.filter_defn(obs_tensor, f_t, h_tensor, q_prev, r_prev, x0, p0)
 
-        {_smoothed_xs, _smoothed_ps, sampled_xs, new_key_smooth} =
-          BstsNx.Smoother.rts_and_simulate_defn(xs, ps, f_t, q_prev, k)
+        {sampled_xs, new_key_smooth} =
+          BstsNx.Smoother.simulate_from_filtered_defn(xs, ps, f_t, q_prev, k)
 
         process_ss = Residuals.process_sum_of_squares(sampled_xs, f_t)
         obs_ss = Residuals.obs_sum_of_squares(obs_tensor, sampled_xs, h_tensor, obs_present_mask)
@@ -370,10 +370,10 @@ defmodule BstsNx.GibbsSampler do
   end
 
   # Runs the whole scalar Gibbs chain inside a single compiled defn so the
-  # filter, smoother, simulation smoother and variance resampling execute as
+  # filter, simulation smoother and variance resampling execute as
   # one backend program with no per-iteration host round-trips.  Draws are
-  # bitwise-identical to the stepwise path for the same PRNG key because the
-  # same defn kernels are invoked in the same order.
+  # bitwise-identical to the stepwise path for the same PRNG key: both run the
+  # same recursions in the same order (see BstsNx.HostKernels).
   defp sample_general_fused(
          obs_tensor,
          h_tensor,
@@ -474,8 +474,7 @@ defmodule BstsNx.GibbsSampler do
              meta = loop_meta},
             iter <= meta[2] do
         {xs, ps} = KalmanFilter.filter_defn_vec(obs_in, f_in, h_in, q, r, x0_in, p0_in)
-        {sxs, sps} = BstsNx.Smoother.rts_defn_impl(xs, ps, f_in, q)
-        {states_raw, k2} = BstsNx.Smoother.simulate_defn_impl(sxs, sps, xs, ps, f_in, q, k)
+        {states_raw, k2} = BstsNx.Smoother.simulate_from_filtered_defn_impl(xs, ps, f_in, q, k)
         states = Nx.as_type(states_raw, {:f, 64})
 
         prev = Nx.slice(states, [0], [t - 1])
