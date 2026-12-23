@@ -20,7 +20,8 @@ defmodule BstsNx.GibbsSampler.SpikeSlab do
         burn_in,
         thin,
         key,
-        total_iters
+        total_iters,
+        width
       ) do
     t = length(observations)
     num_diffs = Structured.latent_transition_count(observations)
@@ -156,7 +157,7 @@ defmodule BstsNx.GibbsSampler.SpikeSlab do
 
               full_states =
                 build_full_state_trajectory(
-                  sampled_struct_states,
+                  Enum.take(sampled_struct_states, -width),
                   beta_new,
                   ctx.state_dim,
                   ctx.struct_full_indices,
@@ -165,7 +166,7 @@ defmodule BstsNx.GibbsSampler.SpikeSlab do
 
               full_covs =
                 build_full_covariances(
-                  struct_covs,
+                  Enum.take(struct_covs, -width),
                   beta_cov,
                   ctx.state_dim,
                   ctx.struct_full_indices,

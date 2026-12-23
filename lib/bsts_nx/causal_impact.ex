@@ -91,6 +91,7 @@ defmodule BstsNx.CausalImpact do
         :obs_var
       ])
       |> Keyword.put(:key, sampler_key)
+      |> Keyword.put(:retain, :terminal)
 
     %McmcFit{posterior_samples: pre_samples, method: :scalar, spec: nil} =
       McmcFit.run(period.pre_data, :scalar, fit_opts)
@@ -162,6 +163,7 @@ defmodule BstsNx.CausalImpact do
       opts
       |> Keyword.take([:num_samples, :burn_in, :thin, :fused])
       |> Keyword.put(:key, sampler_key)
+      |> Keyword.put(:retain, :terminal)
 
     %McmcFit{posterior_samples: pre_samples, method: :structured, spec: ^pre_spec} =
       McmcFit.run(period.pre_data, pre_spec, fit_opts)
