@@ -170,7 +170,7 @@ defmodule BstsSite.Demos.Demand do
     trajectories =
       BstsNx.Forward.posterior_scalar_trajectories(fit.posterior_samples, 21, key)
 
-    # The service-level slider is just a quantile of trajectory totals —
+    # The service-level slider is just a quantile of trajectory totals,
     # no refit. Correlation between days comes along for free.
     totals = trajectories |> Enum.map(&Enum.sum/1) |> Enum.sort()
     order_qty = Enum.at(totals, ceil(0.95 * (length(totals) - 1)))

@@ -28,7 +28,7 @@
 ## Testing Guidelines
 - The project uses ExUnit; keep tests deterministic where possible.
 - For stochastic behavior, seed RNGs (e.g., `:rand.seed/2`) and assert on stable invariants.
-- Tag long-running or external comparisons with `@moduletag :external` so they can be skipped.
+- Tag tests that need R or Python with `@moduletag :external`. Tag long-running pure-Elixir tests with `@moduletag :slow`. Default runs skip both.
 
 ## Commit & Pull Request Guidelines
 - The current Git history has a single commit (`first commit`), so no established message convention exists yet.

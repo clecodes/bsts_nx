@@ -12,8 +12,46 @@ defmodule BstsSiteWeb.AsyncDemo do
       rendered as `error: true` (distinct from busy)
   """
   import Phoenix.Component, only: [assign: 2]
-  import Phoenix.LiveView, only: [get_connect_info: 2, start_async: 3]
+  import Phoenix.LiveView, only: [connected?: 1, get_connect_info: 2, start_async: 3]
   require Logger
+
+  alias BstsSite.Demos.DefaultCache
+
+  @doc """
+  Opens a sampling page with its default result already drawn.
+
+  The default fit is deterministic (fixed seeds, default parameters), so it is
+  the same for every visitor. On a cache hit the result is applied straight
+  away. On a miss the connected mount starts the page's ordinary limiter-gated
+  run and `handle_result/3` stores the outcome for the next visitor. Mount
+  never blocks on a fit and never bypasses the limiter.
+
+  Options:
+
+    * `:key` (required): the `start_async` key the page already handles
+    * `:work` (required): `(-> result)`, the default-parameter fit
+    * `:apply_cached` (required): `(socket, result) -> socket`
+    * `:running_flag` (default `:running`)
+  """
+  def open_with_default(socket, cache_key, opts) do
+    case DefaultCache.peek(cache_key) do
+      {:ok, result} ->
+        Keyword.fetch!(opts, :apply_cached).(socket, result)
+
+      :miss ->
+        if connected?(socket) do
+          socket
+          |> assign(default_cache_key: cache_key)
+          |> run_guarded(
+            Keyword.fetch!(opts, :key),
+            Keyword.get(opts, :running_flag, :running),
+            Keyword.fetch!(opts, :work)
+          )
+        else
+          socket
+        end
+    end
+  end
 
   @doc """
   Starts the async fit unless one is already running (per `running_flag`).
@@ -44,31 +82,27 @@ defmodule BstsSiteWeb.AsyncDemo do
   Captures connection information while LiveView is mounting so later events
   can use the client identifier without reading mount-only socket metadata.
   """
-  def on_mount(:default, _params, _session, socket) do
-    {:cont, assign(socket, client_id: client_id(socket))}
+  def on_mount(:default, _params, session, socket) do
+    {:cont, assign(socket, client_id: client_id(session, socket))}
   end
 
   @doc """
-  Derives a per-client identifier from the socket's connect info, for
-  Limiter fairness.
+  Derives a per-client identifier for Limiter fairness.
 
-  Prefers the `fly-client-ip` header Fly's proxy sets on the real deploy;
-  falls back to the raw peer address (the only signal available on
-  localhost, or when `:x_headers` carries no such header). Falls back to
-  `:anonymous` when connect info exposes neither — e.g. in tests, where
+  Prefers the visitor address the router stored in the session from Fly's
+  `fly-client-ip` header. Behind the proxy, the socket's own peer address is
+  the proxy, which would make visitors share one identity. Falls back to the
+  peer address when there is no such header, as on localhost, and to
+  `:anonymous` when connect info has no peer address either — e.g. in tests, where
   `:anonymous` is exempt from the per-client cap and only counts against the
   Limiter's global cap, same as before this fairness feature existed.
   """
-  def client_id(socket) do
-    with headers when is_list(headers) <- get_connect_info(socket, :x_headers),
-         {_, ip} <- List.keyfind(headers, "fly-client-ip", 0) do
-      ip
-    else
-      _ ->
-        case get_connect_info(socket, :peer_data) do
-          %{address: addr} -> addr |> :inet.ntoa() |> to_string()
-          _ -> :anonymous
-        end
+  def client_id(%{"client_ip" => ip}, _socket) when is_binary(ip), do: ip
+
+  def client_id(_session, socket) do
+    case get_connect_info(socket, :peer_data) do
+      %{address: addr} -> addr |> :inet.ntoa() |> to_string()
+      _ -> :anonymous
     end
   end
 
@@ -89,6 +123,11 @@ defmodule BstsSiteWeb.AsyncDemo do
     apply_result = Keyword.fetch!(opts, :apply_result)
     page = Keyword.fetch!(opts, :page)
 
+    # A run started by `open_with_default/3` is the default fit. It is stored
+    # only if it is still the answer to the question on the page (not stale).
+    default_key = socket.assigns[:default_cache_key]
+    socket = assign(socket, default_cache_key: nil)
+
     case outcome do
       {:ok, :busy} ->
         assign(socket, [{running_flag, false}, {:busy, true}])
@@ -97,6 +136,8 @@ defmodule BstsSiteWeb.AsyncDemo do
         if stale?.(result, socket) do
           assign(socket, [{running_flag, false}])
         else
+          if default_key, do: DefaultCache.put(default_key, result)
+
           socket
           |> assign([{running_flag, false}, {:busy, false}])
           |> apply_result.(result)

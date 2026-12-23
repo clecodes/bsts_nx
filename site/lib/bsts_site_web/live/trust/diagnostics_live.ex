@@ -22,8 +22,16 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
        busy: false,
        error: false
      )
-     |> assign(revealed: false)}
+     |> assign(revealed: false)
+     |> AsyncDemo.open_with_default(:diagnostics_result,
+       key: :checks,
+       work: &default_fit/0,
+       apply_cached: fn socket, result -> assign(socket, result: result) end
+     )}
   end
+
+  @doc "The default fit and checks every visitor opens on (also primed at boot)."
+  def default_fit, do: Diagnostics.run(Diagnostics.scenario())
 
   @impl true
   def handle_event("run_checks", _params, socket) do
@@ -128,7 +136,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end — it's been logged. Reload to try again."
+          verdict="This computation failed on our end and has been logged. Reload to try again."
         />
 
         <div :if={@result} class="mt-2">
@@ -148,14 +156,14 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: +#{fmt1(@scenario.truth.per_step)}/day from day #{Diagnostics.post_start()}; #{signed1(@scenario.truth.cumulative)} cumulative over the #{@scenario.truth.window_days}-day window."}
+              truth={"Planted: +#{fmt1(@scenario.truth.per_step)}/day from day #{Diagnostics.post_start()}, #{signed1(@scenario.truth.cumulative)} cumulative over the #{@scenario.truth.window_days}-day window."}
               grade={grade_line(@result, @scenario)}
             />
           </div>
 
           <.figure
             no="2"
-            caption={"Pre-period residuals (observed minus the model's baseline) against the 95% band the coverage check tests; #{cov_pct(@result)}% of the #{Diagnostics.n_pre()} points fall inside."}
+            caption={"Pre-period residuals (observed minus the model's baseline) against the 95% band the coverage check tests. #{cov_pct(@result)}% of the #{Diagnostics.n_pre()} points fall inside."}
             execution={@result.execution_checks}
           >
             <:legend>
@@ -182,7 +190,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               verdict={check_verdict(@result.verdicts.prediction_error, "Prediction error")}
               tone={check_tone(@result.verdicts.prediction_error)}
             >
-              Would catch a baseline that cannot even track the pre-period; everything
+              Would catch a baseline that cannot even track the pre-period. Everything
               downstream inherits that failure.
               <:stat label="MAPE" value={pct_plain(@result.details.prediction_error.mape)} />
               <:stat label="RMSE" value={fmt1(@result.details.prediction_error.rmse)} />
@@ -192,7 +200,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               verdict={check_verdict(@result.verdicts.coverage, "CI coverage")}
               tone={check_tone(@result.verdicts.coverage)}
             >
-              Would catch dishonest intervals; too narrow means overconfident, too wide
+              Would catch dishonest intervals: too narrow means overconfident, too wide
               means the uncertainty is theater. Target: 85–99% of points inside.
               <:stat
                 label="Coverage"
@@ -205,8 +213,8 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               verdict={check_verdict(@result.verdicts.durbin_watson, "Durbin-Watson")}
               tone={check_tone(@result.verdicts.durbin_watson)}
             >
-              Would catch structure left in the residuals; a trend or cycle the model
-              never absorbed. 2.0 means uncorrelated; 1.5–2.5 passes.
+              Would catch structure left in the residuals, such as a trend or cycle the model
+              never absorbed. 2.0 means uncorrelated, and 1.5–2.5 passes.
               <:stat label="Statistic" value={fmt2(@result.details.durbin_watson.statistic)} />
             </.verdict_card>
 
@@ -222,7 +230,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               <:stat
                 label="Fake-window effect"
                 value={signed1(@result.details.placebo.lift)}
-                hint={"CI [#{fmt1(@result.details.placebo.ci95.lower)}, #{fmt1(@result.details.placebo.ci95.upper)}]; #{if @result.details.placebo.is_significant, do: "significant (bad)", else: "not significant"}"}
+                hint={"CI [#{fmt1(@result.details.placebo.ci95.lower)}, #{fmt1(@result.details.placebo.ci95.upper)}], #{if @result.details.placebo.is_significant, do: "significant (bad)", else: "not significant"}"}
               />
             </.verdict_card>
 
@@ -240,7 +248,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
             </.verdict_card>
 
             <.verdict_card verdict="What this run can't check" tone={:neutral}>
-              Coverage here is judged on {Diagnostics.n_pre()} pre-period points; each
+              Coverage here is judged on {Diagnostics.n_pre()} pre-period points, and each
               point is worth about 1%, so the pass band is coarse. And all five checks
               validate the <em>baseline and method</em>, not the causal claim itself:
               only a truth you planted (or a randomized experiment) can grade that.
@@ -249,13 +257,13 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
 
           <div class="report-prose mt-6 text-sm text-(--color-ink-soft)">
             Two honest footnotes. The pre-period baseline for the first three checks
-            comes from a second, identically configured run of the same sampler;
+            comes from a second, identically configured run of the same sampler.
             <code>estimate/4</code>
             keeps its posterior states private and derives its
             own PRNG stream from the seed, so this is an independent chain from the
             same posterior. And the
             placebo and stability checks re-fit the model three more times through
-            callbacks; the Validation API deliberately takes functions, not fitted
+            callbacks. The Validation API deliberately takes functions, not fitted
             models, so any estimator can be plugged in. All four fits are included in
             the badge's elapsed time.
           </div>
@@ -294,7 +302,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   # ── figure helpers ──────────────────────────────────────────────────
 
   defp fig1_caption(nil) do
-    "130 days of a generated series. The campaign turns on at day #{Diagnostics.post_start()} and stays on; the measured window is days #{Diagnostics.post_start()}–#{Diagnostics.post_end()}."
+    "130 days of a generated series. The campaign turns on at day #{Diagnostics.post_start()} and stays on. The measured window is days #{Diagnostics.post_start()}–#{Diagnostics.post_end()}."
   end
 
   defp fig1_caption(_result) do
@@ -339,7 +347,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   end
 
   defp effect_verdict(%{significant?: false}) do
-    "The fit says: can't tell; the interval straddles zero."
+    "The fit says: can't tell. The interval straddles zero."
   end
 
   defp grade_line(result, scenario) do
@@ -347,16 +355,16 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
     %{lower: lo, upper: hi} = result.cumulative
 
     if truth >= lo and truth <= hi do
-      "The planted truth sits inside the fit's 95% interval; and the five checks below graded the same fit without knowing it."
+      "The planted truth sits inside the fit's 95% interval, and the five checks below graded the same fit without knowing it."
     else
-      "The planted truth fell outside the 95% interval this run; rare by design, and exactly what the calibration page measures across many plants."
+      "The planted truth fell outside the 95% interval this run. That is rare by design, and exactly what the calibration page measures across many plants."
     end
   end
 
-  defp check_verdict(:pass, name), do: "Pass; #{name}"
-  defp check_verdict(:warn, name), do: "Marginal; #{name}"
-  defp check_verdict(:fail, name), do: "Fail; #{name}"
-  defp check_verdict(:skip, name), do: "Skipped; #{name}"
+  defp check_verdict(:pass, name), do: "Pass: #{name}"
+  defp check_verdict(:warn, name), do: "Marginal: #{name}"
+  defp check_verdict(:fail, name), do: "Fail: #{name}"
+  defp check_verdict(:skip, name), do: "Skipped: #{name}"
 
   defp check_tone(:pass), do: :truth
   defp check_tone(:warn), do: :warning

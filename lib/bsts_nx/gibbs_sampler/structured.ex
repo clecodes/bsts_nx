@@ -19,10 +19,22 @@ defmodule BstsNx.GibbsSampler.Structured do
         thin,
         key,
         total_iters,
-        fused?
+        fused?,
+        width
       ) do
     if fused? and length(observations) >= 2 and spec.q_specs != [] do
-      sample_fused(observations, spec, q_matrix, r_var, h_list, burn_in, thin, key, total_iters)
+      sample_fused(
+        observations,
+        spec,
+        q_matrix,
+        r_var,
+        h_list,
+        burn_in,
+        thin,
+        key,
+        total_iters,
+        width
+      )
     else
       sample_stepwise(
         observations,
@@ -33,9 +45,26 @@ defmodule BstsNx.GibbsSampler.Structured do
         burn_in,
         thin,
         key,
-        total_iters
+        total_iters,
+        width
       )
     end
+  end
+
+  # Trailing time steps of `states` and `state_covs` each draw keeps.
+  #
+  # `retain: :terminal` is for internal callers that only project forward from
+  # the last state.  Keeping every step costs O(num_samples * t * n^2).
+  def retained_width(opts, t) do
+    case Keyword.get(opts, :retain, :all) do
+      :all -> t
+      :terminal -> 1
+    end
+  end
+
+  def last_time_slices(tensor, width) do
+    t = Nx.axis_size(tensor, 0)
+    tensor |> Nx.slice_along_axis(t - width, width, axis: 0) |> tensor_time_slices()
   end
 
   defp sample_stepwise(
@@ -47,7 +76,8 @@ defmodule BstsNx.GibbsSampler.Structured do
          burn_in,
          thin,
          key,
-         total_iters
+         total_iters,
+         width
        ) do
     obs_tensor = observations_to_filter_tensor(observations)
     h_rows = h_rows_tensor(h_list)
@@ -92,8 +122,8 @@ defmodule BstsNx.GibbsSampler.Structured do
         acc2 =
           if iter > burn_in and rem(iter - burn_in, thin) == 0 do
             sample_map = %{
-              states: tensor_time_slices(sampled_states_tensor),
-              state_covs: tensor_time_slices(filtered_ps),
+              states: last_time_slices(sampled_states_tensor, width),
+              state_covs: last_time_slices(filtered_ps, width),
               q_matrix: q_matrix_new,
               obs_var: r_sample,
               regression_beta: nil,
@@ -125,10 +155,10 @@ defmodule BstsNx.GibbsSampler.Structured do
          burn_in,
          thin,
          key,
-         total_iters
+         total_iters,
+         width
        ) do
     f64 = {:f, 64}
-    t = length(observations)
     num_samples = div(total_iters - burn_in, thin)
 
     obs_tensor = observations_to_filter_tensor(observations)
@@ -191,8 +221,8 @@ defmodule BstsNx.GibbsSampler.Structured do
         obs_present_mask,
         loop_meta,
         key,
-        Nx.broadcast(zero, {num_samples, t, n}),
-        Nx.broadcast(zero, {num_samples, t, n, n}),
+        Nx.broadcast(zero, {num_samples, width, n}),
+        Nx.broadcast(zero, {num_samples, width, n, n}),
         Nx.broadcast(zero, {num_samples, n}),
         Nx.broadcast(zero, {num_samples})
       )
@@ -270,6 +300,7 @@ defmodule BstsNx.GibbsSampler.Structured do
                  ) do
       t = Nx.axis_size(obs, 0)
       n = Nx.axis_size(f_t, 0)
+      width = Nx.axis_size(states_acc0, 1)
 
       {_, _, _, _, _, states_out, covs_out, qdiag_out, r_out, _, _, _, _, _, _, _, _, _, _, _, _} =
         while {iter = Nx.tensor(1, type: {:s, 64}), q = q0, r = r0, k = key,
@@ -321,11 +352,10 @@ defmodule BstsNx.GibbsSampler.Structured do
             Nx.logical_and(iter > meta[0], Nx.remainder(iter - meta[0], meta[1]) == 0)
             |> Nx.as_type({:s, 64})
 
-          states_acc = Nx.put_slice(states_acc, [kept, 0, 0], Nx.new_axis(states, 0))
-
-          covs_acc =
-            Nx.put_slice(covs_acc, [kept, 0, 0, 0], Nx.new_axis(Nx.as_type(ps, {:f, 64}), 0))
-
+          kept_states = Nx.slice_along_axis(states, t - width, width, axis: 0)
+          kept_covs = ps |> Nx.slice_along_axis(t - width, width, axis: 0) |> Nx.as_type({:f, 64})
+          states_acc = Nx.put_slice(states_acc, [kept, 0, 0], Nx.new_axis(kept_states, 0))
+          covs_acc = Nx.put_slice(covs_acc, [kept, 0, 0, 0], Nx.new_axis(kept_covs, 0))
           qdiag_acc = Nx.put_slice(qdiag_acc, [kept, 0], Nx.new_axis(q_diag, 0))
           r_acc = Nx.put_slice(r_acc, [kept], Nx.reshape(r_new, {1}))
 

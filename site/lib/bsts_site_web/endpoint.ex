@@ -13,8 +13,8 @@ defmodule BstsSiteWeb.Endpoint do
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [:peer_data, :x_headers, session: @session_options]],
-    longpoll: [connect_info: [:peer_data, :x_headers, session: @session_options]]
+    websocket: [connect_info: [:peer_data, session: @session_options]],
+    longpoll: [connect_info: [:peer_data, session: @session_options]]
 
   # Serve at "/" the static files from "priv/static" directory.
   #
@@ -40,6 +40,11 @@ defmodule BstsSiteWeb.Endpoint do
     param_key: "request_logger",
     cookie_key: "request_logger"
 
+  # Answered before logging, parsing and the session: Fly's health check hits
+  # this every 30 s on the internal port (see fly.toml and the `force_ssl`
+  # path exclusion in config/prod.exs).
+  plug :healthz
+
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
@@ -52,4 +57,10 @@ defmodule BstsSiteWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug BstsSiteWeb.Router
+
+  defp healthz(%Plug.Conn{request_path: "/healthz"} = conn, _opts) do
+    conn |> Plug.Conn.send_resp(200, "ok") |> Plug.Conn.halt()
+  end
+
+  defp healthz(conn, _opts), do: conn
 end

@@ -60,6 +60,7 @@ defmodule BstsNx.MixProject do
       },
       files: [
         "lib",
+        "docs/roadmap.md",
         "docs/overview.md",
         "docs/getting-started.md",
         "docs/core-modeling.md",
@@ -97,6 +98,7 @@ defmodule BstsNx.MixProject do
       extras: [
         "README.md",
         "CHANGELOG.md",
+        "docs/roadmap.md",
         "docs/overview.md",
         "docs/getting-started.md",
         "docs/core-modeling.md",
@@ -111,6 +113,7 @@ defmodule BstsNx.MixProject do
       groups_for_extras: [
         Guides: [
           "CHANGELOG.md",
+          "docs/roadmap.md",
           "docs/overview.md",
           "docs/getting-started.md",
           "docs/core-modeling.md",

@@ -237,7 +237,7 @@ defmodule BstsNx.ModelBuilder do
   missing observations (`nil`, `:nan`, or NaN values) by preserving them as a
   NaN sentinel for downstream missing-data handling.
   """
-  @spec coerce_obs([number() | nil | atom() | Nx.t()]) :: [float()]
+  @spec coerce_obs([number() | nil | atom() | Nx.t()]) :: [float() | :nan]
   def coerce_obs(observations) do
     Enum.map(observations, &coerce_observation/1)
   end

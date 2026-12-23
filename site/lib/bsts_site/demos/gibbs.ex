@@ -155,7 +155,7 @@ defmodule BstsSite.Demos.Gibbs do
     posterior = BstsNx.Posterior.interpret(chains)
     obs_var_traces = posterior.traces.obs_var
 
-    # Gelman-Rubin R-hat across the three chains — the page recomputes
+    # Gelman-Rubin R-hat across the three chains; the page recomputes
     # this on every replay tick, on exactly the draws revealed so far.
     BstsNx.Diagnostics.r_hat(obs_var_traces)
     #=> 1.001 (values near 1.0 mean the chains agree)

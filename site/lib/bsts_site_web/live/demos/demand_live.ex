@@ -27,7 +27,23 @@ defmodule BstsSiteWeb.Demos.DemandLive do
        busy: false,
        error: false,
        revealed: false
+     )
+     |> AsyncDemo.open_with_default(:demand_fit,
+       key: :fit,
+       work: &default_fit/0,
+       apply_cached: &apply_forecast/2
      )}
+  end
+
+  @doc "The default fit every visitor opens on (also primed at boot)."
+  def default_fit, do: Demand.fit_and_forecast(Demand.scenario())
+
+  defp apply_forecast(socket, forecast) do
+    assign(socket,
+      forecast: forecast,
+      decision: Demand.decision(forecast, socket.assigns.service_level),
+      coverage: Demand.coverage(forecast, socket.assigns.scenario.future)
+    )
   end
 
   @impl true
@@ -60,13 +76,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
     {:noreply,
      AsyncDemo.handle_result(socket, outcome,
        page: __MODULE__,
-       apply_result: fn socket, forecast ->
-         assign(socket,
-           forecast: forecast,
-           decision: Demand.decision(forecast, socket.assigns.service_level),
-           coverage: Demand.coverage(forecast, socket.assigns.scenario.future)
-         )
-       end
+       apply_result: &apply_forecast/2
      )}
   end
 
@@ -80,11 +90,11 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           eyebrow="How much should we stock?"
           title="A forecast is not a number. It's a distribution."
         >
-          We generated {Demand.history_days()} days of daily demand for one product; a level
-          that meanders gently around {fmt(@scenario.history_mean)} units a day; and generated {Demand.horizon()} more days the same way, then sealed them. One purchase order has to
-          cover those three weeks. The model fits the history, simulates {Demand.num_samples()} possible three-week futures; {Demand.num_samples() *
+          We generated {Demand.history_days()} days of daily demand for one product (a level
+          that meanders gently around {fmt(@scenario.history_mean)} units a day) and generated {Demand.horizon()} more days the same way, then sealed them. One purchase order has to
+          cover those three weeks. The model fits the history, simulates {Demand.num_samples()} possible three-week futures ({Demand.num_samples() *
             Demand.horizon()} simulated
-          unit-days; and the order quantity falls out of a quantile.
+          unit-days), and the order quantity falls out of a quantile.
         </.section_heading>
 
         <.mantra active={:project} />
@@ -108,7 +118,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
             sampling {Demand.num_samples()} posterior draws on this server…
           </span>
           <span :if={@forecast && !@running} class="font-data text-xs text-(--color-ink-faint)">
-            fitted in {@forecast.execution.elapsed_ms} ms; the slider below never refits
+            fitted in {@forecast.execution.elapsed_ms} ms (the slider below never refits)
           </span>
         </div>
 
@@ -130,7 +140,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
               do:
                 "Daily demand history and the #{Demand.horizon()}-day forecast fan: nested 50% and 95% bands around the posterior mean, drawn from #{@forecast.n_draws} simulated futures.",
               else:
-                "#{Demand.history_days()} days of daily demand history; the blank space right of the line is the question."
+                "#{Demand.history_days()} days of daily demand history. The blank space right of the line is the question."
           }
           execution={@forecast && @forecast.execution}
         >
@@ -142,7 +152,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           <.line_figure
             id="demand-fan"
             title="Demand forecast distribution"
-            desc="Historical demand appears before the order point; forecast and held-back actual demand appear after it when available."
+            desc="Historical demand appears before the order point. Forecast and held-back actual demand appear after it when available."
             height={320}
             y_label="units/day"
             x_domain={{0, Demand.history_days() + Demand.horizon() - 1}}
@@ -160,7 +170,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
             tone={:warning}
           >
             The MCMC demos share a small worker pool so this machine stays honest about its
-            latencies. Your click wasn't lost; the button works again right now.
+            latencies. Your click wasn't lost. The button works again right now.
           </.verdict_card>
         </div>
 
@@ -170,13 +180,13 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end — it's been logged. Reload to try again."
+          verdict="This computation failed on our end and has been logged. Reload to try again."
         />
 
         <section :if={@forecast}>
           <.figure
             no="2"
-            caption={"Total demand over the next #{Demand.horizon()} days, once per posterior draw; the distribution the order decision is actually made on."}
+            caption={"Total demand over the next #{Demand.horizon()} days, once per posterior draw: the distribution the order decision is actually made on."}
             execution={@forecast.execution}
           >
             <:legend>
@@ -202,10 +212,10 @@ defmodule BstsSiteWeb.Demos.DemandLive do
               That's expected demand plus {fmt(@decision.safety_stock)} units of safety stock.
               A textbook formula that treats each day's error as independent would hold only {fmt(
                 @decision.naive_safety_stock
-              )}; but when the level itself wanders, a high day
+              )}, but when the level itself wanders, a high day
               tends to be followed by more high days, so {Demand.horizon()}-day totals spread
-              wider than independent errors suggest. The trajectories carry that correlation;
-              the formula throws it away.
+              wider than independent errors suggest. The trajectories carry that correlation.
+              The formula throws it away.
               <:stat
                 label="Expected demand"
                 value={"#{fmt(@decision.expected_total)} units"}
@@ -247,9 +257,9 @@ defmodule BstsSiteWeb.Demos.DemandLive do
             eyebrow="Do the bands keep their promise?"
             title="Calibration, graded"
           >
-            A 95% band should cover about 95% of held-back futures; over many worlds, not
-            just this one. That page grades five planted lifts on one seeded series; a live
-            spot-check; the library ships the many-runs version offline
+            A 95% band should cover about 95% of held-back futures across many worlds, not
+            just this one. That page grades five planted lifts on one seeded series, a live
+            spot-check. The library ships the many-runs version offline
             (<code>BstsNx.Validation.known_lift_injection/3</code>).
           </.cross_link>
         </div>
@@ -333,9 +343,9 @@ defmodule BstsSiteWeb.Demos.DemandLive do
 
     outcome =
       if order >= actual do
-        "ordering #{fmt(order)} units would have covered demand with #{fmt(order - actual)} left on the shelf; that spare is the price of a #{decision.service_level}% promise."
+        "ordering #{fmt(order)} units would have covered demand with #{fmt(order - actual)} left on the shelf. That spare is the price of a #{decision.service_level}% promise."
       else
-        "ordering #{fmt(order)} units would have run out #{fmt(actual - order)} units short; inside the #{100 - decision.service_level}% of futures the promise deliberately leaves uncovered."
+        "ordering #{fmt(order)} units would have run out #{fmt(actual - order)} units short, landing inside the #{100 - decision.service_level}% of futures the promise deliberately leaves uncovered."
       end
 
     "The 95% band covered #{coverage} of #{Demand.horizon()} actual days. At your #{decision.service_level}% service level, " <>

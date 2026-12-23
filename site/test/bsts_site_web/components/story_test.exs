@@ -5,25 +5,42 @@ defmodule BstsSiteWeb.StoryTest do
 
   alias BstsSiteWeb.Story
 
+  defp badge_text(execution) do
+    (&Story.exec_badge/1)
+    |> render_component(execution: execution)
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query(".exec-badge")
+    |> LazyHTML.text()
+  end
+
   describe "exec_badge/1" do
     test "claims live computation for an untagged (non-cached) execution map" do
-      html =
-        render_component(&Story.exec_badge/1,
-          execution: %{method_used: :scalar_forecast_filter, elapsed_ms: 6}
-        )
+      badge =
+        badge_text(%{method_used: :scalar_forecast_filter, elapsed_ms: 6})
 
-      assert html =~ "computed live on this server"
-      refute html =~ "cached"
+      assert badge =~ "computed live on this server"
+      refute badge =~ "cached"
     end
 
     test "renders honest cached wording when execution is tagged cached: true" do
-      html =
-        render_component(&Story.exec_badge/1,
+      badge =
+        badge_text(%{method_used: :scalar_forecast_filter, elapsed_ms: 6, cached: true})
+
+      assert badge =~ "first computed live on this server"
+      assert badge =~ "cached"
+    end
+
+    test "the cached marker is visible at phone width" do
+      visible =
+        (&Story.exec_badge/1)
+        |> render_component(
           execution: %{method_used: :scalar_forecast_filter, elapsed_ms: 6, cached: true}
         )
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query(".exec-badge > span:not(.hidden)")
+        |> LazyHTML.text()
 
-      assert html =~ "first computed live on this server"
-      assert html =~ "cached"
+      assert visible =~ "cached"
     end
   end
 end

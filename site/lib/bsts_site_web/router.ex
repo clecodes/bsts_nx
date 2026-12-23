@@ -4,6 +4,7 @@ defmodule BstsSiteWeb.Router do
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug :put_client_ip
     plug :fetch_live_flash
     plug :put_root_layout, html: {BstsSiteWeb.Layouts, :root}
     plug :protect_from_forgery
@@ -20,6 +21,16 @@ defmodule BstsSiteWeb.Router do
           "frame-ancestors 'none'; " <>
           "base-uri 'self'"
     }
+  end
+
+  # Fly's proxy sets `fly-client-ip` on every request and overwrites any value
+  # the client sends. LiveView sockets only receive `x-` headers, so the address
+  # travels to them in the session (see `BstsSiteWeb.AsyncDemo.client_id/2`).
+  defp put_client_ip(conn, _opts) do
+    case get_req_header(conn, "fly-client-ip") do
+      [ip | _] -> put_session(conn, "client_ip", ip)
+      [] -> conn
+    end
   end
 
   pipeline :api do

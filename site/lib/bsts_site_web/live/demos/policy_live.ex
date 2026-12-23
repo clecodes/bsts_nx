@@ -1,6 +1,6 @@
 defmodule BstsSiteWeb.Demos.PolicyLive do
   @moduledoc """
-  /demos/policy; "Did the policy change anything?"
+  /demos/policy: "Did the policy change anything?"
 
   An interrupted time series: the same estimator the marketing page uses,
   pointed at a planted *reduction*. The MCMC run sits behind the limiter.
@@ -21,7 +21,18 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
      socket
      |> assign(page_title: "Did the policy change anything?")
      |> assign(scenario: scenario, mcmc: nil)
-     |> assign(running: false, busy: false, error: false, revealed: false)}
+     |> assign(running: false, busy: false, error: false, revealed: false)
+     |> AsyncDemo.open_with_default(:policy_mcmc,
+       key: :mcmc,
+       work: &default_fit/0,
+       apply_cached: fn socket, result -> assign(socket, mcmc: result) end
+     )}
+  end
+
+  @doc "The default-parameter fit every visitor opens on (also primed at boot)."
+  def default_fit do
+    defaults = Policy.defaults()
+    Policy.fit(defaults.reduction, defaults.noise_sd)
   end
 
   @impl true
@@ -71,7 +82,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
           We generated 48 months of accident counts around a steady 120/month and planted a
           speed-limit change at month 37. You choose how many accidents the change truly
           prevents each month, and how noisy the counts are. This is an interrupted time
-          series; the same estimator the marketing demo runs, except here the interesting
+          series: the same estimator the marketing demo runs, except here the interesting
           effect is negative.
         </.section_heading>
         <.mantra active={:compare} class="mb-4" />
@@ -104,6 +115,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
             <.swatch color={:ink} label="observed" />
             <.swatch :if={@mcmc} color={:model} label="posterior counterfactual" dash />
             <.swatch :if={@mcmc} color={:lift} label="estimated effect" />
+            <.swatch :if={@mcmc && @revealed} color={:truth} label="planted no-policy world" />
           </:legend>
           <.line_figure
             id="policy-series"
@@ -111,7 +123,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
             desc="Monthly accident counts are shown before and after the policy, with model counterfactual and effect overlays after fitting."
             height={300}
             y_label="accidents/month"
-            series={series_lines(@scenario, @mcmc)}
+            series={series_lines(@scenario, @mcmc) ++ truth_baseline(@scenario, @mcmc && @revealed)}
             bands={series_bands(@scenario, @mcmc)}
             vlines={[%{x: @scenario.pre_end, label: "policy takes effect"}]}
           />
@@ -119,7 +131,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
 
         <p :if={!@mcmc} class="report-prose text-sm text-(--color-ink-soft)">
           Before any analysis, all you can honestly say is that the line looks different
-          after month 37; or doesn't, depending on your sliders. Whether that difference
+          after month 37 (or doesn't, depending on your sliders). Whether that difference
           is the policy or just noise is exactly the question the model answers.
         </p>
       </section>
@@ -127,7 +139,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
       <section class="mx-auto mt-12 max-w-4xl">
         <.section_heading eyebrow="Interrupted time series" title="Run the evaluation">
           <code>PolicyEvaluator.evaluate</code> fits the 36 pre-change months by Gibbs
-          sampling; {Policy.num_samples()} posterior draws; projects the counterfactual
+          sampling ({Policy.num_samples()} posterior draws), projects the counterfactual
           "no policy change" world across the last 12 months, and measures the gap. About
           a second on this server.
         </.section_heading>
@@ -173,13 +185,13 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end — it's been logged. Reload to try again."
+          verdict="This computation failed on our end and has been logged. Reload to try again."
         />
 
         <div :if={@mcmc}>
           <.figure
             no="2"
-            caption={"The posterior distribution of the cumulative effect; #{@mcmc.num_samples} draws. Mass below zero is evidence the policy prevented accidents."}
+            caption={"The posterior distribution of the cumulative effect across #{@mcmc.num_samples} draws. Mass below zero is evidence the policy prevented accidents."}
             execution={@mcmc.execution}
           >
             <:legend>
@@ -235,7 +247,7 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
             eyebrow="Same estimator, opposite sign"
             title="Did the campaign actually work?"
           >
-            The identical machinery pointed at a positive effect; conversions gained
+            The identical machinery pointed at a positive effect: conversions gained
             instead of accidents prevented.
           </.cross_link>
           <.cross_link
@@ -268,6 +280,21 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
     ]
   end
 
+  # The world without the policy, as we generated it. Drawn only after the
+  # reveal, in the planted-truth color.
+  defp truth_baseline(scenario, true) do
+    [
+      %{
+        points: List.duplicate(scenario.truth.baseline, scenario.truth.post_months),
+        x_offset: scenario.pre_end,
+        color: :truth,
+        width: 2.0
+      }
+    ]
+  end
+
+  defp truth_baseline(_scenario, _not_revealed), do: []
+
   defp series_bands(_scenario, nil), do: []
 
   defp series_bands(scenario, mcmc) do
@@ -293,22 +320,22 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
 
   defp series_caption(mcmc) do
     "Monthly accident counts vs. the posterior counterfactual (mean and 95% band across " <>
-      "#{mcmc.num_samples} draws); the world where the speed limit never changed. " <>
+      "#{mcmc.num_samples} draws), the world where the speed limit never changed. " <>
       "The magenta shading is the estimated effect."
   end
 
   defp mcmc_verdict(%{significant?: true, effect: %{cumulative: cum} = effect})
        when cum < 0 do
-    "Yes; the change prevented ~#{fmt(-cum)} accidents " <>
+    "Yes, the change prevented ~#{fmt(-cum)} accidents " <>
       "(95% CI #{fmt(-effect.cumulative_upper)} to #{fmt(-effect.cumulative_lower)} fewer)."
   end
 
   defp mcmc_verdict(%{significant?: true, effect: %{cumulative: cum}}) do
-    "The model sees ~#{fmt(cum)} more accidents; an increase, not a reduction."
+    "The model sees ~#{fmt(cum)} more accidents: an increase, not a reduction."
   end
 
   defp mcmc_verdict(_mcmc) do
-    "Honestly? Can't tell; the interval straddles zero."
+    "Honestly? Can't tell. The interval straddles zero."
   end
 
   # Prevented accidents are the good outcome here, so a significant
@@ -325,11 +352,11 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
   end
 
   defp truth_line(%{truth: %{change_per_month: change}}) when change == 0.0 do
-    "Planted: nothing. The speed-limit change has zero true effect; any change the model reports is noise."
+    "Planted: nothing. The speed-limit change has zero true effect, so any change the model reports is noise."
   end
 
   defp truth_line(%{truth: truth}) do
-    "Planted: #{trunc(truth.change_per_month)} accidents/month from month 37; " <>
+    "Planted: #{trunc(truth.change_per_month)} accidents/month from month 37, " <>
       "#{fmt(truth.cumulative_change)} over #{truth.post_months} months " <>
       "(#{fmt(-truth.cumulative_change)} accidents prevented)."
   end
@@ -341,8 +368,8 @@ defmodule BstsSiteWeb.Demos.PolicyLive do
     if truth >= lo and truth <= hi do
       "The planted truth sits inside the model's 95% interval. Recovered."
     else
-      "The planted truth fell outside the 95% interval this time; that should be rare. " <>
-        "Intervals are promises about the long run, not every draw; see the calibration page."
+      "The planted truth fell outside the 95% interval this time. That should be rare. " <>
+        "Intervals are promises about the long run, not every draw. See the calibration page."
     end
   end
 end

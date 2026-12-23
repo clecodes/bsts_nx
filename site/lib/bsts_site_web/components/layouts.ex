@@ -1,7 +1,7 @@
 defmodule BstsSiteWeb.Layouts do
   @moduledoc """
   Site chrome: header with the three tracks, quiet footer, flash handling.
-  Single "paper" theme; a technical report is printed on paper.
+  Single "paper" theme, because a technical report is printed on paper.
   """
   use BstsSiteWeb, :html
 
@@ -138,7 +138,7 @@ defmodule BstsSiteWeb.Layouts do
         phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        Live demos need the socket; reconnecting
+        Live demos need the socket. Reconnecting
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
 

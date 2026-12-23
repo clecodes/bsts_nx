@@ -17,6 +17,8 @@ defmodule BstsNx.Smoother do
   import BstsNx.Utils,
     only: [to_tensor: 1, safe_solve: 2, has_non_finite?: 1, compat_dot: 2, take_time_slice_at: 2]
 
+  alias BstsNx.HostKernels
+
   require Nx.Defn
   require Logger
 
@@ -53,7 +55,21 @@ defmodule BstsNx.Smoother do
 
     f_t = to_tensor(f)
     q_t = to_tensor(q)
-    rts_defn_impl(xs, ps, f_t, q_t)
+    f_host = widen_to(f_t, xs)
+    q_host = widen_to(q_t, xs)
+
+    HostKernels.run(
+      [xs, ps, f_host, q_host],
+      fn -> HostKernels.rts_scalar(xs, ps, f_host, q_host) end,
+      fn -> rts_defn_impl(xs, ps, f_t, q_t) end
+    )
+  end
+
+  # Numbers become f32 tensors by default. With an f64 series and covariances,
+  # widening them changes no result and lets the host kernels take over. The
+  # defn kernels keep the original types, which matter for mixed inputs.
+  defp widen_to(tensor, series) do
+    Nx.as_type(tensor, Nx.Type.merge(Nx.type(tensor), Nx.type(series)))
   end
 
   @doc """
@@ -73,7 +89,11 @@ defmodule BstsNx.Smoother do
     q_t = Nx.as_type(q, {:f, 64})
 
     if backend_supports_lu?() do
-      rts_defn_matrix_impl(xs_t, ps_t, f_t, q_t)
+      HostKernels.run(
+        [xs_t, ps_t, f_t, q_t],
+        fn -> HostKernels.rts_matrix(xs_t, ps_t, f_t, q_t) end,
+        fn -> rts_defn_matrix_impl(xs_t, ps_t, f_t, q_t) end
+      )
     else
       rts_defn_matrix_impl_pinv(xs_t, ps_t, f_t, q_t)
     end
@@ -274,7 +294,15 @@ defmodule BstsNx.Smoother do
 
     f_t = to_tensor(f)
     q_t = to_tensor(q)
-    simulate_from_filtered_defn_impl(filtered_xs, filtered_ps, f_t, q_t, key)
+    f_host = widen_to(f_t, filtered_xs)
+    q_host = widen_to(q_t, filtered_xs)
+
+    HostKernels.run(
+      [filtered_xs, filtered_ps, f_host, q_host],
+      key,
+      fn -> HostKernels.simulate_scalar(filtered_xs, filtered_ps, f_host, q_host, key) end,
+      fn -> simulate_from_filtered_defn_impl(filtered_xs, filtered_ps, f_t, q_t, key) end
+    )
   end
 
   @doc """
@@ -296,9 +324,18 @@ defmodule BstsNx.Smoother do
 
     f_t = to_tensor(f)
     q_t = to_tensor(q)
+    f_host = widen_to(f_t, filtered_xs)
+    q_host = widen_to(q_t, filtered_xs)
 
     if backend_supports_lu?() do
-      simulate_from_filtered_defn_matrix_impl_solve(filtered_xs, filtered_ps, f_t, q_t, key)
+      HostKernels.run(
+        [filtered_xs, filtered_ps, f_host, q_host],
+        key,
+        fn -> HostKernels.simulate_matrix(filtered_xs, filtered_ps, f_host, q_host, key) end,
+        fn ->
+          simulate_from_filtered_defn_matrix_impl_solve(filtered_xs, filtered_ps, f_t, q_t, key)
+        end
+      )
     else
       simulate_from_filtered_defn_matrix_impl_pinv(filtered_xs, filtered_ps, f_t, q_t, key)
     end

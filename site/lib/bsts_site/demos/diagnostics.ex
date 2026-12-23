@@ -288,7 +288,7 @@ defmodule BstsSite.Demos.Diagnostics do
         baseline: baseline_t,
         indices: pre_idx,
         coverage: %{state_variances: state_vars_t, obs_variance: obs_var},
-        # both callbacks re-fit the model — a fake window, a nudged window
+        # both callbacks re-fit the model: a fake window, a nudged window
         placebo: %{sessions: obs, on_air_indices: on_air, estimate_fn: &placebo_fit/2},
         effect_stability: %{
           main_lift: main_rate,

@@ -92,11 +92,13 @@ defmodule BstsSiteWeb.Story do
       <span>{@execution.elapsed_ms} ms</span>
       <span class="hidden sm:inline" aria-hidden="true">·</span>
       <span class="hidden sm:inline">{live_or_cached_text(@execution)}</span>
+      <span :if={@execution[:cached]} aria-hidden="true">·</span>
+      <span :if={@execution[:cached]}>cached</span>
     </span>
     """
   end
 
-  defp live_or_cached_text(%{cached: true}), do: "first computed live on this server · cached"
+  defp live_or_cached_text(%{cached: true}), do: "first computed live on this server"
   defp live_or_cached_text(_execution), do: "computed live on this server"
 
   @doc """
@@ -262,6 +264,7 @@ defmodule BstsSiteWeb.Story do
     <.link
       navigate={@navigate}
       class={[
+        "min-w-0 [overflow-wrap:anywhere]",
         "block rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-4",
         "transition-colors hover:border-(--color-model)",
         @class

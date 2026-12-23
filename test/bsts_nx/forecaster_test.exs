@@ -297,7 +297,7 @@ defmodule BstsNx.ForecasterTest do
         method: :structured,
         posterior_samples: [
           %{
-            states: [Nx.tensor([1.0]), Nx.tensor([2.0])],
+            states: [Nx.tensor([3.0]), Nx.tensor([2.0])],
             q_matrix: Nx.tensor([[0.0]]),
             obs_var: Nx.tensor(0.0)
           }
@@ -310,7 +310,7 @@ defmodule BstsNx.ForecasterTest do
       decomposition = Forecaster.decompose(fit_result)
       forecast = Forecaster.predict(fit_result, horizon: 2, seed: 42)
 
-      assert decomposition.fitted == [1.0, 1.0]
+      assert decomposition.fitted == [3.0, 1.0]
       assert forecast.mean == [1.0, 1.0]
     end
   end

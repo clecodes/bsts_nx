@@ -46,12 +46,12 @@ defmodule BstsSiteWeb.Demos.TvLive do
       <div class="mx-auto max-w-4xl">
         <.section_heading
           level={1}
-          eyebrow="I have a question; attribution"
+          eyebrow="I have a question: attribution"
           title="Which TV spots earned their airtime?"
         >
           Three TV spots air over the last two days of a six-day traffic series, and each
           leaves a carry-over bump that decays across the hours after it runs. We planted
-          those bumps ourselves, so the fair answer is known; the model just isn't told.
+          those bumps ourselves, so the fair answer is known. The model just isn't told.
           It forecasts what traffic would have done with no TV at all, measures the gap,
           and splits credit between the spots. Drag two windows into each other and watch
           the split stay fair where the spots share hours.
@@ -73,7 +73,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
           />
           <.param_slider
             name="strength"
-            label="Spot strength (A's peak; B and C air at 70% and 40%)"
+            label="Spot strength (A's peak, with B and C at 70% and 40%)"
             min={Tv.strength_range().first}
             max={Tv.strength_range().last}
             value={@demo.strength}
@@ -83,7 +83,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
 
         <.figure
           no="1"
-          caption={"The three #{Tv.window_hours()}-hour spot windows inside the #{Tv.post_hours()}-hour post period; 0-based and half-open, so [18, 26) covers hours 18 through 25, and windows are free to overlap."}
+          caption={"The three #{Tv.window_hours()}-hour spot windows inside the #{Tv.post_hours()}-hour post period. Windows are 0-based and half-open, so [18, 26) covers hours 18 through 25, and they are free to overlap."}
           execution={@demo.execution}
         >
           <:legend>
@@ -92,7 +92,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
           <.gantt
             id="tv-windows"
             title="TV spot windows"
-            desc="Each horizontal bar shows a half-open TV spot attribution window inside the post-period; overlapping bars share credit."
+            desc="Each horizontal bar shows a half-open TV spot attribution window inside the post-period. Overlapping bars share credit."
             domain={{0, Tv.post_hours()}}
             height={130}
             rows={
@@ -109,7 +109,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
 
         <.figure
           no="2"
-          caption="Hourly traffic against the counterfactual forecast from pre-period data alone; the model never sees post-period outcomes when projecting. Shaded magenta is the measured gap; dashed vertical lines mark where each spot's window opens."
+          caption="Hourly traffic against the counterfactual forecast from pre-period data alone. The model never sees post-period outcomes when projecting. Shaded magenta is the measured gap. Dashed vertical lines mark where each spot's window opens."
           execution={@demo.execution}
         >
           <:legend>
@@ -121,7 +121,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
           <.line_figure
             id="tv-traffic"
             title="TV traffic counterfactual"
-            desc="Hourly traffic is compared with a counterfactual forecast; shaded lift and spot-window markers show where TV could have contributed."
+            desc="Hourly traffic is compared with a counterfactual forecast. Shaded lift and spot-window markers show where TV could have contributed."
             height={320}
             y_label="visits/hour"
             series={
@@ -166,7 +166,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
 
         <.figure
           no="3"
-          caption={"Per-spot attributed lift with 95% intervals. The three attributions sum to #{signed1(@demo.attributed_sum)} visits; reconciling exactly with the #{signed1(@demo.union_lift)} visits of lift measured across the union of the windows, no hour counted twice."}
+          caption={"Per-spot attributed lift with 95% intervals. The three attributions sum to #{signed1(@demo.attributed_sum)} visits, reconciling exactly with the #{signed1(@demo.union_lift)} visits of lift measured across the union of the windows, no hour counted twice."}
           execution={@demo.execution}
         >
           <:legend>
@@ -245,7 +245,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
             title="Where the no-TV world comes from"
           >
             The counterfactual here is a projection of what traffic would have done with
-            no spots at all; this chapter shows how it's built.
+            no spots at all. This chapter shows how it's built.
           </.cross_link>
           <.cross_link
             navigate={~p"/speed"}
@@ -270,10 +270,10 @@ defmodule BstsSiteWeb.Demos.TvLive do
         "All three spots earned their airtime."
 
       {[], _} ->
-        "Honestly? Can't call a single spot; every interval straddles zero."
+        "Honestly? Can't call a single spot. Every interval straddles zero."
 
       _ ->
-        "#{join_names(names(earned))} earned it; #{join_names(names(missed))} #{verb(missed)} inside the noise."
+        "#{join_names(names(earned))} earned it. #{join_names(names(missed))} #{verb(missed)} inside the noise."
     end
   end
 
@@ -283,7 +283,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
       |> Enum.map(fn spot -> "#{spot.id} #{signed1(spot.truth)}" end)
       |> Enum.join(", ")
 
-    "Planted: #{planted} visits; each an 8-hour decaying pulse starting with its window."
+    "Planted: #{planted} visits, each an 8-hour decaying pulse starting with its window."
   end
 
   defp grade_line(spots) do
@@ -301,7 +301,7 @@ defmodule BstsSiteWeb.Demos.TvLive do
   end
 
   defp overlap_note([]) do
-    "No windows overlap right now; each spot keeps its own hours and takes full credit " <>
+    "No windows overlap right now. Each spot keeps its own hours and takes full credit " <>
       "for them. Drag two starts within 8 hours of each other to force a collision."
   end
 
@@ -309,9 +309,9 @@ defmodule BstsSiteWeb.Demos.TvLive do
     listed = groups |> Enum.map(&join_names/1) |> Enum.join("; ")
 
     "#{listed} share hours right now. Inside shared hours the model sees one combined " <>
-      "bump, so the group's lift is split by exact Shapley values; each spot's average " <>
+      "bump, so the group's lift is split by exact Shapley values: each spot's average " <>
       "marginal contribution over every order it could have arrived in. The split is " <>
-      "exact for the means; per-spot intervals inside shared hours are approximate."
+      "exact for the means. Per-spot intervals inside shared hours are approximate."
   end
 
   defp names(spots), do: Enum.map(spots, & &1.id)

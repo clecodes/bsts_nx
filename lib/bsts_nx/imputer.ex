@@ -34,16 +34,10 @@ defmodule BstsNx.Imputer do
       |> Nx.sqrt()
       |> Nx.to_flat_list()
 
-    observations
-    |> Enum.with_index()
-    |> Enum.map(fn {v, i} ->
-      %{
-        index: i,
-        observed: v,
-        imputed: Enum.at(imputed, i),
-        std: Enum.at(stds, i),
-        missing?: is_nil(v)
-      }
+    [observations, imputed, stds]
+    |> Enum.zip()
+    |> Enum.with_index(fn {v, imputed_v, std}, i ->
+      %{index: i, observed: v, imputed: imputed_v, std: std, missing?: is_nil(v)}
     end)
   end
 

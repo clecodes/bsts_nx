@@ -41,6 +41,12 @@ defmodule BstsSiteWeb.Charts do
   attr(:hlines, :list, default: [], doc: "[%{y: num, label: str, color:}]")
   attr(:y_label, :string, default: nil)
   attr(:height, :integer, default: 300)
+
+  attr(:width, :integer,
+    default: 720,
+    doc: "viewBox width; lower it for charts drawn in a narrow column so text stays legible"
+  )
+
   attr(:y_domain, :any, default: :auto)
   attr(:x_domain, :any, default: :auto)
   attr(:class, :string, default: nil)
@@ -49,7 +55,7 @@ defmodule BstsSiteWeb.Charts do
   attr(:desc, :string, default: nil, doc: "accessible SVG description")
 
   def line_figure(assigns) do
-    w = 720
+    w = assigns.width
     h = assigns.height
     pad = %{l: 46, r: 12, t: if(assigns.y_label, do: 28, else: 12), b: 24}
 
@@ -241,8 +247,9 @@ defmodule BstsSiteWeb.Charts do
         />
         <text
           :if={vl[:label]}
-          x={sx(@scale, vl.x) + 5}
+          x={sx(@scale, vl.x) + label_dx(sx(@scale, vl.x), @w)}
           y={@pad.t + 12}
+          text-anchor={label_anchor(sx(@scale, vl.x), @w)}
           font-size="10"
           fill="var(--color-ink-soft)"
           class="font-data"
@@ -276,7 +283,12 @@ defmodule BstsSiteWeb.Charts do
   def bar_figure(assigns) do
     w = 720
     h = assigns.height
-    pad = %{l: 110, r: 60, t: 14, b: 14}
+    # Row labels are right-aligned in the left gutter. Widen the gutter for
+    # long labels (monospace, about 7 units per character) so none are cut.
+    longest =
+      assigns.items |> Enum.map(&String.length(to_string(&1.label))) |> Enum.max(fn -> 0 end)
+
+    pad = %{l: min(max(110, round(longest * 7.3) + 22), 240), r: 60, t: 14, b: 14}
 
     values =
       Enum.flat_map(assigns.items, fn it ->
@@ -484,8 +496,8 @@ defmodule BstsSiteWeb.Charts do
             width={@cell - 1}
             height={@cell - 1}
             rx="2"
-            fill={if val == 0, do: "var(--color-base-200)", else: "var(--color-model)"}
-            opacity={if val == 0, do: "0.6", else: cell_opacity(val)}
+            fill={if val == 0, do: "var(--color-grid)", else: "var(--color-model)"}
+            opacity={if val == 0, do: "0.45", else: cell_opacity(val)}
           />
           <text
             :if={val != 0 and @cell >= 26}
@@ -615,8 +627,9 @@ defmodule BstsSiteWeb.Charts do
         />
         <text
           :if={vl[:label]}
-          x={@xscale.(vl.x) + 5}
+          x={@xscale.(vl.x) + label_dx(@xscale.(vl.x), @w)}
           y={@pad.t + 10}
+          text-anchor={label_anchor(@xscale.(vl.x), @w)}
           font-size="10"
           fill={color(Map.get(vl, :color, :lift))}
           class="font-data"
@@ -758,4 +771,9 @@ defmodule BstsSiteWeb.Charts do
     |> String.replace(~r/[-_]+/, " ")
     |> String.trim()
   end
+
+  # A rule's label sits to its right, unless the rule is near the right edge,
+  # where the label would be clipped by the frame; then it sits to the left.
+  defp label_anchor(x, w), do: if(x > w * 0.72, do: "end", else: "start")
+  defp label_dx(x, w), do: if(x > w * 0.72, do: -5, else: 5)
 end

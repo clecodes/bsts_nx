@@ -75,7 +75,10 @@ defmodule BstsNx.Operational do
     state_dim = Nx.axis_size(spec.f, 0)
     baseline = resolve_baseline!(Keyword.get(opts, :baseline, :forecast))
     return = resolve_return!(Keyword.get(opts, :return, :lists))
-    observation_schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)
+
+    observation_schedule =
+      spec.h |> h_rows_as_f64() |> ObservationSchedule.from_model_spec(state_dim)
+
     static_scalar_h? = static_scalar_h?(observation_schedule)
 
     %Prepared{
@@ -391,6 +394,11 @@ defmodule BstsNx.Operational do
 
     obs
   end
+
+  # Legacy row lists are cast before stacking: stacking mixed dtypes first can
+  # round a coefficient that f64 represents exactly.
+  defp h_rows_as_f64(rows) when is_list(rows), do: Enum.map(rows, &Nx.as_type(&1, {:f, 64}))
+  defp h_rows_as_f64(h), do: h
 
   defp h_rows_for_period!(%ObservationSchedule{} = schedule, start_idx, end_idx) do
     count = end_idx - start_idx + 1

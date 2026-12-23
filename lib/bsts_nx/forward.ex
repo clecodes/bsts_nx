@@ -190,9 +190,9 @@ defmodule BstsNx.Forward do
         process_vars = stack_scalars(samples, :process_var)
         obs_vars = stack_scalars(samples, :obs_var)
 
-        initial_states
-        |> scalar_trajectories_batch(process_vars, obs_vars, keys, steps, gap_steps: gap_steps)
-        |> tensor_rows()
+        in_batches([initial_states, process_vars, obs_vars, keys], fn [x, q, r, k] ->
+          scalar_trajectories_batch(x, q, r, k, steps, gap_steps: gap_steps)
+        end)
     end
   end
 
@@ -256,11 +256,9 @@ defmodule BstsNx.Forward do
 
         obs_vars = stack_scalars(samples, :obs_var)
 
-        final_states
-        |> structured_trajectories_batch(f, h_tensor, q_matrices, obs_vars, keys,
-          gap_steps: gap_steps
-        )
-        |> tensor_rows()
+        in_batches([final_states, q_matrices, obs_vars, keys], fn [x, q, r, k] ->
+          structured_trajectories_batch(x, f, h_tensor, q, r, k, gap_steps: gap_steps)
+        end)
       end
     end
   end
@@ -332,11 +330,10 @@ defmodule BstsNx.Forward do
   @doc """
   Projects structured posterior samples into predictive means and standard deviations.
 
-  Each draw starts with zero conditional covariance and propagates in f64.
-  Observation variance is included, with a per-draw variance floor of 1e-12.
-  Between-draw variance uses the unbiased sample denominator, unlike
-  `baseline_moments_from_samples/3`, which retains terminal covariance and
-  reports observation noise separately.
+  Each draw starts with zero conditional covariance. Observation variance is
+  included, with a variance floor of 1e-12. Between-draw variance uses the
+  unbiased sample denominator, unlike `baseline_moments_from_samples/3`, which
+  retains terminal covariance and reports observation noise separately.
   """
   @spec structured_moments_from_samples(
           [sample()],
@@ -349,26 +346,23 @@ defmodule BstsNx.Forward do
   def structured_moments_from_samples(samples, spec, h_steps) do
     h_tensor = h_steps_tensor(h_steps)
 
-    if Nx.axis_size(h_tensor, 0) == 0 do
+    if samples == [] or Nx.axis_size(h_tensor, 0) == 0 do
       {[], []}
     else
-      samples
-      |> Enum.map(fn sample ->
-        f = Nx.as_type(spec.f, {:f, 64})
-        q = Nx.as_type(Map.fetch!(sample, :q_matrix), {:f, 64})
-        obs_var = clamped_variance_number(Map.fetch!(sample, :obs_var))
-        init_state = sample.states |> List.last() |> Nx.flatten() |> Nx.as_type({:f, 64})
-        state_dim = Nx.axis_size(init_state, 0)
-        zero_cov = Nx.broadcast(Nx.tensor(0.0, type: {:f, 64}), {state_dim, state_dim})
+      {means, within, between} =
+        mixture_state_moments(samples, spec, h_tensor,
+          between_divisor: max(length(samples) - 1, 1),
+          covariance_fun: fn _sample -> nil end,
+          type: {:f, 64}
+        )
 
-        {means, variances} = state_moments_defn(init_state, zero_cov, f, h_tensor, q)
+      obs_variance =
+        mean(Enum.map(samples, &clamped_variance_number(Map.fetch!(&1, :obs_var))))
 
-        %{
-          means: Nx.to_flat_list(means),
-          vars: Enum.map(Nx.to_flat_list(variances), &max(&1 + obs_var, 1.0e-12))
-        }
-      end)
-      |> aggregate_prediction_moments()
+      sds =
+        Enum.zip_with(within, between, &:math.sqrt(max(&1 + obs_variance, 1.0e-12) + &2))
+
+      {means, sds}
     end
   end
 
@@ -377,10 +371,11 @@ defmodule BstsNx.Forward do
 
   Future observation rows are explicit: a row represents one future step.
   Unlike predictive moments, each draw starts from its retained terminal
-  `state_covs` entry (or zero when absent/empty), propagates in its terminal
-  state dtype, and clamps projected state variance at zero. Between-draw
-  variance uses the population denominator. Observation variance is averaged
-  and returned separately, without being added to state variance.
+  `state_covs` entry (or zero when absent/empty), propagation runs in the
+  terminal state dtype, and the average projected state variance is clamped at
+  zero. Between-draw variance uses the population denominator. Observation
+  variance is averaged and returned separately, without being added to state
+  variance.
 
   Empty future rows return an empty baseline. Nonempty rows require samples.
   """
@@ -402,52 +397,60 @@ defmodule BstsNx.Forward do
   end
 
   def baseline_moments_from_samples(samples, spec, h_steps) do
-    baseline_moments(samples, spec, h_steps_tensor(h_steps))
-  end
-
-  defp baseline_moments(samples, spec, h_tensor) do
-    n_state = Nx.axis_size(spec.f, 0)
-
-    per_sample =
-      Enum.map(samples, fn sample ->
-        final_state = List.last(sample.states)
-
-        final_cov =
-          case sample do
-            %{state_covs: covs} when is_list(covs) and covs != [] ->
-              List.last(covs)
-
-            _ ->
-              Nx.broadcast(0.0, {n_state, n_state})
-          end
-
-        q_matrix = sample.q_matrix
-        obs_var = Nx.to_number(sample.obs_var)
-
-        {means, vars} = state_moments_defn(final_state, final_cov, spec.f, h_tensor, q_matrix)
-        vars = Nx.max(vars, 0.0)
-
-        {Nx.as_type(means, {:f, 64}), Nx.as_type(vars, {:f, 64}), obs_var}
-      end)
-
-    n = length(samples)
-    mean_tensors = Enum.map(per_sample, &elem(&1, 0))
-    var_tensors = Enum.map(per_sample, &elem(&1, 1))
-    obs_var_acc = Enum.reduce(per_sample, 0.0, fn {_, _, ov}, acc -> acc + ov end)
-
-    mean_stack = Nx.stack(mean_tensors)
-    var_stack = Nx.stack(var_tensors)
-    mean = Nx.mean(mean_stack, axes: [0])
-    mean_sq = Nx.mean(Nx.multiply(mean_stack, mean_stack), axes: [0])
-    process_var = Nx.mean(var_stack, axes: [0])
-    between_var = Nx.max(Nx.subtract(mean_sq, Nx.multiply(mean, mean)), 0.0)
+    {means, within, between} =
+      mixture_state_moments(samples, spec, h_steps_tensor(h_steps),
+        between_divisor: length(samples),
+        covariance_fun: &terminal_covariance/1,
+        type: samples |> hd() |> Map.fetch!(:states) |> List.last() |> Nx.type()
+      )
 
     %{
-      mean: Nx.to_flat_list(mean),
-      variance: between_var |> Nx.add(process_var) |> Nx.to_flat_list(),
-      obs_variance: obs_var_acc / n
+      mean: means,
+      variance: Enum.zip_with(within, between, &(max(&1, 0.0) + &2)),
+      obs_variance: mean(Enum.map(samples, &scalar_number(&1.obs_var)))
     }
   end
+
+  defp terminal_covariance(%{state_covs: [_ | _] = covs}), do: List.last(covs)
+  defp terminal_covariance(_sample), do: nil
+
+  # Mean and variance of the projected state `h x_t`, pooled over draws.
+  #
+  # Draws share F and H, and a covariance step `P -> F P F' + Q` is linear in
+  # `(P, Q)`, so the average within-draw variance follows from one recursion
+  # over the average P and Q. State means stay separate, as rows of one matrix:
+  # folding their spread into P would lose the within-draw variance to
+  # cancellation when large states offset each other in `h x`.
+  defp mixture_state_moments(samples, spec, h_tensor, opts) do
+    covariance_fun = Keyword.fetch!(opts, :covariance_fun)
+    n = length(samples)
+
+    states =
+      samples
+      |> Enum.map(&(&1.states |> List.last() |> Nx.flatten() |> Nx.as_type(opts[:type])))
+      |> Nx.stack()
+
+    state_dim = Nx.axis_size(states, 1)
+
+    covariance =
+      case samples |> Enum.map(covariance_fun) |> Enum.reject(&is_nil/1) do
+        [] -> Nx.broadcast(Nx.tensor(0.0, type: {:f, 64}), {state_dim, state_dim})
+        covs -> covs |> sum_f64() |> Nx.divide(n)
+      end
+
+    q = samples |> Enum.map(&Map.fetch!(&1, :q_matrix)) |> sum_f64() |> Nx.divide(n)
+
+    {means, within, between} = state_moments_defn(states, covariance, spec.f, h_tensor, q)
+
+    between = Nx.divide(between, opts[:between_divisor])
+    {Nx.to_flat_list(means), Nx.to_flat_list(within), Nx.to_flat_list(between)}
+  end
+
+  defp sum_f64(tensors) do
+    tensors |> Enum.map(&Nx.as_type(&1, {:f, 64})) |> Enum.reduce(&Nx.add/2)
+  end
+
+  defp mean(values), do: Enum.sum(values) / length(values)
 
   @doc """
   Projects fixed-variance state moments over a post-period.
@@ -657,9 +660,10 @@ defmodule BstsNx.Forward do
     Nx.slice_along_axis(tensor, idx, 1, axis: 0) |> Nx.squeeze(axes: [0])
   end
 
-  defnp state_moments_defn(state, cov, f, h_steps, q_matrix) do
-    x0 = Nx.flatten(state)
-    type = Nx.type(x0)
+  # `states` holds one draw per row. Returns, per step, the mean projection, the
+  # projected covariance, and the sum of squared deviations between draws.
+  defnp state_moments_defn(states, cov, f, h_steps, q_matrix) do
+    type = Nx.type(states)
     p0 = Nx.as_type(cov, type)
     f_t = Nx.as_type(f, type)
     f_t_t = Nx.transpose(f_t)
@@ -667,27 +671,29 @@ defmodule BstsNx.Forward do
     h_t = Nx.as_type(h_steps, type)
     horizon = Nx.axis_size(h_t, 0)
     state_dim = Nx.axis_size(h_t, 1)
-    zero = Nx.tensor(0.0, type: type)
-    means = Nx.broadcast(zero, {horizon})
-    variances = Nx.broadcast(zero, {horizon})
+    zeros = Nx.broadcast(Nx.tensor(0.0, type: {:f, 64}), {horizon})
 
-    {_, means_out, variances_out, _, _, _, _, _, _} =
-      while {i = Nx.tensor(0, type: {:s, 64}), means_acc = means, vars_acc = variances, x = x0,
-             p = p0, f_in = f_t, f_trans = f_t_t, q_in = q_t, h_in = h_t},
+    {_, means_out, within_out, between_out, _, _, _, _, _, _} =
+      while {i = Nx.tensor(0, type: {:s, 64}), means_acc = zeros, within_acc = zeros,
+             between_acc = zeros, x = states, p = p0, f_in = f_t, f_trans = f_t_t, q_in = q_t,
+             h_in = h_t},
             i < horizon do
-        x_pred = Nx.dot(f_in, x)
+        x_pred = Nx.dot(x, f_trans)
         p_pred = Nx.add(Nx.dot(Nx.dot(f_in, p), f_trans), q_in)
         h_i = Nx.take(h_in, Nx.reshape(i, {1}), axis: 0) |> Nx.reshape({state_dim})
-        mean = Nx.dot(h_i, x_pred)
-        raw_variance = Nx.dot(h_i, Nx.dot(p_pred, h_i))
+        projected = x_pred |> Nx.dot(h_i) |> Nx.as_type({:f, 64})
+        mean = Nx.mean(projected)
+        deviations = projected - mean
+        within = Nx.dot(h_i, Nx.dot(p_pred, h_i)) |> Nx.as_type({:f, 64})
+        between = Nx.dot(deviations, deviations)
 
-        means_new = Nx.put_slice(means_acc, [i], Nx.reshape(mean, {1}))
-        vars_new = Nx.put_slice(vars_acc, [i], Nx.reshape(raw_variance, {1}))
-
-        {i + 1, means_new, vars_new, x_pred, p_pred, f_in, f_trans, q_in, h_in}
+        {i + 1, Nx.put_slice(means_acc, [i], Nx.reshape(mean, {1})),
+         Nx.put_slice(within_acc, [i], Nx.reshape(within, {1})),
+         Nx.put_slice(between_acc, [i], Nx.reshape(between, {1})), x_pred, p_pred, f_in, f_trans,
+         q_in, h_in}
       end
 
-    {means_out, variances_out}
+    {means_out, within_out, between_out}
   end
 
   defp h_steps_tensor([]), do: Nx.tensor([], type: {:f, 64}) |> Nx.reshape({0, 0})
@@ -742,13 +748,42 @@ defmodule BstsNx.Forward do
     end
   end
 
+  # Raises on a non-finite variance, for scalar and structured draws alike. The gamma
+  # sampler returns NaN when it exhausts its proposals, and the batched kernel
+  # would otherwise carry that silently into the forecast.
   defp stack_scalars(samples, field) do
     samples
-    |> Enum.map(&scalar_tensor(Map.fetch!(&1, field)))
-    |> Nx.stack()
+    |> Enum.map(fn sample ->
+      value = scalar_number(Map.fetch!(sample, field))
+
+      if not is_float(value) do
+        raise ArgumentError, "posterior #{field} must be finite, got: #{inspect(value)}"
+      end
+
+      value
+    end)
+    |> Nx.tensor(type: {:f, 64})
   end
 
-  defp tensor_rows(tensor), do: tensor |> Nx.to_list()
+  # Applies `fun` to matching slices of `tensors` along the sample axis and
+  # returns the resulting rows.
+  #
+  # A compiler gets every sample at once, for one dispatch and one compiled
+  # shape. The evaluator copies the whole output buffer for each sample written
+  # to it, so there small batches keep that cost linear in the sample count.
+  @evaluator_batch_size 16
+  defp in_batches(tensors, fun) do
+    n = Nx.axis_size(hd(tensors), 0)
+    compiler = Keyword.get(Nx.Defn.default_options(), :compiler, Nx.Defn.Evaluator)
+    size = if compiler == Nx.Defn.Evaluator, do: @evaluator_batch_size, else: n
+
+    Enum.flat_map(0..(n - 1)//size, fn start ->
+      tensors
+      |> Enum.map(&Nx.slice_along_axis(&1, start, min(size, n - start), axis: 0))
+      |> fun.()
+      |> Nx.to_list()
+    end)
+  end
 
   defp scalar_tensor(%Nx.Tensor{} = tensor), do: tensor |> Nx.reshape({}) |> Nx.as_type({:f, 64})
   defp scalar_tensor(number) when is_number(number), do: Nx.tensor(number, type: {:f, 64})

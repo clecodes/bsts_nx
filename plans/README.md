@@ -142,21 +142,11 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
 
 ## Post-execution follow-up findings (2026-08-08, from batch-4 execution)
 
-- **PERF — route `CausalImpact.estimate` through the fused Gibbs chain when a
-  defn compiler is configured.** **RESOLVED 2026-10-17.** Re-measurement showed
-  the fused chain now engages via `estimate` (sampler ~295 ms warm); the real
-  residual was the per-sample eager counterfactual simulation in
-  `CausalImpact.simulate_effects` / `Forward.posterior_*_trajectories`
-  (~5.8 s of a 7.3 s warm `estimate`, EXLA JIT, 144-pt series, 200 samples).
-  Fixed by batching the forward simulation across posterior samples inside
-  compiled defns (`Forward.scalar_trajectories_for_samples/4`,
-  `structured_trajectories_for_samples/5`), with bit-identical draws vs the
-  per-sample path as the parity gate (exact-equality tests in
-  `test/bsts_nx/forward_batch_test.exs`; end-to-end outputs verified
-  byte-identical against the prior code). Warm `estimate`: **7311 → ~51 ms
-  (~140×)**; the EXLA closure-capture recompile warning is gone. Original
-  2026-08-08 numbers kept for history: Operational forecast 8.4→2.2 ms (3.8×),
-  direct `GibbsSampler.sample` 5290→294 ms (18×), `estimate` 3946→2617 ms (1.5×).
+- **PERF — `CausalImpact.estimate` under a defn compiler. RESOLVED.** Plan 021
+  measured `estimate` at only 1.5× against 18× for `GibbsSampler.sample` and
+  suspected the fused chain was not engaging. It was: the remaining time was the
+  per-sample eager counterfactual simulation in `Forward`, now batched across
+  posterior samples with identical draws.
 - **DEBT (trivial) — `fixed_q_matrix/3`** (`lib/bsts_nx/validation.ex`) still
   carries an inline "must be a positive integer" raise; plan 009's scope
   deliberately excluded it. Migrate to `Utils.validate_positive_integer!/2`

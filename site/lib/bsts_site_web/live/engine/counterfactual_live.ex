@@ -1,7 +1,7 @@
 defmodule BstsSiteWeb.Engine.CounterfactualLive do
   @moduledoc """
   Engine chapter: the counterfactual. One MCMC fit, all posterior draws kept,
-  drawn as spaghetti; the spread IS the uncertainty. An alpha slider
+  drawn as spaghetti: the spread IS the uncertainty. An alpha slider
   recomputes intervals from the stored draws without refitting.
   """
   use BstsSiteWeb, :live_view
@@ -11,9 +11,11 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   alias BstsSite.Demos.Counterfactual, as: Demo
   alias BstsSiteWeb.AsyncDemo
 
+  @default_effect 10
+
   @impl true
   def mount(_params, _session, socket) do
-    effect = 10
+    effect = @default_effect
 
     {:ok,
      socket
@@ -28,8 +30,18 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
        busy: false,
        error: false,
        revealed: false
+     )
+     |> AsyncDemo.open_with_default(:counterfactual_fit,
+       key: :fit,
+       work: &default_fit/0,
+       apply_cached: fn socket, fit ->
+         assign(socket, fit: fit, stats: Demo.stats(fit.result, socket.assigns.alpha))
+       end
      )}
   end
+
+  @doc "The default-parameter fit every visitor opens on (also primed at boot)."
+  def default_fit, do: Demo.fit(@default_effect)
 
   @impl true
   def handle_event("adjust", %{"effect" => effect}, socket) do
@@ -97,10 +109,10 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         >
           A causal effect is a comparison against a world we never observed. The model can't
           show us that world, but it can show us its honest guesses: fit on the pre-period
-          only, then forward-simulate what should have happened; once per posterior draw.
+          only, then forward-simulate what should have happened, once per posterior draw.
           Below, {Demo.n_post()} days follow a planted step. Fit the model and every thin
           blue line is one complete answer to "what if we had done nothing?" The spread of
-          the spaghetti is the uncertainty; no band is drawn because none is needed.
+          the spaghetti is the uncertainty. No band is drawn because none is needed.
         </.section_heading>
 
         <form
@@ -134,6 +146,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
             <.swatch color={:ink} label="observed" />
             <.swatch :if={@fit} color={:model} label="counterfactual draws" />
             <.swatch :if={@fit} color={:model} label="posterior mean" dash />
+            <.swatch :if={@fit && @revealed} color={:truth} label="planted no-step world" />
           </:legend>
           <.line_figure
             id="cf-spaghetti"
@@ -142,7 +155,9 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
             height={320}
             y_label="units/day"
             series={
-              spaghetti_series(@fit) ++ [%{points: @scenario.observations, color: :ink, width: 1.5}]
+              spaghetti_series(@fit) ++
+                [%{points: @scenario.observations, color: :ink, width: 1.5}] ++
+                truth_baseline(@scenario, @fit && @revealed)
             }
             vlines={[%{x: Demo.pre_end(), label: "step planted"}]}
           />
@@ -165,7 +180,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end — it's been logged. Reload to try again."
+          verdict="This computation failed on our end and has been logged. Reload to try again."
         />
 
         <div :if={@fit} class="mt-8">
@@ -182,12 +197,12 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
           </form>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
             Drag it: nothing refits. The {@fit.num_draws} draws are already stored, so a new
-            interval is just new percentiles; recomputed in about a millisecond.
+            interval is just new percentiles, recomputed in about a millisecond.
           </p>
 
           <.figure
             no="2"
-            caption={"The #{@fit.num_draws} cumulative-effect draws, one per counterfactual trajectory. The dashed lines mark the #{@stats.coverage_pct}% interval; they move with the slider above."}
+            caption={"The #{@fit.num_draws} cumulative-effect draws, one per counterfactual trajectory. The dashed lines mark the #{@stats.coverage_pct}% interval. They move with the slider above."}
           >
             <:legend>
               <.swatch color={:model} label="posterior draws" />
@@ -219,15 +234,15 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: a +#{@scenario.effect}/day step from day 91; #{signed(@scenario.truth.cumulative)} cumulative over #{@scenario.truth.post_days} days."}
+              truth={"Planted: a +#{@scenario.effect}/day step from day 91, #{signed(@scenario.truth.cumulative)} cumulative over #{@scenario.truth.post_days} days."}
               grade={grade_line(@stats, @scenario)}
             />
           </div>
         </div>
 
         <div :if={is_nil(@fit) and not @busy} class="my-4">
-          <.verdict_card verdict="No verdict yet; the model hasn't looked." tone={:neutral}>
-            Press "Fit the model" above. The sampler sees only days 1–{Demo.pre_end()}; the
+          <.verdict_card verdict="No verdict yet. The model hasn't looked." tone={:neutral}>
+            Press "Fit the model" above. The sampler sees only days 1–{Demo.pre_end()}. The
             planted step stays hidden from it.
           </.verdict_card>
         </div>
@@ -267,6 +282,21 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   defp run_label(false, nil), do: "Fit the model (~1–2 s)"
   defp run_label(false, _fit), do: "Refit"
 
+  # The world without the step, as we generated it. Drawn only after the
+  # reveal, in the planted-truth color.
+  defp truth_baseline(scenario, true) do
+    [
+      %{
+        points: List.duplicate(scenario.truth.baseline, scenario.truth.post_days),
+        x_offset: Demo.pre_end(),
+        color: :truth,
+        width: 2.0
+      }
+    ]
+  end
+
+  defp truth_baseline(_scenario, _not_revealed), do: []
+
   defp spaghetti_series(nil), do: []
 
   defp spaghetti_series(fit) do
@@ -295,12 +325,12 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   end
 
   defp figure_caption(nil) do
-    "120 days of observations; a step is planted at day 91. Fit the model to overlay its counterfactual draws."
+    "120 days of observations, with a step planted at day 91. Fit the model to overlay its counterfactual draws."
   end
 
   defp figure_caption(fit) do
-    "#{length(fit.spaghetti)} of the #{fit.num_draws} posterior counterfactual trajectories over days 91–120; " <>
-      "each thin line is one possible what-would-have-happened. The dashed line is their mean."
+    "#{length(fit.spaghetti)} of the #{fit.num_draws} posterior counterfactual trajectories over days 91–120. " <>
+      "Each thin line is one possible what-would-have-happened. The dashed line is their mean."
   end
 
   defp hist_vlines(stats, scenario, revealed) do
@@ -321,7 +351,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   end
 
   defp verdict_line(%{significant?: false} = stats) do
-    "Honestly? Can't tell; the #{stats.coverage_pct}% interval straddles zero."
+    "Honestly? Can't tell. The #{stats.coverage_pct}% interval straddles zero."
   end
 
   defp grade_line(stats, scenario) do
@@ -336,7 +366,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         "The planted truth sits inside the #{stats.coverage_pct}% interval. Recovered."
 
       true ->
-        "The planted truth fell outside the #{stats.coverage_pct}% interval. Narrow intervals miss more often; that's the trade the slider is making; see the calibration page."
+        "The planted truth fell outside the #{stats.coverage_pct}% interval. Narrow intervals miss more often. That's the trade the slider is making (see the calibration page)."
     end
   end
 end

@@ -222,6 +222,37 @@ defmodule BstsSite.Demos.ShapesTest do
       assert finite?(elapsed)
       assert is_boolean(demo.significant?)
     end
+
+    test "decomposition spans the whole series and recovers the planted weekly rhythm" do
+      prepared = Hero.prepare()
+      demo = Hero.run(prepared, 40, 16)
+      total = length(demo.observations)
+
+      assert length(demo.decomposition.trend) == total
+      assert length(demo.decomposition.weekly) == total
+      assert length(demo.point_effects.mean) == total - Hero.pre_end()
+
+      # Projected components must add up to the counterfactual mean.
+      projected =
+        Enum.zip_with(
+          Enum.drop(demo.decomposition.trend, Hero.pre_end()),
+          Enum.drop(demo.decomposition.weekly, Hero.pre_end()),
+          &+/2
+        )
+
+      Enum.zip_with(projected, demo.counterfactual_mean, fn a, b ->
+        assert_in_delta a, b, 1.0e-6
+      end)
+
+      # Learned weekly rhythm over the last pre-campaign week tracks the planted one.
+      learned = Enum.slice(demo.decomposition.weekly, 77, 7)
+      planted = Enum.slice(demo.scenario.truth.weekly, 77, 7)
+      Enum.zip_with(learned, planted, fn a, b -> assert_in_delta a, b, 15.0 end)
+
+      # A cached decomposition for the same noise level is reused, not recomputed.
+      again = Hero.run(prepared, 10, 16, decomposition: demo.decomposition)
+      assert again.decomposition == demo.decomposition
+    end
   end
 
   describe "Hindsight.prepare/0 and draw/2" do
@@ -314,10 +345,10 @@ defmodule BstsSite.Demos.ShapesTest do
       non_clean = %{clean?: false, labels: NoiseQuiz.labels(), planted: 0}
 
       assert NoiseLive.verdict_line(0, non_clean) ==
-               "This deal was ambiguous — regenerate for a cleaner one."
+               "This deal was ambiguous. Regenerate for a cleaner one."
 
       assert NoiseLive.verdict_line(1, non_clean) ==
-               "This deal was ambiguous — regenerate for a cleaner one."
+               "This deal was ambiguous. Regenerate for a cleaner one."
 
       assert NoiseLive.verdict_tone(0, non_clean) == :neutral
     end

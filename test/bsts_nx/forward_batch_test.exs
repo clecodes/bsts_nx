@@ -62,15 +62,32 @@ defmodule BstsNx.ForwardBatchTest do
     end)
   end
 
+  # Bit-identical on the BinaryBackend. A compiler fuses the batched and the
+  # per-sample programs differently, which can move the last bits.
+  defp assert_same_draws(actual, expected) do
+    if Nx.Defn.default_options()[:compiler] in [nil, Nx.Defn.Evaluator] do
+      assert actual == expected
+    else
+      assert Enum.map(actual, &length/1) == Enum.map(expected, &length/1)
+
+      for {a, e} <- Enum.zip(List.flatten(actual), List.flatten(expected)) do
+        assert_in_delta a, e, 1.0e-12 * max(abs(e), 1.0)
+      end
+    end
+  end
+
   describe "scalar batching" do
     for gap <- [0, 3], steps <- [1, 5], seed <- [1, 17, 99] do
       test "matches per-sample path gap=#{gap} steps=#{steps} seed=#{seed}" do
         samples = scalar_samples(7, unquote(seed))
         key = Nx.Random.key(unquote(seed))
 
-        assert Forward.scalar_trajectories_for_samples(samples, unquote(steps), key,
-                 gap_steps: unquote(gap)
-               ) == scalar_reference(samples, unquote(steps), key, unquote(gap))
+        assert_same_draws(
+          Forward.scalar_trajectories_for_samples(samples, unquote(steps), key,
+            gap_steps: unquote(gap)
+          ),
+          scalar_reference(samples, unquote(steps), key, unquote(gap))
+        )
       end
     end
 
@@ -88,8 +105,29 @@ defmodule BstsNx.ForwardBatchTest do
       samples = scalar_samples(5, 8)
       key = Nx.Random.key(8)
 
-      assert Forward.posterior_scalar_trajectories(samples, 4, key) ==
-               scalar_reference(samples, 4, key, 0)
+      assert_same_draws(
+        Forward.posterior_scalar_trajectories(samples, 4, key),
+        scalar_reference(samples, 4, key, 0)
+      )
+    end
+  end
+
+  test "matches the per-sample path across evaluator batch boundaries" do
+    samples = scalar_samples(35, 6)
+    key = Nx.Random.key(6)
+
+    assert_same_draws(
+      Forward.scalar_trajectories_for_samples(samples, 4, key),
+      scalar_reference(samples, 4, key, 0)
+    )
+  end
+
+  test "a NaN variance raises instead of producing a NaN forecast" do
+    [sample | rest] = scalar_samples(3, 9)
+    broken = %{sample | process_var: Nx.Constants.nan({:f, 64})}
+
+    assert_raise ArgumentError, ~r/process_var must be finite/, fn ->
+      Forward.scalar_trajectories_for_samples([broken | rest], 4, Nx.Random.key(9))
     end
   end
 
@@ -103,9 +141,12 @@ defmodule BstsNx.ForwardBatchTest do
         samples = structured_samples(6, unquote(seed))
         key = Nx.Random.key(unquote(seed))
 
-        assert Forward.structured_trajectories_for_samples(samples, f, h, key,
-                 gap_steps: unquote(gap)
-               ) == structured_reference(samples, f, h, key, unquote(gap))
+        assert_same_draws(
+          Forward.structured_trajectories_for_samples(samples, f, h, key,
+            gap_steps: unquote(gap)
+          ),
+          structured_reference(samples, f, h, key, unquote(gap))
+        )
       end
     end
 
@@ -117,8 +158,10 @@ defmodule BstsNx.ForwardBatchTest do
 
       assert Forward.structured_trajectories_for_samples(samples, f, [], key) == [[], [], []]
 
-      assert Forward.posterior_structured_trajectories(samples, %{f: f}, h, key) ==
-               structured_reference(samples, f, h, key, 0)
+      assert_same_draws(
+        Forward.posterior_structured_trajectories(samples, %{f: f}, h, key),
+        structured_reference(samples, f, h, key, 0)
+      )
     end
   end
 end

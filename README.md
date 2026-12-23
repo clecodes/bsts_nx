@@ -22,7 +22,7 @@ Add the dependency to your `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
+    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
@@ -49,7 +49,7 @@ For `Mix.install/2`, keep everything in a single call and avoid pinning an older
 
 ```elixir
 Mix.install([
-  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
+  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
 ])
 ```
 
@@ -229,6 +229,7 @@ dispatch input.
 
 ## Documentation
 
+- `docs/roadmap.md` for the complete product vision, architecture, and staged roadmap
 - `docs/overview.md` for a map of modules and workflows
 - `docs/getting-started.md` for an end-to-end starter walkthrough
 - `docs/core-modeling.md` for Kalman/smoother/Gibbs/model composition details
@@ -259,3 +260,7 @@ multivariate-observation support through structured MCMC and downstream APIs.
 The goal is not to outpace CRAN `bsts`/`CausalImpact` immediately, but to make
 causal impact and attribution usable inside Elixir systems while using R as a
 reference.
+
+The complete direction—including pluggable forecast providers, hybrid foundation-model
+forecasting, scenario-aware sports and specials, hierarchical panels, and decision risk—is
+specified in `docs/roadmap.md`.

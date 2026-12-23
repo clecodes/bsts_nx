@@ -334,5 +334,5 @@ draw-generation target must distinguish that quantity from future noisy
 measurements.
 
 For the other application wrappers, see
-[Forecasting and Applications](forecasting-and-applications.html). For the
-complete API surface, see [Module Reference](module-reference.html).
+[Forecasting and Applications](forecasting-and-applications.md). For the
+complete API surface, see [Module Reference](module-reference.md).

@@ -256,6 +256,7 @@ defmodule BstsNx.GibbsSampler do
     end
 
     t = length(observations)
+    width = Structured.retained_width(opts, t)
     h_vals = h_to_number_list(h, t)
 
     if length(h_vals) != t do
@@ -287,7 +288,8 @@ defmodule BstsNx.GibbsSampler do
         thin,
         num_samples,
         total_iters,
-        key
+        key,
+        width
       )
     else
       sample_general_stepwise(
@@ -306,7 +308,8 @@ defmodule BstsNx.GibbsSampler do
         burn_in,
         thin,
         total_iters,
-        key
+        key,
+        width
       )
     end
   end
@@ -327,15 +330,16 @@ defmodule BstsNx.GibbsSampler do
          burn_in,
          thin,
          total_iters,
-         key
+         key,
+         width
        ) do
     {_, _, samples_acc, _key_acc} =
       Enum.reduce(1..total_iters, {process_var_t, obs_var_t, [], key}, fn iter,
                                                                           {q_prev, r_prev, acc, k} ->
         {xs, ps} = KalmanFilter.filter_defn(obs_tensor, f_t, h_tensor, q_prev, r_prev, x0, p0)
 
-        {_smoothed_xs, _smoothed_ps, sampled_xs, new_key_smooth} =
-          BstsNx.Smoother.rts_and_simulate_defn(xs, ps, f_t, q_prev, k)
+        {sampled_xs, new_key_smooth} =
+          BstsNx.Smoother.simulate_from_filtered_defn(xs, ps, f_t, q_prev, k)
 
         process_ss = Residuals.process_sum_of_squares(sampled_xs, f_t)
         obs_ss = Residuals.obs_sum_of_squares(obs_tensor, sampled_xs, h_tensor, obs_present_mask)
@@ -352,8 +356,8 @@ defmodule BstsNx.GibbsSampler do
         acc2 =
           if iter > burn_in and rem(iter - burn_in, thin) == 0 do
             sample_map = %{
-              states: Structured.scalar_tensor_list(sampled_xs),
-              state_covs: Structured.scalar_tensor_list(ps),
+              states: Structured.last_time_slices(sampled_xs, width),
+              state_covs: Structured.last_time_slices(ps, width),
               process_var: q_sample,
               obs_var: r_sample
             }
@@ -370,10 +374,10 @@ defmodule BstsNx.GibbsSampler do
   end
 
   # Runs the whole scalar Gibbs chain inside a single compiled defn so the
-  # filter, smoother, simulation smoother and variance resampling execute as
+  # filter, simulation smoother and variance resampling execute as
   # one backend program with no per-iteration host round-trips.  Draws are
-  # bitwise-identical to the stepwise path for the same PRNG key because the
-  # same defn kernels are invoked in the same order.
+  # bitwise-identical to the stepwise path for the same PRNG key: both run the
+  # same recursions in the same order (see BstsNx.HostKernels).
   defp sample_general_fused(
          obs_tensor,
          h_tensor,
@@ -391,10 +395,10 @@ defmodule BstsNx.GibbsSampler do
          thin,
          num_samples,
          total_iters,
-         key
+         key,
+         width
        ) do
     f64 = {:f, 64}
-    t = Nx.axis_size(obs_tensor, 0)
 
     shape_qr =
       Nx.tensor([prior_shape + num_diffs / 2, prior_shape + t_steps / 2], type: f64)
@@ -416,8 +420,8 @@ defmodule BstsNx.GibbsSampler do
         obs_present_mask,
         loop_meta,
         key,
-        Nx.broadcast(zero, {num_samples, t}),
-        Nx.broadcast(zero, {num_samples, t}),
+        Nx.broadcast(zero, {num_samples, width}),
+        Nx.broadcast(zero, {num_samples, width}),
         Nx.broadcast(zero, {num_samples, 2})
       )
 
@@ -446,7 +450,9 @@ defmodule BstsNx.GibbsSampler do
   # shapes for Q and R.  Retained draws are written to the preallocated
   # accumulators: non-retained iterations overwrite the pending slot, which is
   # finalized by the next retained iteration (the final iteration is always
-  # retained because total_iters = burn_in + num_samples * thin).
+  # retained because total_iters = burn_in + num_samples * thin).  The width of
+  # the state and covariance accumulators sets how many trailing time steps
+  # each draw keeps.
   Nx.Defn.defn scalar_chain_defn(
                  obs,
                  h_vec,
@@ -465,6 +471,7 @@ defmodule BstsNx.GibbsSampler do
                  qr_acc0
                ) do
     t = Nx.axis_size(obs, 0)
+    width = Nx.axis_size(states_acc0, 1)
 
     {_, _, _, _, _, states_out, covs_out, qr_out, _, _, _, _, _, _, _, _, _} =
       while {iter = Nx.tensor(1, type: {:s, 64}), q = q0, r = r0, k = key,
@@ -474,8 +481,7 @@ defmodule BstsNx.GibbsSampler do
              meta = loop_meta},
             iter <= meta[2] do
         {xs, ps} = KalmanFilter.filter_defn_vec(obs_in, f_in, h_in, q, r, x0_in, p0_in)
-        {sxs, sps} = BstsNx.Smoother.rts_defn_impl(xs, ps, f_in, q)
-        {states_raw, k2} = BstsNx.Smoother.simulate_defn_impl(sxs, sps, xs, ps, f_in, q, k)
+        {states_raw, k2} = BstsNx.Smoother.simulate_from_filtered_defn_impl(xs, ps, f_in, q, k)
         states = Nx.as_type(states_raw, {:f, 64})
 
         prev = Nx.slice(states, [0], [t - 1])
@@ -501,10 +507,10 @@ defmodule BstsNx.GibbsSampler do
           Nx.logical_and(iter > meta[0], Nx.remainder(iter - meta[0], meta[1]) == 0)
           |> Nx.as_type({:s, 64})
 
-        states_acc = Nx.put_slice(states_acc, [kept, 0], Nx.new_axis(states, 0))
-
-        covs_acc =
-          Nx.put_slice(covs_acc, [kept, 0], Nx.new_axis(Nx.as_type(ps, {:f, 64}), 0))
+        kept_states = Nx.slice_along_axis(states, t - width, width, axis: 0)
+        kept_covs = ps |> Nx.slice_along_axis(t - width, width, axis: 0) |> Nx.as_type({:f, 64})
+        states_acc = Nx.put_slice(states_acc, [kept, 0], Nx.new_axis(kept_states, 0))
+        covs_acc = Nx.put_slice(covs_acc, [kept, 0], Nx.new_axis(kept_covs, 0))
 
         qr_acc = Nx.put_slice(qr_acc, [kept, 0], Nx.reshape(qr_draw, {1, 2}))
 
@@ -598,6 +604,7 @@ defmodule BstsNx.GibbsSampler do
     end
 
     t = length(observations)
+    width = Structured.retained_width(opts, t)
 
     state_dim = Nx.axis_size(spec.f, 0)
 
@@ -623,7 +630,8 @@ defmodule BstsNx.GibbsSampler do
           burn_in,
           thin,
           key,
-          total_iters
+          total_iters,
+          width
         )
 
       _ ->
@@ -637,7 +645,8 @@ defmodule BstsNx.GibbsSampler do
           thin,
           key,
           total_iters,
-          Keyword.get(opts, :fused, fused_default())
+          Keyword.get(opts, :fused, fused_default()),
+          width
         )
     end
   end

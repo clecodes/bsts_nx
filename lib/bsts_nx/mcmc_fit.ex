@@ -12,7 +12,7 @@ defmodule BstsNx.McmcFit do
   @type model :: :auto | :scalar | ModelSpec.t()
 
   @type t :: %__MODULE__{
-          observations: [float()],
+          observations: [float() | :nan],
           posterior_samples: [map()],
           method: method(),
           spec: ModelSpec.t() | nil
@@ -112,14 +112,14 @@ defmodule BstsNx.McmcFit do
 
   defp sampler_opts(opts, :scalar, burn_in, thin) do
     opts
-    |> Keyword.take([:seed, :key, :fused, :prior_shape, :prior_scale])
+    |> Keyword.take([:seed, :key, :fused, :retain, :prior_shape, :prior_scale])
     |> Keyword.put(:burn_in, burn_in)
     |> Keyword.put(:thin, thin)
   end
 
   defp sampler_opts(opts, :structured, burn_in, thin) do
     opts
-    |> Keyword.take([:seed, :key, :fused])
+    |> Keyword.take([:seed, :key, :fused, :retain])
     |> Keyword.put(:burn_in, burn_in)
     |> Keyword.put(:thin, thin)
   end

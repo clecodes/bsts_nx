@@ -110,7 +110,7 @@ defmodule BstsSite.Demos.Calibration do
   def code_snippet do
     ~S"""
     # Five planted cumulative lifts: 0 (a built-in placebo), +5, +10, +20, +40.
-    # Same 90-point series every time — only the planted effect changes.
+    # Same 90-point series every time, only the planted effect changes.
     for {lift, i} <- Enum.with_index([0, 5, 10, 20, 40]) do
       result =
         BstsNx.CausalImpact.estimate(observations_with(lift), {1, 70}, {71, 90},
@@ -128,7 +128,7 @@ defmodule BstsSite.Demos.Calibration do
       covered? = lift >= ci.lower and lift <= ci.upper
     end
 
-    # The library ships the same idea as an offline harness — structured
+    # The library ships the same idea as an offline harness, structured
     # models, hundreds of samples, no latency budget:
     # BstsNx.Validation.known_lift_injection(true_lift, spec, num_samples: 200)
     """
