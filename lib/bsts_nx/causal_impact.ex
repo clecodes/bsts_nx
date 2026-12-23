@@ -95,15 +95,13 @@ defmodule BstsNx.CausalImpact do
     %McmcFit{posterior_samples: pre_samples, method: :scalar, spec: nil} =
       McmcFit.run(period.pre_data, :scalar, fit_opts)
 
-    # Collect point effects and counterfactual predictions per sample by forward simulation
+    # Counterfactual predictions for all posterior samples in one batched pass
     {baselines, point_effects_list} =
-      simulate_effects(pre_samples, period.post_data, cf_base_key, fn sample, key ->
-        Forward.scalar_trajectory(
-          List.last(sample.states),
-          sample.process_var,
-          sample.obs_var,
+      simulate_effects(period.post_data, fn ->
+        Forward.scalar_trajectories_for_samples(
+          pre_samples,
           period.n_post,
-          key,
+          cf_base_key,
           gap_steps: period.gap_count
         )
       end)
@@ -170,14 +168,12 @@ defmodule BstsNx.CausalImpact do
     post_h = post_period_h(spec.h, period.post_start - 1, period.n_post, state_dim)
 
     {baselines, point_effects_list} =
-      simulate_effects(pre_samples, period.post_data, cf_base_key, fn sample, key ->
-        Forward.structured_trajectory(
-          List.last(sample.states),
+      simulate_effects(period.post_data, fn ->
+        Forward.structured_trajectories_for_samples(
+          pre_samples,
           spec.f,
           post_h,
-          sample.q_matrix,
-          sample.obs_var,
-          key,
+          cf_base_key,
           gap_steps: period.gap_count
         )
       end)
@@ -221,17 +217,9 @@ defmodule BstsNx.CausalImpact do
     }
   end
 
-  defp simulate_effects(samples, post_data, cf_base_key, counterfactual_fun) do
-    cf_keys = Nx.Random.split(cf_base_key, parts: length(samples))
-
-    samples
-    |> Enum.with_index()
-    |> Enum.map(fn {sample, idx} ->
-      cf = counterfactual_fun.(sample, split_key_at(cf_keys, idx))
-      point_effects = point_effects(post_data, cf)
-
-      {cf, point_effects}
-    end)
+  defp simulate_effects(post_data, counterfactuals_fun) do
+    counterfactuals_fun.()
+    |> Enum.map(fn cf -> {cf, point_effects(post_data, cf)} end)
     |> Enum.unzip()
   end
 
