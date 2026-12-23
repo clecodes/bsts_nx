@@ -11,6 +11,7 @@
 - Fixed an f32 precision round-trip in `Distributions.gamma_sample_defn/4` and `inv_gamma_sample_defn/4`: numeric (non-tensor) shape/scale parameters were truncated through an f32 tensor before the f64 cast, perturbing posterior parameters such as the structured sampler's observation-variance scale.
 - Fixed the cumulative-effect standard deviation of `CausalImpact.estimate_from_filter/3`, which paired the smoother gains with the earlier step's covariance instead of the later one and so was wrong away from steady state. The structured estimator already used the right formula; it now evaluates it in time linear, not cubic, in the intervention length.
 - Added `mix bench.gibbs_fusion` comparing stepwise vs fused Gibbs chains per backend.
+- `RollingBaseline.counterfactual/3` and structured `AnomalyDetector` scoring run one covariance recursion over the pooled posterior instead of one for every draw. Results agree to rounding for valid (non-negative) variances; the zero clamp and `1e-12` floor now apply to the draw-averaged variance rather than to each draw.
 - The scalar `sample_general/5` Gibbs path now uses the compiled scalar Kalman filter and smoother handoff while preserving f64 parity with the previous public behavior.
 - `BCT.ARForecaster.predict/2` draws all path noise in one vectorized call, with identical forecasts for the same key.
 - The project now targets Elixir 1.19 with Nx 0.12, plus optional EMLX 0.3 and EXLA 0.12 backend dependencies.
