@@ -272,4 +272,18 @@ defmodule BstsNx.SpotAttributorPosteriorTest do
       end
     end
   end
+
+  describe "credible-interval boundary safety" do
+    test "lift_lower <= lift_upper holds with few draws" do
+      obs = [110.0, 112.0, 108.0, 115.0, 109.0]
+      spots = [make_spot("s1", 0, 3), make_spot("s2", 3, 5)]
+      draws = generate_draws(100.0, 2.0, 5, 3, 7)
+
+      result = SpotAttributor.attribute_posterior(obs, spots, draws, 0.0)
+
+      Enum.each(result.attributions, fn attr ->
+        assert attr.lift_lower <= attr.lift_upper
+      end)
+    end
+  end
 end

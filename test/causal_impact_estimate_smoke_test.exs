@@ -66,4 +66,27 @@ defmodule BstsNxCausalImpactEstimateSmokeTest do
 
     assert run.() == run.()
   end
+
+  test "estimate/4 forwards scalar sampler prior options" do
+    assert_raise ArgumentError, ~r/prior_shape must be a positive number/, fn ->
+      CausalImpact.estimate([1.0, 2.0, 3.0, 4.0], {1, 2}, {3, 4},
+        num_samples: 1,
+        burn_in: 0,
+        prior_shape: 0,
+        fused: false,
+        seed: 42
+      )
+    end
+  end
+
+  test "estimate/4 validates scalar model parameters before downstream controls" do
+    assert_raise ArgumentError, ~r/process_var must be non-negative/, fn ->
+      CausalImpact.estimate([1.0, 2.0, 3.0, 4.0], {1, 2}, {3, 4},
+        num_samples: 1,
+        process_var: -1.0,
+        burn_in: -1,
+        seed: 42
+      )
+    end
+  end
 end

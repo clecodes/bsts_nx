@@ -169,7 +169,7 @@ defmodule BstsSite.Demos.Tv do
     end)
   end
 
-  defp clamp(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  defp clamp(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
@@ -186,7 +186,7 @@ defmodule BstsSite.Demos.Tv do
     prepared = BstsNx.Operational.prepare(spec, {1, 96}, {97, 144})
 
     # Re-run on every slider drag. Spot windows are 0-based, half-open,
-    # indexed within the 48-hour post period — and they may overlap.
+    # indexed within the 48-hour post period, and they may overlap.
     spots = [
       %{id: "Spot A", window_start: 6, window_end: 14},
       %{id: "Spot B", window_start: 18, window_end: 26},
@@ -195,7 +195,7 @@ defmodule BstsSite.Demos.Tv do
 
     result = BstsNx.Operational.run(prepared, observations, spots, return: :lists)
 
-    # Per-spot credit — Shapley-split wherever windows overlap.
+    # Per-spot credit: Shapley-split wherever windows overlap.
     result.attributions.attributions
     #=> [%{spot_id: "Spot A", lift: ..., lift_lower: ..., lift_upper: ...,
     #      p_positive: ...}, ...]

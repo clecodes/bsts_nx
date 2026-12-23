@@ -32,4 +32,22 @@ defmodule BstsNx.ForecasterModelSpecRegressionTest do
     assert length(forecast.lower) == 3
     assert length(forecast.upper) == 3
   end
+
+  test "a declared regressor may be constant during training" do
+    spec =
+      Components.compose_specs(
+        Components.local_level_spec(initial_state: 1.0),
+        Components.regression_spec(Nx.tensor(List.duplicate([2.0], 6)), mode: :spike_and_slab)
+      )
+
+    fit =
+      Forecaster.fit([1.0, 1.2, 0.9, 1.1, 1.0, 1.05], model_spec: spec, num_samples: 3, seed: 1)
+
+    assert fit.n_regression_dims == 1
+
+    forecast =
+      Forecaster.predict(fit, horizon: 2, future_regressors: Nx.tensor([[3.0], [4.0]]), seed: 1)
+
+    assert length(forecast.mean) == 2
+  end
 end

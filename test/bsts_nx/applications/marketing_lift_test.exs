@@ -24,10 +24,24 @@ defmodule BstsNx.Applications.MarketingLiftTest do
 
       assert result.campaign.name == "summer_email"
       assert result.effect.cumulative > 0
+
+      # Planted lift: post (~120) - pre (~100) over 10 post-period steps.
+      planted_cumulative = 20.0 * 10
+      cumulative_tolerance = max(abs(planted_cumulative) * 0.7, 1.0)
+      assert_in_delta result.effect.cumulative, planted_cumulative, cumulative_tolerance
+      # NaN guard
+      assert result.effect.cumulative == result.effect.cumulative
+
       assert is_float(result.effect.cumulative_sd)
       assert is_float(result.effect.cumulative_lower)
       assert is_float(result.effect.cumulative_upper)
+
       assert is_float(result.effect.relative)
+      planted_relative = planted_cumulative / (100.0 * 10)
+      relative_tolerance = max(abs(planted_relative) * 0.7, 1.0)
+      assert result.effect.relative > 0
+      assert_in_delta result.effect.relative, planted_relative, relative_tolerance
+
       assert is_boolean(result.significant?)
       assert result.baseline_mean > 0
       assert result.actual_mean > result.baseline_mean
@@ -50,6 +64,36 @@ defmodule BstsNx.Applications.MarketingLiftTest do
 
       # Effect should be near zero
       assert abs(result.effect.cumulative) < 200.0
+    end
+
+    test "drops the orphaned :n_samples passthrough option instead of crashing" do
+      :rand.seed(:exsss, {300, 301, 302})
+      pre = Enum.map(1..30, fn _ -> 100.0 + :rand.normal() * 5 end)
+      post = Enum.map(1..10, fn _ -> 120.0 + :rand.normal() * 5 end)
+      obs = pre ++ post
+
+      campaign = %{
+        name: "summer_email",
+        channel: :email,
+        start_index: 31,
+        end_index: 40,
+        baseline_start: 1,
+        baseline_end: 30
+      }
+
+      # :n_samples (as opposed to :num_samples) is not an accepted
+      # InterventionAnalysis.analyze/3 option; before plan 018 this raised
+      # ArgumentError "unknown option :n_samples" instead of being dropped.
+      result =
+        MarketingLift.measure_lift(obs, campaign,
+          n_samples: 5,
+          num_samples: 10,
+          burn_in: 5,
+          seed: 42
+        )
+
+      assert result.campaign.name == "summer_email"
+      assert is_float(result.effect.cumulative)
     end
   end
 
@@ -86,6 +130,15 @@ defmodule BstsNx.Applications.MarketingLiftTest do
 
       assert length(result.campaigns) == 2
       assert is_float(result.total_lift)
+
+      # Planted lift: campaign_a (115-100)*5 + campaign_b (110-100)*5.
+      planted_total_lift = (115.0 - 100.0) * 5 + (110.0 - 100.0) * 5
+      lift_tolerance = max(abs(planted_total_lift) * 0.7, 1.0)
+      assert result.total_lift > 0
+      assert_in_delta result.total_lift, planted_total_lift, lift_tolerance
+      # NaN guard
+      assert result.total_lift == result.total_lift
+
       assert is_float(result.total_lift_sd)
     end
 
@@ -134,6 +187,76 @@ defmodule BstsNx.Applications.MarketingLiftTest do
   end
 
   describe "measure_multi/3 with overlapping campaigns" do
+    test "handles overlapping campaigns with staggered baselines" do
+      :rand.seed(:exsss, {590, 591, 592})
+      baseline = Enum.map(1..20, fn _ -> 100.0 + :rand.normal() * 3 end)
+      campaign_period = Enum.map(1..20, fn _ -> 120.0 + :rand.normal() * 3 end)
+      obs = baseline ++ campaign_period
+
+      campaigns = [
+        %{
+          name: "podcast_a",
+          channel: :podcast,
+          start_index: 21,
+          end_index: 30,
+          baseline_start: 1,
+          baseline_end: 20
+        },
+        %{
+          name: "podcast_b",
+          channel: :podcast,
+          start_index: 24,
+          end_index: 34,
+          baseline_start: 1,
+          baseline_end: 23
+        }
+      ]
+
+      result =
+        MarketingLift.measure_multi(obs, campaigns, num_samples: 10, burn_in: 5, seed: 42)
+
+      assert Enum.map(result.campaigns, & &1.campaign.name) == ["podcast_a", "podcast_b"]
+      assert is_float(result.total_lift)
+      assert result.overlap_groups == [["podcast_a", "podcast_b"]]
+
+      Enum.each(result.campaigns, fn campaign_result ->
+        cumulative = campaign_result.effect.cumulative
+        assert is_float(cumulative)
+        assert cumulative == cumulative
+      end)
+    end
+
+    test "raises a clear error when a group has no valid shared baseline" do
+      obs = Enum.map(1..30, fn i -> 100.0 + i end)
+
+      campaigns = [
+        %{
+          name: "podcast_a",
+          channel: :podcast,
+          start_index: 10,
+          end_index: 15,
+          baseline_start: 12,
+          baseline_end: 14
+        },
+        %{
+          name: "podcast_b",
+          channel: :podcast,
+          start_index: 12,
+          end_index: 18,
+          baseline_start: 12,
+          baseline_end: 14
+        }
+      ]
+
+      assert_raise ArgumentError, ~r/no valid shared baseline/, fn ->
+        MarketingLift.measure_multi(obs, campaigns,
+          num_samples: 10,
+          burn_in: 5,
+          seed: 42
+        )
+      end
+    end
+
     test "uses Shapley allocation for overlapping campaigns" do
       :rand.seed(:exsss, {600, 601, 602})
       baseline = Enum.map(1..20, fn _ -> 100.0 + :rand.normal() * 3 end)

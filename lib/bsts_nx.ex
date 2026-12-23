@@ -14,8 +14,10 @@ defmodule BstsNx do
     * `BstsNx.KalmanFilter` — Linear Kalman filter with missing data support
     * `BstsNx.Smoother` — RTS smoother and Carter-Kohn simulation smoother
     * `BstsNx.GibbsSampler` — MCMC sampling for state-space models
+    * `BstsNx.Posterior` — Canonical traces, summaries, inclusion probabilities, and convergence
     * `BstsNx.CausalImpact` — Counterfactual-based causal inference
     * `BstsNx.Components` — Model building blocks (trend, seasonal, regression)
+    * `BstsNx.ObservationSchedule` — Explicit static or time-varying observation mappings
     * `BstsNx.Diagnostics` — MCMC convergence diagnostics (R-hat, ESS)
     * `BstsNx.Forecast` — Joint posterior draws, summaries, and risk operations
 
@@ -24,6 +26,7 @@ defmodule BstsNx do
   Domain-neutral interfaces:
 
     * `BstsNx.InterventionAnalysis` — Measure the causal effect of any intervention
+    * `BstsNx.CounterfactualStudy` — Explicit operational or Bayesian counterfactual execution
     * `BstsNx.Operational` — Forecast-first operational counterfactuals and attribution
     * `BstsNx.Forecaster` — Time series forecasting with credible intervals
     * `BstsNx.BCT.ARForecaster` — Phase A BCT-AR forecasting scaffold
@@ -45,7 +48,6 @@ defmodule BstsNx do
   If you are new to the project, read the guides in this order:
 
     * `overview` — module map + workflow selection
-    * `hex-publishing-checklist` — release quality gates and publish steps
     * `getting-started` — first end-to-end examples
     * `core-modeling` — Kalman/smoother/Gibbs/model composition
     * `causal-inference-and-attribution` — intervention and overlap attribution

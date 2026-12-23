@@ -15,7 +15,8 @@ mix compile           # Compile the library
 mix test              # Run full test suite (excludes @tag :slow by default)
 mix test path/to/test.exs           # Run a single test file
 mix test path/to/test.exs:42        # Run a specific test at line
-mix test --only external            # Run tests tagged @moduletag :external
+mix test --only slow                # Pure-Elixir statistical suite (nightly CI lane)
+mix test --only external            # Tests needing external runtimes (R/Python)
 mix test --include slow             # Include slow tests
 mix format            # Format all code
 mix format --check-formatted        # Check formatting without modifying

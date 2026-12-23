@@ -81,7 +81,9 @@ defmodule BstsNx.Applications.TVAttribution do
     * `:seasonality` - seasonal periods (e.g., 96 for 15-min data with daily cycle)
     * `:model_spec` - custom `%BstsNx.ModelSpec{}` (overrides `:seasonality`)
     * `:regressors` - a `{T, p}` Nx tensor of regressor values (e.g., weather,
-      competitor ad activity) to include as covariates in the baseline model
+      competitor ad activity) to include as covariates in the baseline model.
+      `T` must equal `length(observations)` (the full pre- **plus** post-period
+      series, not just the training window)
     * `:num_samples` - posterior MCMC draws (default: 200)
     * `:alpha` - significance level for CIs (default: 0.05)
     * `:seed` - PRNG seed
@@ -124,8 +126,10 @@ defmodule BstsNx.Applications.TVAttribution do
     * `:warm_start` - previous fit result for warm-starting
     * `:num_samples` - posterior draws (default: 200)
     * `:seed` - PRNG seed
-    * `:regressors` - a `{T, p}` Nx tensor of regressors for the training period.
-      Passed through to `RollingBaseline.fit_and_predict/3`.
+    * `:regressors` - a `{T, p}` Nx tensor covering the training period **plus the
+      post-period horizon** (`T = n_pre + horizon` rows; the first `n_pre` rows fit
+      the model, the remaining rows drive the counterfactual). Passed through to
+      `RollingBaseline.fit_and_predict/3`, which raises if `T` differs.
   """
   @spec rolling_baseline([number()], keyword()) ::
           {%{mean: [float()], variance: [float()], obs_variance: float()},

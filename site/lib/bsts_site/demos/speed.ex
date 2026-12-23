@@ -191,7 +191,7 @@ defmodule BstsSite.Demos.Speed do
     # One series, three estimators, one wall clock. 120 points,
     # planted +12/day step at day 81. :timer.tc returns microseconds.
 
-    # Lane 1 — Operational, timed end-to-end (prepare + run).
+    # Lane 1: Operational, timed end-to-end (prepare + run).
     # Forecast-first: the baseline never sees post-period outcomes.
     {op_us, op} =
       :timer.tc(fn ->
@@ -207,7 +207,7 @@ defmodule BstsSite.Demos.Speed do
         BstsNx.Operational.run(prepared, observations, [], return: :lists)
       end)
 
-    # Lane 2 — compiled filter + RTS smoother. Masks the window as NaN
+    # Lane 2: compiled filter + RTS smoother. Masks the window as NaN
     # and smooths; the baseline may use data after the window.
     {filt_us, filt} =
       :timer.tc(fn ->
@@ -218,7 +218,7 @@ defmodule BstsSite.Demos.Speed do
         )
       end)
 
-    # Lane 3 — scalar Gibbs sampler: the full posterior, at a price.
+    # Lane 3: scalar Gibbs sampler: the full posterior, at a price.
     {mcmc_us, mcmc} =
       :timer.tc(fn ->
         observations

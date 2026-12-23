@@ -63,7 +63,18 @@ defmodule BstsNx.RSidecar do
   The sidecar runs with an isolated R startup environment. Ambient `R_LIBS*`,
   `R_HOME`, `HOME`, and `PATH` are not inherited. If your R packages live
   outside system libraries, configure trusted paths with `BSTS_NX_R_LIBS_USER`
-  or `BSTS_NX_R_LIBS_SITE`.
+  or `BSTS_NX_R_LIBS_SITE`. If `Rscript` is not on the sidecar's trusted `PATH`,
+  set `BSTS_NX_RSCRIPT` to its full path. Only `LANG`, `LC_ALL`, and `LC_CTYPE`
+  are passed through from the ambient environment; every other variable the R
+  subprocess sees is built explicitly by this module (the report payload,
+  `PATH`, and the trusted `R_LIBS*` overrides above) — nothing else from the
+  calling process's environment reaches `Rscript`.
+
+  The R sidecar and parity test suites (`test/r_sidecar_test.exs`,
+  `test/r_parity_test.exs`) are gated separately: set
+  `BSTS_NX_ENABLE_R_SIDECAR=1` to run the sidecar-dependent tests, and
+  `BSTS_NX_R_PARITY_TOL` to override the default `0.02` relative-difference
+  tolerance used by the R-parity comparison.
   """
   @spec run_report(
           [number()],

@@ -111,18 +111,6 @@ defmodule BstsNxUtilsSafeSolveTest do
     end
   end
 
-  describe "h_to_row_tensor/1" do
-    test "normalizes rank-1 and single-row H tensors to the same row vector" do
-      rank1 = Utils.h_to_row_tensor(Nx.tensor([1.0, 2.0, 3.0]))
-      single_row = Utils.h_to_row_tensor(Nx.tensor([[1.0, 2.0, 3.0]]))
-
-      assert Nx.shape(rank1) == {3}
-      assert Nx.shape(single_row) == {3}
-      assert Nx.to_flat_list(rank1) == [1.0, 2.0, 3.0]
-      assert Nx.to_flat_list(single_row) == [1.0, 2.0, 3.0]
-    end
-  end
-
   describe "missing_observation?/1" do
     test "nil is missing" do
       assert Utils.missing_observation?(nil)

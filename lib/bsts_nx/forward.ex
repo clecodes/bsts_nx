@@ -10,7 +10,7 @@ defmodule BstsNx.Forward do
 
   import Nx.Defn
 
-  alias BstsNx.Utils
+  alias BstsNx.{ObservationSchedule, Utils}
 
   @type sample :: map()
 
@@ -79,23 +79,35 @@ defmodule BstsNx.Forward do
   @doc """
   Simulates a structured state-space observation trajectory.
 
-  `h_steps` may be a list of observation rows or a stacked tensor whose first
-  axis is time. Each returned value corresponds to one post-period H row.
+  `h_steps` may be an explicit finite `BstsNx.ObservationSchedule`, a list of
+  observation rows, or a stacked tensor whose first axis is time. Each returned
+  value corresponds to one post-period H row.
   """
   @spec structured_trajectory(
           Nx.t(),
           Nx.t(),
-          [Nx.t()] | Nx.t(),
+          [Nx.t()] | Nx.t() | ObservationSchedule.t(),
           Nx.t(),
           number() | Nx.t(),
           Nx.t(),
           keyword()
         ) ::
           [float()]
-  def structured_trajectory(final_state, f, h_steps, q_matrix, obs_var, key, opts \\ []) do
+  def structured_trajectory(final_state, f, h_steps, q_matrix, obs_var, key, opts \\ [])
+
+  def structured_trajectory(_final_state, _f, [], _q_matrix, _obs_var, _key, _opts), do: []
+
+  def structured_trajectory(final_state, f, h_steps, q_matrix, obs_var, key, opts) do
     gap_steps = non_negative_integer!(Keyword.get(opts, :gap_steps, 0), :gap_steps)
-    h_tensor = h_steps_tensor(h_steps)
-    n_steps = Nx.axis_size(h_tensor, 0)
+
+    schedule = ObservationSchedule.from_forward(h_steps)
+    n_steps = ObservationSchedule.steps(schedule)
+
+    h_tensor =
+      schedule
+      |> ObservationSchedule.tensor(n_steps)
+      |> Nx.squeeze(axes: [1])
+      |> Nx.as_type({:f, 64})
 
     if n_steps == 0 do
       []
@@ -148,11 +160,18 @@ defmodule BstsNx.Forward do
   @doc """
   Simulates structured forecast trajectories for all posterior samples.
   """
-  @spec posterior_structured_trajectories([sample()], map(), [Nx.t()] | Nx.t(), Nx.t()) :: [
-          [float()]
-        ]
+  @spec posterior_structured_trajectories(
+          [sample()],
+          map(),
+          [Nx.t()] | Nx.t() | ObservationSchedule.t(),
+          Nx.t()
+        ) :: [[float()]]
+  def posterior_structured_trajectories(samples, _spec, [], _base_key) do
+    List.duplicate([], length(samples))
+  end
+
   def posterior_structured_trajectories(samples, spec, h_steps, base_key) do
-    h_tensor = h_steps_tensor(h_steps)
+    schedule = ObservationSchedule.from_forward(h_steps)
     sample_keys = Nx.Random.split(base_key, parts: length(samples))
 
     samples
@@ -161,7 +180,7 @@ defmodule BstsNx.Forward do
       structured_trajectory(
         List.last(sample.states),
         spec.f,
-        h_tensor,
+        schedule,
         Map.fetch!(sample, :q_matrix),
         Map.fetch!(sample, :obs_var),
         Utils.split_key_at(sample_keys, idx)
@@ -205,8 +224,14 @@ defmodule BstsNx.Forward do
   `baseline_moments_from_samples/3`, which retains terminal covariance and
   reports observation noise separately.
   """
-  @spec structured_moments_from_samples([sample()], map(), [Nx.t()] | Nx.t()) ::
+  @spec structured_moments_from_samples(
+          [sample()],
+          map(),
+          [Nx.t()] | Nx.t() | ObservationSchedule.t()
+        ) ::
           {[float()], [float()]}
+  def structured_moments_from_samples(_samples, _spec, []), do: {[], []}
+
   def structured_moments_from_samples(samples, spec, h_steps) do
     h_tensor = h_steps_tensor(h_steps)
 
@@ -245,7 +270,11 @@ defmodule BstsNx.Forward do
 
   Empty future rows return an empty baseline. Nonempty rows require samples.
   """
-  @spec baseline_moments_from_samples([sample()], map(), [Nx.t()] | Nx.t()) :: %{
+  @spec baseline_moments_from_samples(
+          [sample()],
+          map(),
+          [Nx.t()] | Nx.t() | ObservationSchedule.t()
+        ) :: %{
           mean: [float()],
           variance: [float()],
           obs_variance: float()
@@ -465,35 +494,14 @@ defmodule BstsNx.Forward do
 
   defp h_steps_tensor([]), do: Nx.tensor([], type: {:f, 64}) |> Nx.reshape({0, 0})
 
-  defp h_steps_tensor(h_steps) when is_list(h_steps) do
-    h_steps
-    |> Enum.map(&Utils.h_to_row_tensor/1)
-    |> Nx.stack()
+  defp h_steps_tensor(h_steps) do
+    schedule = ObservationSchedule.from_forward(h_steps)
+    n_steps = ObservationSchedule.steps(schedule)
+
+    schedule
+    |> ObservationSchedule.tensor(n_steps)
+    |> Nx.squeeze(axes: [1])
     |> Nx.as_type({:f, 64})
-  end
-
-  defp h_steps_tensor(%Nx.Tensor{} = h_steps) do
-    h =
-      case Nx.rank(h_steps) do
-        1 ->
-          Nx.new_axis(h_steps, 0)
-
-        2 ->
-          h_steps
-
-        3 ->
-          if Nx.axis_size(h_steps, 1) == 1 do
-            Nx.squeeze(h_steps, axes: [1])
-          else
-            raise ArgumentError,
-                  "h_steps rank-3 tensor must have shape {steps, 1, state_dim}, got #{inspect(Nx.shape(h_steps))}"
-          end
-
-        rank ->
-          raise ArgumentError, "h_steps must be rank 1, 2, or 3, got rank #{rank}"
-      end
-
-    Nx.as_type(h, {:f, 64})
   end
 
   defp aggregate_prediction_moments([]), do: {[], []}

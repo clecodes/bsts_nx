@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+      - execute-plans
   pull_request:
   workflow_dispatch:
     inputs:
@@ -13,18 +14,16 @@ on:
         required: false
         default: false
         type: boolean
+  schedule:
+    - cron: "17 6 * * *" # nightly, 06:17 UTC
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    name: Test (Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }})
+    name: Test (Elixir 1.19 / OTP 28)
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - elixir: "1.19"
-            otp: "28"
 
     env:
       MIX_ENV: test
@@ -36,7 +35,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -48,18 +47,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libopenblas0 python3-numpy
 
       - name: Setup Elixir + OTP
-        uses: erlef/setup-beam@v1
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          elixir-version: ${{ matrix.elixir }}
-          otp-version: ${{ matrix.otp }}
+          version-file: .tool-versions
+          version-type: strict
 
-      - name: Cache deps
-        uses: actions/cache@v4
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: deps
-          key: ${{ runner.os }}-mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('**/mix.lock') }}
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-1.19-28-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-${{ matrix.elixir }}-${{ matrix.otp }}-
+            ${{ runner.os }}-mix-1.19-28-
 
       - name: Install Hex/Rebar
         run: |
@@ -85,7 +86,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -95,15 +96,17 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libopenblas0
 
       - name: Setup Elixir + OTP
-        uses: erlef/setup-beam@v1
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          elixir-version: "1.19"
-          otp-version: "28"
+          version-file: .tool-versions
+          version-type: strict
 
-      - name: Cache deps
-        uses: actions/cache@v4
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: deps
+          path: |
+            deps
+            _build
           key: ${{ runner.os }}-mix-exla-1.19-28-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-exla-1.19-28-
@@ -117,7 +120,7 @@ jobs:
         run: mix deps.get
 
       - name: Compile
-        run: mix compile
+        run: mix compile --warnings-as-errors
 
       - name: Run EXLA smoke tests
         run: mix test test/structured_performance_smoke_test.exs test/utils_safe_solve_test.exs
@@ -131,20 +134,22 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Setup Elixir + OTP
-        uses: erlef/setup-beam@v1
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          elixir-version: "1.19"
-          otp-version: "28"
+          version-file: .tool-versions
+          version-type: strict
 
-      - name: Cache deps
-        uses: actions/cache@v4
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: deps
+          path: |
+            deps
+            _build
           key: ${{ runner.os }}-mix-quality-1.19-28-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-quality-1.19-28-
@@ -163,6 +168,112 @@ jobs:
       - name: Build docs
         run: mix docs
 
+  site:
+    name: Site (Elixir 1.19 / OTP 28)
+    runs-on: ubuntu-latest
+
+    env:
+      MIX_ENV: test
+
+    defaults:
+      run:
+        working-directory: site
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Elixir + OTP
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Cache site deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            site/deps
+            site/_build
+          key: ${{ runner.os }}-mix-site-1.19-28-${{ hashFiles('site/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-site-1.19-28-
+
+      - name: Install Hex/Rebar
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Compile
+        run: mix compile --warnings-as-errors
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Run tests
+        run: mix test
+
+  slow_statistical:
+    name: Nightly statistical suite (Elixir 1.19 / OTP 28)
+    runs-on: ubuntu-latest
+    # Measured locally: 378s (~6.3 min) wall time for `mix test --only slow`.
+    # 30 min gives ~4.7x headroom over that plus setup/compile overhead on
+    # (typically slower) CI hardware.
+    timeout-minutes: 30
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+
+    env:
+      MIX_ENV: test
+      # Same rationale as the `test` job: MLX on Linux CPU aborts the VM on
+      # some of these MCMC-heavy statistical suites, so pin to BinaryBackend.
+      BSTS_NX_TEST_BACKEND: native
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # See the test job: emlx still starts as an application even when the
+      # suite runs on the BinaryBackend, and its NIF needs OpenBLAS to load.
+      - name: Install EMLX runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y libopenblas0
+
+      - name: Setup Elixir + OTP
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-slow-1.19-28-${{ hashFiles('**/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-slow-1.19-28-
+
+      - name: Install Hex/Rebar
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+
+      - name: Fetch dependencies
+        run: mix deps.get
+
+      - name: Compile
+        run: mix compile --warnings-as-errors
+
+      - name: Run slow statistical tests
+        run: mix test --only slow
+
   r_parity:
     name: R parity (Elixir 1.19 / OTP 28)
     runs-on: ubuntu-latest
@@ -175,18 +286,18 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Setup Elixir + OTP
-        uses: erlef/setup-beam@v1
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          elixir-version: "1.19"
-          otp-version: "28"
+          version-file: .tool-versions
+          version-type: strict
 
       - name: Setup R
-        uses: r-lib/actions/setup-r@v2
+        uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2.12.1
         with:
           r-version: "release"
 
@@ -194,10 +305,12 @@ jobs:
         run: |
           Rscript -e "install.packages('bsts', repos = 'https://cloud.r-project.org')"
 
-      - name: Cache deps
-        uses: actions/cache@v4
+      - name: Cache deps and build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: deps
+          path: |
+            deps
+            _build
           key: ${{ runner.os }}-mix-r-parity-1.19-28-${{ hashFiles('**/mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-r-parity-1.19-28-

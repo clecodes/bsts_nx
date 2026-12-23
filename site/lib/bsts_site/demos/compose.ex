@@ -9,6 +9,7 @@ defmodule BstsSite.Demos.Compose do
   """
 
   alias BstsNx.Components
+  alias BstsSite.Demos.Timing
 
   @trend_choices [:local_level, :local_linear_trend]
   @seasonal_choices [:none, 4, 7]
@@ -85,7 +86,7 @@ defmodule BstsSite.Demos.Compose do
       h_steps: if(is_list(spec.h), do: length(spec.h)),
       execution: %{
         method_used: :compose_specs,
-        elapsed_ms: max(Float.round(elapsed_us / 1000, 1), 0.1)
+        elapsed_ms: Timing.elapsed_ms(elapsed_us)
       }
     }
   end

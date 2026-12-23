@@ -4,13 +4,15 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
   The MCMC runs for real in a `start_async` (guarded by the Limiter), then
   the finished chains are replayed a few iterations per tick so visitors see
-  the trace grow and R-hat settle; exactly as the draws happened, at a pace
+  the trace grow and R-hat settle, exactly as the draws happened, at a pace
   a human can follow. The caption says so.
   """
   use BstsSiteWeb, :live_view
 
+  import BstsSite.Format
+
   alias BstsSite.Demos.Gibbs
-  alias BstsSiteWeb.Format
+  alias BstsSiteWeb.AsyncDemo
 
   @reveal_per_tick 3
   @tick_ms 100
@@ -21,14 +23,26 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
      socket
      |> assign(page_title: "Honest about the unknown")
      |> assign(scenario: Gibbs.scenario())
-     |> assign(run: nil, running: false, busy: false, error: nil, replaying: false)
-     |> assign(shown: 0, r_hat_shown: :nan, revealed: false)}
+     |> assign(run: nil, running: false, busy: false, error: false, replaying: false)
+     |> assign(shown: 0, r_hat_shown: :nan, revealed: false)
+     |> AsyncDemo.open_with_default(:gibbs_run,
+       key: :sample,
+       work: &default_fit/0,
+       apply_cached: fn socket, run ->
+         # A cached run opens finished; "run it again" replays it draw by draw.
+         assign(socket,
+           run: run,
+           shown: run.total,
+           r_hat_shown: Gibbs.r_hat_prefix(run.obs_var_traces, run.total)
+         )
+       end
+     )}
   end
 
-  @impl true
-  def handle_event("run", _params, %{assigns: %{running: true}} = socket),
-    do: {:noreply, socket}
+  @doc "The default run every visitor opens on (also primed at boot)."
+  def default_fit, do: Gibbs.sample(Gibbs.scenario().observations)
 
+  @impl true
   def handle_event("run", _params, %{assigns: %{replaying: true}} = socket),
     do: {:noreply, socket}
 
@@ -37,57 +51,30 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
     socket =
       assign(socket,
-        running: true,
-        busy: false,
-        error: nil,
         run: nil,
         shown: 0,
         r_hat_shown: :nan,
         revealed: false
       )
 
-    {:noreply,
-     start_async(socket, :sample, fn ->
-       case BstsSite.Demos.Limiter.run(fn -> Gibbs.sample(observations) end) do
-         {:ok, result} -> result
-         :busy -> :busy
-       end
-     end)}
+    {:noreply, AsyncDemo.run_guarded(socket, :sample, fn -> Gibbs.sample(observations) end)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
     {:noreply, assign(socket, revealed: true)}
   end
 
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
   @impl true
-  def handle_async(:sample, {:ok, :busy}, socket) do
-    {:noreply, assign(socket, running: false, busy: true, error: nil)}
-  end
-
-  def handle_async(:sample, {:ok, run}, socket) do
-    Process.send_after(self(), :tick, @tick_ms)
-
+  def handle_async(:sample, outcome, socket) do
     {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: nil,
-       run: run,
-       replaying: true,
-       shown: 0
-     )}
-  end
-
-  def handle_async(:sample, {:exit, reason}, socket) do
-    require Logger
-    Logger.error("GibbsLive async :sample crashed: #{inspect(reason)}")
-
-    {:noreply,
-     assign(socket,
-       running: false,
-       busy: false,
-       error: "The sampler failed. Please try again.",
-       run: nil
+     AsyncDemo.handle_result(socket, outcome,
+       page: __MODULE__,
+       apply_result: fn socket, run ->
+         Process.send_after(self(), :tick, @tick_ms)
+         assign(socket, run: run, replaying: true, shown: 0)
+       end
      )}
   end
 
@@ -115,7 +102,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
       <div class="mx-auto max-w-4xl">
         <.section_heading level={1} eyebrow="Engine · chapter 4" title="Honest about the unknown">
           The filter and smoother chapters assumed we knew how noisy the world is.
-          Real data doesn't come with its variances printed on the label; how much
+          Real data doesn't come with its variances printed on the label. How much
           the level truly drifts, and how much is just measurement noise, are exactly
           the things you don't know. This chapter runs the machinery that learns them:
           a Gibbs sampler, alternating between two easy questions because it can't
@@ -125,7 +112,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
         <.figure
           no="1"
-          caption={"#{@scenario.n} simulated observations: a level that drifts as a random walk, seen through observation noise; the sampler is told neither variance."}
+          caption={"#{@scenario.n} simulated observations: a level that drifts as a random walk, seen through observation noise. The sampler is told neither variance."}
         >
           <:legend>
             <.swatch color={:ink} label="observed" />
@@ -145,12 +132,12 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             The sampler can't estimate the level path and the variances at once, so it
             alternates. <strong>Draw states given variances:</strong>
             hold both variances
-            fixed and draw one plausible level path through the data; the simulation
-            smoother from the previous chapter, hindsight with luck thrown in.
+            fixed and draw one plausible level path through the data (the simulation
+            smoother from the previous chapter, hindsight with luck thrown in).
             <strong>Draw variances given states:</strong>
             hold that path fixed, and each
-            variance becomes a textbook update; draw those too. Repeat. The draws never
-            settle on one answer; they wander around it, and after enough round trips
+            variance becomes a textbook update. Draw those too. Repeat. The draws never
+            settle on one answer. They wander around it, and after enough round trips
             that wandering <em>is</em>
             the posterior distribution.
           </p>
@@ -161,7 +148,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             each chain: while the
             chains disagree about where they live it sits above 1, and when they become
             indistinguishable it settles to 1.0. Convention says distrust anything above
-            1.05. A healthy trace looks like a hairy caterpillar; rapid wiggle around a
+            1.05. A healthy trace looks like a hairy caterpillar: rapid wiggle around a
             stable center, no drift, no chain off on its own.
           </p>
         </div>
@@ -174,7 +161,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             disabled={@running or @replaying}
             class="btn btn-primary font-data"
           >
-            {if @run || @running, do: "Run it again; same seed, same chains", else: "Watch it think"}
+            {if @run || @running, do: "Run it again (same seed, same chains)", else: "Watch it think"}
           </button>
           <span
             :if={@running}
@@ -203,11 +190,10 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           :if={@error}
           class="mt-4"
           role="alert"
+          aria-live="polite"
           tone={:warning}
-          verdict={@error}
-        >
-          <p>The failure was logged so it can be investigated.</p>
-        </.verdict_card>
+          verdict="This computation failed on our end and has been logged. Reload to try again."
+        />
 
         <section :if={@run}>
           <div class="mt-6 flex flex-wrap items-center gap-3 font-data text-xs text-(--color-ink-soft)">
@@ -223,13 +209,13 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
           <.figure
             no="2"
-            caption={"The observation-variance draw per iteration, one line per chain; replaying the #{Gibbs.num_chains()} chains exactly as they were drawn; total compute: #{@run.elapsed_ms} ms on this server."}
+            caption={"The observation-variance draw per iteration, one line per chain, replaying the #{Gibbs.num_chains()} chains exactly as they were drawn. Total compute: #{@run.elapsed_ms} ms on this server."}
             execution={@run.execution}
           >
             <:legend>
               <.swatch
                 color={:model}
-                label={"σ²_obs draws; one line per chain (#{Gibbs.num_chains()} shades)"}
+                label={"σ²_obs draws, one line per chain (#{Gibbs.num_chains()} shades)"}
               />
             </:legend>
             <.line_figure
@@ -245,8 +231,8 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           </.figure>
 
           <div :if={!@replaying} class="report-prose text-sm text-(--color-ink-soft)">
-            The {Gibbs.burn_in()} burn-in iterations per chain; the walk in from the
-            wrong starting guesses; were discarded before you saw anything, as is
+            The {Gibbs.burn_in()} burn-in iterations per chain (the walk in from the
+            wrong starting guesses) were discarded before you saw anything, as is
             standard. What remains is the sampler's actual answer: not two numbers,
             but two piles of draws.
           </div>
@@ -333,19 +319,19 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             eyebrow="The state-draw step"
             title="The power of hindsight"
           >
-            Each iteration begins by drawing a plausible level path through the data; that's the simulation smoother from the previous chapter.
+            Each iteration begins by drawing a plausible level path through the data. That's the simulation smoother from the previous chapter.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/diagnostics"}
             eyebrow="When to distrust a result"
             title="Break your own results"
           >
-            R-hat and ESS caught this chain converging; the diagnostics page attacks the
-            finished fit five more ways; prediction-error, coverage, residual, placebo,
+            R-hat and ESS caught this chain converging. The diagnostics page attacks the
+            finished fit five more ways: prediction-error, coverage, residual, placebo,
             and stability checks.
           </.cross_link>
           <.cross_link navigate={~p"/speed"} eyebrow="What sampling costs" title="The speed ledger">
-            The run you just watched reports its own wall-clock time; the speed page
+            The run you just watched reports its own wall-clock time. The speed page
             measures every path in the library the same way.
           </.cross_link>
         </div>
@@ -381,21 +367,21 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
       else: "border-(--color-warning) text-(--color-warning)"
   end
 
-  defp rhat_note(:nan, _shown, _total), do: "warming up; too few draws to compare chains"
+  defp rhat_note(:nan, _shown, _total), do: "warming up, too few draws to compare chains"
 
   defp rhat_note(r_hat, shown, total) do
     cond do
-      converged?(r_hat) and shown >= total -> "below 1.05; the chains agree"
-      converged?(r_hat) -> "below 1.05; converging"
-      true -> "above 1.05; the chains still disagree"
+      converged?(r_hat) and shown >= total -> "below 1.05, the chains agree"
+      converged?(r_hat) -> "below 1.05, converging"
+      true -> "above 1.05, the chains still disagree"
     end
   end
 
   defp verdict_line(r_hat) do
     if converged?(r_hat) do
-      "The chains agree; and the answer is a distribution, not a number."
+      "The chains agree, and the answer is a distribution, not a number."
     else
-      "The chains haven't fully agreed; treat these intervals with suspicion."
+      "The chains haven't fully agreed. Treat these intervals with suspicion."
     end
   end
 
@@ -405,12 +391,12 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
     case {obs_in, process_in} do
       {true, true} ->
-        "Both planted variances sit inside the sampler's 95% intervals; recovered, " <>
+        "Both planted variances sit inside the sampler's 95% intervals. Recovered, " <>
           "with the level-drift variance the harder of the two."
 
       {true, false} ->
         "The observation variance was recovered; the planted level-drift variance " <>
-          "fell outside its 95% interval this run; separating drift from noise in " <>
+          "fell outside its 95% interval this run. Separating drift from noise in " <>
           "#{length(hd(run.obs_var_traces))} draws per chain is genuinely hard."
 
       {false, true} ->
@@ -419,7 +405,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           "long run, not every draw."
 
       {false, false} ->
-        "Neither planted variance landed inside its 95% interval this run; that " <>
+        "Neither planted variance landed inside its 95% interval this run. That " <>
           "should be rare. See the calibration page for how often it happens."
     end
   end
@@ -431,7 +417,4 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
   defp fmt_ess(:nan), do: "n/a"
   defp fmt_ess(v), do: Integer.to_string(v)
-
-  defp fmt1(v), do: Format.decimal1(v)
-  defp fmt2(v), do: Format.decimal2(v)
 end

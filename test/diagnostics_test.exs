@@ -2,8 +2,6 @@ defmodule BstsNxDiagnosticsTest do
   use ExUnit.Case
   alias BstsNx.Diagnostics
 
-  @moduletag :external
-
   test "r_hat and effective_sample_size compute statistics on multiple chains" do
     # Create fake chains of scalar values
     chains = [

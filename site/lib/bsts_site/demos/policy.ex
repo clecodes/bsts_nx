@@ -64,6 +64,7 @@ defmodule BstsSite.Demos.Policy do
       pre_period: {1, @pre_end},
       post_period: {@pre_end + 1, @total},
       truth: %{
+        baseline: @baseline,
         change_per_month: reduction * 1.0,
         cumulative_change: Enum.sum(effects),
         post_months: @post_months
@@ -132,7 +133,7 @@ defmodule BstsSite.Demos.Policy do
     end)
   end
 
-  def clamp(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  def clamp(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do

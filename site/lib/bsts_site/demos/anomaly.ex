@@ -16,6 +16,7 @@ defmodule BstsSite.Demos.Anomaly do
 
   alias BstsNx.Applications.AnomalyDetector
   alias BstsSite.Demos.Scenarios
+  alias BstsSite.Demos.Timing
 
   @history_hours 120
   @window_hours 36
@@ -102,7 +103,7 @@ defmodule BstsSite.Demos.Anomaly do
       summary: summary,
       execution: %{
         method_used: detector.method,
-        elapsed_ms: Float.round((t2 - t0) / 1000, 2),
+        elapsed_ms: Timing.elapsed_ms(t2 - t0),
         fit_ms: Float.round((t1 - t0) / 1000, 2),
         score_ms: Float.round((t2 - t1) / 1000, 2)
       }
@@ -173,7 +174,7 @@ defmodule BstsSite.Demos.Anomaly do
 
   def clamp_alpha(_), do: @default_alpha
 
-  defp clamp_int(value, range), do: BstsSite.Demos.Params.clamp(value, range)
+  defp clamp_int(value, range), do: BstsSite.Demos.Params.clamp_int(value, range)
 
   @doc "The code this demo runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
@@ -181,7 +182,7 @@ defmodule BstsSite.Demos.Anomaly do
     # Fit the streaming baseline on 120 hours of normal latency.
     detector =
       BstsNx.Applications.AnomalyDetector.fit(history,
-        method: :filter,   # scalar Kalman lane — no MCMC anywhere
+        method: :filter,   # scalar Kalman lane, no MCMC anywhere
         alpha: 0.05,       # flag when |z| > 1.96 (two-tailed)
         q: 0.09,           # how fast the true level may drift, per hour
         r: 16.0            # observation noise variance (sd 4 ms)
@@ -191,7 +192,7 @@ defmodule BstsSite.Demos.Anomaly do
     scores = BstsNx.Applications.AnomalyDetector.score(detector, window)
 
     # Each score is the filter's one-step prediction error, scaled by
-    # the sd the filter itself reports — a calibrated z-score.
+    # the sd the filter itself reports, a calibrated z-score.
     Enum.at(scores, 8)
     #=> %{value: 150.7, predicted: 120.8, predicted_sd: 4.2, residual: 29.9,
     #     z_score: 7.2, p_value: 0.0, anomaly?: true, severity: :critical}

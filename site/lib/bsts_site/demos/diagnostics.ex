@@ -10,7 +10,7 @@ defmodule BstsSite.Demos.Diagnostics do
   Limiter in a `start_async`. Everything is seeded.
   """
 
-  alias BstsNx.{CausalImpact, Execution, GibbsSampler, Validation}
+  alias BstsNx.{CausalImpact, Execution, GibbsSampler, Posterior, Validation}
   alias BstsSite.Demos.Scenarios
 
   @total 130
@@ -142,7 +142,7 @@ defmodule BstsSite.Demos.Diagnostics do
 
     baseline_t = Nx.mean(states_t, axes: [0])
     state_vars_t = Nx.variance(states_t, axes: [0], ddof: 1)
-    obs_var = samples |> Enum.map(&Nx.to_number(&1.obs_var)) |> average()
+    obs_var = samples |> Posterior.interpret() |> then(& &1.summaries.obs_var.mean)
 
     actual_t = Nx.tensor(pre, type: {:f, 64})
     pre_idx = Enum.to_list(0..(@n_pre - 1))
@@ -262,8 +262,6 @@ defmodule BstsSite.Demos.Diagnostics do
     }
   end
 
-  defp average(values), do: Enum.sum(values) / length(values)
-
   @doc "The code this page runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
     ~S"""
@@ -279,6 +277,9 @@ defmodule BstsSite.Demos.Diagnostics do
       BstsNx.GibbsSampler.sample(pre_data, 50, hd(pre_data), 1.0, 0.01, 4.0,
         burn_in: 25, seed: 1011, prior_shape: 2.0, prior_scale: 0.1)
 
+    posterior = BstsNx.Posterior.interpret(samples)
+    obs_var = posterior.summaries.obs_var.mean
+
     alias BstsNx.Validation
 
     evaluation =
@@ -287,7 +288,7 @@ defmodule BstsSite.Demos.Diagnostics do
         baseline: baseline_t,
         indices: pre_idx,
         coverage: %{state_variances: state_vars_t, obs_variance: obs_var},
-        # both callbacks re-fit the model — a fake window, a nudged window
+        # both callbacks re-fit the model: a fake window, a nudged window
         placebo: %{sessions: obs, on_air_indices: on_air, estimate_fn: &placebo_fit/2},
         effect_stability: %{
           main_lift: main_rate,

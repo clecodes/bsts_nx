@@ -6,13 +6,14 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   """
   use BstsSiteWeb, :live_view
 
-  alias BstsSiteWeb.Format
+  import BstsSite.Format
 
   alias BstsSite.Demos.Hindsight
+  alias BstsSite.Demos.DefaultCache
 
   @impl true
   def mount(_params, _session, socket) do
-    prepared = Hindsight.prepare()
+    prepared = DefaultCache.get(:smoother, fn -> Hindsight.prepare() end)
 
     {:ok,
      socket
@@ -60,10 +61,10 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
           title="The power of hindsight"
         >
           This is the same wandering level you tuned in chapter 2, with the true Q and R.
-          The filter's estimate at step 40 used only steps 1–40; it couldn't know the
-          future. But the series is over now; we do know it. The Rauch–Tung–Striebel
+          The filter's estimate at step 40 used only steps 1–40. It couldn't know the
+          future. But the series is over now, and we do know it. The Rauch–Tung–Striebel
           smoother walks backwards through the filter's output, revising every estimate
-          in light of everything that came after. Same data, same model; strictly less
+          in light of everything that came after. Same data, same model: strictly less
           uncertainty.
         </.section_heading>
 
@@ -82,7 +83,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
               for="smoothed-toggle"
               class="font-data text-xs uppercase tracking-wider text-(--color-ink-soft)"
             >
-              Turn on hindsight; overlay the RTS smoother
+              Turn on hindsight: overlay the RTS smoother
             </label>
           </form>
 
@@ -129,9 +130,9 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
             verdict={"Hindsight shrinks the model's own uncertainty by #{fmt1(sd_cut_pct(@prepared))}%."}
             tone={:neutral}
           >
-            No new data, no new model; the smoother just refuses to pretend it doesn't
+            No new data, no new model. The smoother just refuses to pretend it doesn't
             know the future. Each thin blue line is one complete history drawn from the
-            posterior; the smoothed line is their mean, not "the" answer.
+            posterior. The smoothed line is their mean, not "the" answer.
             <:stat label="Filtered avg ±sd" value={"±#{fmt2(@prepared.avg_sd_filt)}"} />
             <:stat label="Smoothed avg ±sd" value={"±#{fmt2(@prepared.avg_sd_smooth)}"} />
             <:stat
@@ -148,14 +149,14 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
 
           <.reveal_truth
             revealed={@revealed}
-            truth="The green line is the latent level we generated; the exact path hidden under the noise."
+            truth="The green line is the latent level we generated, the exact path hidden under the noise."
             grade={grade_line(@prepared)}
           />
         </div>
 
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
           Keep pressing the draw button. Every trajectory is a history that is fully
-          consistent with the observations and the model; the posterior is a
+          consistent with the observations and the model. The posterior is a
           distribution over pasts, and the spread of those lines is honest uncertainty
           you'd never see from a single smoothed curve. This is the machinery MCMC runs
           thousands of times: the next chapter's Gibbs sampler draws a history like
@@ -170,7 +171,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
             eyebrow="Engine · chapter 2"
             title="Tracking a signal through noise"
           >
-            The forward pass this chapter revises; tune Q and R yourself.
+            The forward pass this chapter revises. Tune Q and R yourself.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/noise"}
@@ -184,7 +185,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
             eyebrow="Engine · chapter 4"
             title="Learning the noise"
           >
-            We handed the smoother the true Q and R. The Gibbs sampler earns them; watch it converge.
+            We handed the smoother the true Q and R. The Gibbs sampler earns them. Watch it converge.
           </.cross_link>
         </div>
       </div>
@@ -222,9 +223,9 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   defp figure_caption(show_smoothed, draws, revealed) do
     smoothed_part =
       if show_smoothed do
-        "; solid: the RTS smoother's backward revision."
+        ". Solid: the RTS smoother's backward revision."
       else
-        "; toggle above to overlay the smoother's backward revision."
+        ". Toggle above to overlay the smoother's backward revision."
       end
 
     draws_part =
@@ -247,9 +248,6 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   defp grade_line(prepared) do
     cut = (1.0 - prepared.rmse_smooth / prepared.rmse_filt) * 100.0
 
-    "Graded against it: filtered RMSE #{fmt2(prepared.rmse_filt)}, smoothed RMSE #{fmt2(prepared.rmse_smooth)}; hindsight cut the error by #{fmt1(cut)}%."
+    "Graded against it: filtered RMSE #{fmt2(prepared.rmse_filt)}, smoothed RMSE #{fmt2(prepared.rmse_smooth)}. Hindsight cut the error by #{fmt1(cut)}%."
   end
-
-  defp fmt1(v), do: Format.decimal1(v)
-  defp fmt2(v), do: Format.decimal2(v)
 end

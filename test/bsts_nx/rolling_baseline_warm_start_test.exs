@@ -3,7 +3,7 @@ defmodule BstsNx.RollingBaselineWarmStartTest do
 
   alias BstsNx.RollingBaseline
 
-  @moduletag :external
+  @moduletag :slow
 
   # -- Helpers --
 

@@ -10,7 +10,11 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    demo = Compose.build(:local_level, :none, :none)
+    # Opens on the model behind the front page: a trend plus a weekly rhythm.
+    demo =
+      BstsSite.Demos.DefaultCache.get(:compose, fn ->
+        Compose.build(:local_linear_trend, 7, :none)
+      end)
 
     {:ok,
      socket
@@ -41,10 +45,11 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
         <.mantra active={:decompose} class="mb-4" />
         <.section_heading level={1} eyebrow="Engine · chapter 5" title="Snap a model together">
           Real series are rarely just a level: they trend, they cycle weekly, they lean on
-          control series. BstsNx builds all of that from small bricks; each component is a
+          control series. BstsNx builds all of that from small bricks. Each component is a
           tiny state-space model, and <code>compose_specs/2</code> snaps them together by
           placing their transition matrices on a block diagonal. Toggle the bricks below and
-          watch the composed matrix take shape. Nothing is sampled on this page; composition
+          watch the composed matrix take shape. The page opens on the model behind the front
+          page demo: a trend plus a weekly rhythm. Nothing is sampled on this page. Composition
           is pure matrix bookkeeping, re-run live on every click.
         </.section_heading>
 
@@ -115,7 +120,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
             The sampler would learn {@demo.q_count + 1} variances for this spec: {Enum.join(
               @demo.variance_labels,
               ", "
-            )}; plus one observation noise
+            )}, plus one observation noise
             variance shared by the whole model. Everything else in the matrix is fixed
             structure. <:stat label="State dimension" value={"#{@demo.state_dim}"} />
             <:stat label="Process variances" value={"#{@demo.q_count}"} hint="one per q_spec" />
@@ -163,7 +168,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
           <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
             One honest caveat before wiring this spec into MCMC: the structured Gibbs sampler
             resamples every one of those {@demo.q_count + 1} variances each iteration, and on
-            CPU that is minutes-per-fit territory for seasonal specs; which is why this page
+            CPU that is minutes-per-fit territory for seasonal specs, which is why this page
             composes but does not sample. The speed page maps which paths are milliseconds
             and which are minutes.
           </p>
@@ -175,7 +180,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
             eyebrow="Engine · chapter 4"
             title="Feed it to the sampler"
           >
-            The Gibbs chapter shows what "learning the variances" actually looks like; a
+            The Gibbs chapter shows what "learning the variances" actually looks like: a
             chain you can watch converge.
           </.cross_link>
           <.cross_link
@@ -253,7 +258,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
   defp verdict_line(demo) do
     case length(demo.blocks) do
       1 ->
-        "One brick, #{demo.state_dim} latent state#{plural(demo.state_dim)}; the simplest honest model."
+        "One brick, #{demo.state_dim} latent state#{plural(demo.state_dim)}: the simplest honest model."
 
       parts ->
         "#{parts} bricks snap into one spec with #{demo.state_dim} latent states."

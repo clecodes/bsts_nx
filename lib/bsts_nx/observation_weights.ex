@@ -23,6 +23,7 @@ defmodule BstsNx.ObservationWeights do
   """
 
   alias BstsNx.ModelSpec
+  alias BstsNx.ObservationSchedule
   alias BstsNx.Utils
 
   @type weights :: [float()]
@@ -80,10 +81,13 @@ defmodule BstsNx.ObservationWeights do
   @doc """
   Scales static or time-varying observation rows by `1 / sqrt(w_t)`.
 
+  Accepts explicit `BstsNx.ObservationSchedule` values as well as legacy
+  tensor and list forms. Explicit schedules retain their declared meaning.
+
   The return value is always a list of `{1, state_dim}` tensors, one per
   weight.
   """
-  @spec prewhiten_h(Nx.t() | [Nx.t()], weights()) :: [Nx.t()]
+  @spec prewhiten_h(Nx.t() | [Nx.t()] | ObservationSchedule.t(), weights()) :: [Nx.t()]
   def prewhiten_h(h, weights) when is_list(weights) do
     normalized_weights =
       normalize!(weights, length(weights), :observation_variance_weights)
@@ -146,6 +150,12 @@ defmodule BstsNx.ObservationWeights do
   defp normalize_value!(value, name) do
     raise ArgumentError,
           "#{name} values must be finite numbers greater than zero, got: #{inspect(value)}"
+  end
+
+  defp observation_rows!(%ObservationSchedule{} = schedule, expected_length) do
+    schedule
+    |> ObservationSchedule.matrices(expected_length)
+    |> Enum.map(&row_matrix!/1)
   end
 
   defp observation_rows!(rows, expected_length) when is_list(rows) do

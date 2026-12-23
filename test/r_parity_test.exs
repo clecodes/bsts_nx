@@ -1,7 +1,7 @@
 defmodule BstsNx.RParityTest do
   use ExUnit.Case
 
-  alias BstsNx.GibbsSampler
+  alias BstsNx.{GibbsSampler, Posterior}
 
   @moduletag :external
   @moduletag timeout: 360_000
@@ -66,8 +66,9 @@ defmodule BstsNx.RParityTest do
         prior_scale: 1.0
       )
 
-    elixir_q_mean = samples |> Enum.map(&Nx.to_number(&1.process_var)) |> mean()
-    elixir_r_mean = samples |> Enum.map(&Nx.to_number(&1.obs_var)) |> mean()
+    posterior = Posterior.interpret(samples)
+    elixir_q_mean = posterior.summaries.process_var.mean
+    elixir_r_mean = posterior.summaries.obs_var.mean
 
     y_csv = observations |> Enum.map_join(",", &Float.to_string/1)
 
@@ -158,8 +159,6 @@ defmodule BstsNx.RParityTest do
     assert relative_diff(elixir_r_mean, r_r_mean) <= tol,
            "observation variance mean mismatch: elixir=#{elixir_r_mean}, r=#{r_r_mean}"
   end
-
-  defp mean(xs), do: Enum.sum(xs) / max(length(xs), 1)
 
   defp relative_diff(a, b) do
     denom = max(abs(b), 1.0e-12)
