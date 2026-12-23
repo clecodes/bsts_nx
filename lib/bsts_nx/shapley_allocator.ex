@@ -287,27 +287,8 @@ defmodule BstsNx.ShapleyAllocator do
           |> Enum.map(fn id -> {id, Map.get(spot_lifts, id, 0.0)} end)
           |> Enum.sort_by(fn {_id, lift} -> -abs(lift) end)
 
-        {groups, current_group} =
-          Enum.reduce(sorted_pairs, {[], []}, fn pair, {groups_acc, group_acc} ->
-            case group_acc do
-              [] ->
-                {groups_acc, [pair]}
-
-              [{_id0, lift0} | _] ->
-                {_id, lift} = pair
-
-                if same_lift_magnitude?(lift, lift0) do
-                  {groups_acc, [pair | group_acc]}
-                else
-                  {[Enum.reverse(group_acc) | groups_acc], [pair]}
-                end
-            end
-          end)
-
-        tie_groups = Enum.reverse([Enum.reverse(current_group) | groups])
-
         {value, _rank_after} =
-          Enum.reduce(tie_groups, {0.0, 0}, fn group, {acc, start_rank} ->
+          Enum.reduce(tie_groups(sorted_pairs), {0.0, 0}, fn group, {acc, start_rank} ->
             group_size = length(group)
 
             avg_weight =
@@ -336,7 +317,99 @@ defmodule BstsNx.ShapleyAllocator do
   end
 
   # -------------------------------------------------------------------
-  # 5. time_weighted_value_function
+  # 5. diminishing_shapley
+  # -------------------------------------------------------------------
+
+  @doc """
+  Exact Shapley values of the `default_value_function/2` game, in `O(n log n)`.
+
+  Gives the same result as passing that value function to `exact_shapley/2`,
+  without enumerating coalitions, so it stays exact at sizes where
+  `allocate/4` would fall back to Monte Carlo.
+
+  In that game the player ranked `h` (by absolute lift, 0-indexed) contributes
+  `lift * decay^r`, where `r` counts higher-ranked coalition members. Averaged
+  over arrival orders, `r` is uniform on `0..h`, so the player keeps
+  `lift * A(h)` with `A(h) = mean(decay^0, ..., decay^h)`. Each of the `h`
+  players above it absorbs an equal part of the remaining discount,
+  `lift * (A(h) - A(h - 1))`. Players tied on absolute lift share the average
+  over their possible orderings.
+
+  Ties are decided once, over all players. A lift within the relative tie
+  tolerance (1e-12) of two others that are not within it of each other is tied
+  with both here, while enumeration regroups them in every coalition.
+
+  ## Options
+
+  - `:decay` — per-rank decay factor (default: 0.7)
+
+  ## Examples
+
+      iex> BstsNx.ShapleyAllocator.diminishing_shapley(%{"a" => 100.0, "b" => 80.0}, decay: 0.5)
+      %{"a" => 80.0, "b" => 60.0}
+  """
+  @spec diminishing_shapley(%{String.t() => float()}, keyword()) :: allocation()
+  def diminishing_shapley(spot_lifts, opts \\ []) do
+    decay = Keyword.get(opts, :decay, 0.7)
+    groups = spot_lifts |> Enum.sort_by(fn {_id, lift} -> -abs(lift) end) |> tie_groups()
+
+    ranked = attach_rank_weights(groups, decay)
+
+    # Walk from the lowest rank up, carrying what lower-ranked players' discounts
+    # contribute to everyone above them.
+    {values, _from_below} =
+      ranked
+      |> Enum.reverse()
+      |> Enum.reduce({%{}, 0.0}, fn {group, weights}, {acc, from_below} ->
+        m = length(group)
+        total = group |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+        own = mean(Enum.map(weights, &elem(&1, 0)))
+        shift = mean(Enum.map(weights, &elem(&1, 1)))
+
+        # Chance-weighted discount absorbed from one fellow tied player.
+        within =
+          if m == 1 do
+            0.0
+          else
+            weights
+            |> Enum.with_index()
+            |> Enum.reduce(0.0, fn {{_own, g}, i}, sum -> sum + g * i end)
+            |> Kernel./(m * (m - 1))
+          end
+
+        acc =
+          Enum.reduce(group, acc, fn {id, lift}, acc ->
+            Map.put(acc, id, lift * own + (total - lift) * within + from_below)
+          end)
+
+        {acc, from_below + total * shift}
+      end)
+
+    values
+  end
+
+  # Pairs each tie group with `{A(h), A(h) - A(h - 1)}` for the ranks it spans.
+  defp attach_rank_weights(groups, decay) do
+    {ranked, _state} =
+      Enum.map_reduce(groups, {0, 1.0, 0.0, 0.0}, fn group, state ->
+        {weights, state} =
+          Enum.map_reduce(group, state, fn _player, {h, power, sum, previous} ->
+            sum = sum + power
+            average = sum / (h + 1)
+            shift = if h == 0, do: 0.0, else: average - previous
+            {{average, shift}, {h + 1, power * decay, sum, average}}
+          end)
+
+        {{group, weights}, state}
+      end)
+
+    ranked
+  end
+
+  defp mean(values), do: Enum.sum(values) / length(values)
+
+  # -------------------------------------------------------------------
+  # 6. time_weighted_value_function
   # -------------------------------------------------------------------
 
   @doc """
@@ -410,7 +483,7 @@ defmodule BstsNx.ShapleyAllocator do
   end
 
   # -------------------------------------------------------------------
-  # 6. normalize_to_total
+  # 7. normalize_to_total
   # -------------------------------------------------------------------
 
   @doc """
@@ -444,7 +517,7 @@ defmodule BstsNx.ShapleyAllocator do
   end
 
   # -------------------------------------------------------------------
-  # 7. allocate
+  # 8. allocate
   # -------------------------------------------------------------------
 
   @doc """
@@ -519,6 +592,28 @@ defmodule BstsNx.ShapleyAllocator do
 
     shuffled = tagged |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
     {shuffled, final_state}
+  end
+
+  # Splits `{id, lift}` pairs, sorted by descending magnitude, into runs in which
+  # each magnitude matches the one before it.
+  defp tie_groups(sorted_pairs) do
+    Enum.chunk_while(
+      sorted_pairs,
+      [],
+      fn
+        pair, [] ->
+          {:cont, [pair]}
+
+        {_id, lift} = pair, [{_previous_id, previous} | _] = run ->
+          if same_lift_magnitude?(lift, previous),
+            do: {:cont, [pair | run]},
+            else: {:cont, Enum.reverse(run), [pair]}
+      end,
+      fn
+        [] -> {:cont, []}
+        run -> {:cont, Enum.reverse(run), []}
+      end
+    )
   end
 
   defp same_lift_magnitude?(left, right) do

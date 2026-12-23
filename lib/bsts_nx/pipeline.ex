@@ -73,7 +73,8 @@ defmodule BstsNx.Pipeline do
   Forwarded to `SpotAttributor.attribute_posterior/5`:
 
     * `:alpha` — significance level for CIs (default: 0.05)
-    * `:shapley_samples` — MC permutations for Shapley (default: 10_000)
+    * `:shapley_samples` — MC permutations, used only with
+      `value_fn_mode: :exact_lift` on groups of more than 12 spots
     * `:decay` — diminishing-returns decay factor (default: 0.7)
 
   ## Examples
