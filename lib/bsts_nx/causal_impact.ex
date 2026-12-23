@@ -917,6 +917,14 @@ defmodule BstsNx.CausalImpact do
     end)
   end
 
+  # Legacy row lists are sliced before they are stacked, so rows outside the
+  # requested period cannot affect it.
+  defp slice_spec_h(%BstsNx.ModelSpec{h: h} = spec, start_idx, count, _state_dim)
+       when is_list(h) do
+    require_h_coverage!(length(h), start_idx, count, "pre_period")
+    %{spec | h: Enum.slice(h, start_idx, count)}
+  end
+
   defp slice_spec_h(%BstsNx.ModelSpec{} = spec, start_idx, count, state_dim) do
     schedule =
       spec.h
@@ -926,11 +934,24 @@ defmodule BstsNx.CausalImpact do
     %{spec | h: schedule}
   end
 
+  defp post_period_h(h, post_start_0based, n_post, state_dim) when is_list(h) do
+    require_h_coverage!(length(h), post_start_0based, n_post, "post_period")
+
+    h
+    |> Enum.slice(post_start_0based, n_post)
+    |> ObservationSchedule.from_model_spec(state_dim)
+  end
+
   defp post_period_h(h, post_start_0based, n_post, state_dim) do
     schedule = ObservationSchedule.from_model_spec(h, state_dim)
 
     if ObservationSchedule.kind(schedule) == :time_varying do
-      require_h_coverage!(ObservationSchedule.steps(schedule), post_start_0based, n_post)
+      require_h_coverage!(
+        ObservationSchedule.steps(schedule),
+        post_start_0based,
+        n_post,
+        "post_period"
+      )
     end
 
     selected = ObservationSchedule.slice(schedule, post_start_0based, n_post)
@@ -946,13 +967,13 @@ defmodule BstsNx.CausalImpact do
     end
   end
 
-  defp require_h_coverage!(h_len, post_start_0based, n_post) do
-    required_end = post_start_0based + n_post
+  defp require_h_coverage!(h_len, start_0based, count, period) do
+    required_end = start_0based + count
 
     if required_end > h_len do
       raise ArgumentError,
-            "structured model H covers #{h_len} steps, but post_period requires index range " <>
-              "[#{post_start_0based}, #{required_end - 1}]"
+            "structured model H covers #{h_len} steps, but #{period} requires index range " <>
+              "[#{start_0based}, #{required_end - 1}]"
     end
   end
 

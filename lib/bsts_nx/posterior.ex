@@ -79,9 +79,13 @@ defmodule BstsNx.Posterior do
     * `:min_ess` — strict convergence floor (default: 100)
 
   One chain uses split R-hat and single-chain ESS. Multiple chains use the
-  corresponding multi-chain functions in `BstsNx.Diagnostics`. Unequal chain
+  multi-chain R-hat and `multi_chain_ess/1` in `BstsNx.Diagnostics`. Unequal chain
   lengths remain intact in `raw_chains`; diagnostics apply the truncation
   policy documented by `BstsNx.Diagnostics`.
+
+  `convergence.overall` covers the variances and the regression coefficients.
+  A coefficient that never changes in any draw, such as a spike-and-slab
+  regressor that is never included, has no diagnostics and is left out.
   """
   @spec interpret([map()] | [[map()]], keyword()) :: t()
   def interpret(samples_or_chains, opts \\ []) do
@@ -402,16 +406,26 @@ defmodule BstsNx.Posterior do
       observation_variance: convergence_group(by_parameter, observation_parameters, false),
       process_variances: convergence_group(by_parameter, process_parameters, true),
       overall:
-        convergence_group(by_parameter, observation_parameters ++ process_parameters, false),
+        convergence_group(
+          by_parameter,
+          observation_parameters ++ process_parameters ++ varying_coefficients(traces),
+          false
+        ),
       policy: policy
     }
+  end
+
+  defp varying_coefficients(traces) do
+    for {{:regression_beta, _} = parameter, chains} <- traces,
+        chains |> List.flatten() |> Enum.uniq() |> length() > 1,
+        do: parameter
   end
 
   defp parameter_convergence(chains, policy) do
     {r_hat, ess} =
       case chains do
         [chain] -> {Diagnostics.split_r_hat(chain), Diagnostics.ess_single(chain)}
-        _ -> {Diagnostics.r_hat(chains), Diagnostics.effective_sample_size(chains)}
+        _ -> {Diagnostics.r_hat(chains), Diagnostics.multi_chain_ess(chains)}
       end
 
     %{r_hat: r_hat, ess: ess, converged?: converged?(r_hat, ess, policy)}

@@ -18,20 +18,23 @@ defmodule BstsNx.CausalImpactStructuredTest do
     test "slices an explicit schedule across pre and post periods" do
       observations = Enum.map(1..8, &(&1 * 1.0))
 
-      spec =
-        Components.local_level_spec(initial_state: 1.0)
-        |> Map.put(
-          :h,
-          ObservationSchedule.time_varying(Nx.tensor(Enum.map(1..8, fn _ -> [1.0] end)))
-        )
+      # Every row differs, so an off-by-one slice changes the draws.
+      rows = Enum.map(1..8, &[1.0 + &1 / 10])
+      spec = Components.local_level_spec(initial_state: 1.0)
 
-      result =
-        CausalImpact.estimate_structured(observations, {1, 5}, {6, 8}, spec,
+      estimate = fn h ->
+        CausalImpact.estimate_structured(observations, {1, 5}, {6, 8}, %{spec | h: h},
           num_samples: 1,
           burn_in: 0,
           seed: 42,
           fused: false
         )
+      end
+
+      result = estimate.(ObservationSchedule.time_varying(Nx.tensor(rows)))
+      legacy = estimate.(Enum.map(rows, &Nx.tensor([&1])))
+
+      assert result.counterfactual == legacy.counterfactual
 
       assert length(result.actual) == 3
       assert length(result.counterfactual) == 1

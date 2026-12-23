@@ -301,7 +301,9 @@ defmodule BstsNx.RollingBaseline do
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: []}), do: spec
 
   defp apply_warm_start(%ModelSpec{} = spec, %{posterior_samples: prev_samples} = warm_start) do
-    posterior = Posterior.interpret(prev_samples, spec: spec)
+    # Interpreted by the draws' own Q size: the previous model can have fewer
+    # states than `spec`, whose missing dimensions keep their defaults.
+    posterior = Posterior.interpret(prev_samples)
     obs_var_mean = posterior.summaries.obs_var.mean
 
     updated_q_specs =
@@ -325,7 +327,10 @@ defmodule BstsNx.RollingBaseline do
       ess_obs_var: posterior.convergence.observation_variance.ess,
       r_hat_process_var: posterior.convergence.process_variances.r_hat,
       ess_process_var: posterior.convergence.process_variances.ess,
-      converged: posterior.convergence.overall.converged?
+      # Variances only. `overall` also covers regression coefficients.
+      converged:
+        posterior.convergence.observation_variance.converged? and
+          posterior.convergence.process_variances.converged?
     }
   end
 
