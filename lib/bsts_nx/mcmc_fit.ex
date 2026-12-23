@@ -12,7 +12,7 @@ defmodule BstsNx.McmcFit do
   @type model :: :auto | :scalar | ModelSpec.t()
 
   @type t :: %__MODULE__{
-          observations: [float()],
+          observations: [float() | :nan],
           posterior_samples: [map()],
           method: method(),
           spec: ModelSpec.t() | nil

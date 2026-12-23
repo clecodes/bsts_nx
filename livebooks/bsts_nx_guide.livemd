@@ -1171,8 +1171,8 @@ starting points lets you check:
 ```elixir
 chains =
   GibbsSampler.sample_chains(
-    pre_obs, 3, 30, List.first(obs), 10.0, 0.8, 4.0,
-    burn_in: 15, seed: 123
+    pre_obs, 3, 100, List.first(obs), 10.0, 0.8, 4.0,
+    burn_in: 50, seed: 123
   )
 
 multi_posterior = Posterior.interpret(chains, max_r_hat: 1.05, min_ess: 100)
@@ -1196,12 +1196,15 @@ process_diagnostics = multi_posterior.convergence.by_parameter.process_var
 r_hat = process_diagnostics.r_hat
 ess = process_diagnostics.ess
 converged? = process_diagnostics.converged?
+r_hat_ok? = r_hat < multi_posterior.convergence.policy.max_r_hat
 
 Kino.Markdown.new("""
 | Diagnostic | Value | Threshold | Status |
 |------------|-------|-----------|--------|
-| R-hat | #{Float.round(r_hat, 3)} | < 1.05 | #{if converged?, do: "✓ converged", else: "✗ not converged"} |
+| R-hat | #{Float.round(r_hat, 3)} | < 1.05 | #{if r_hat_ok?, do: "✓ chains agree", else: "✗ chains disagree"} |
 | ESS | #{Float.round(ess, 1)} | > 100 | #{if ess > 100, do: "✓ sufficient", else: "⚠ run longer"} |
+
+**Verdict:** #{if converged?, do: "converged (both checks pass)", else: "not converged yet"}
 """)
 ```
 

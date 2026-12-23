@@ -82,7 +82,9 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
                ess_obs_var: posterior.convergence.observation_variance.ess,
                r_hat_process_var: posterior.convergence.process_variances.r_hat,
                ess_process_var: posterior.convergence.process_variances.ess,
-               converged: posterior.convergence.overall.converged?
+               converged:
+                 posterior.convergence.observation_variance.converged? and
+                   posterior.convergence.process_variances.converged?
              }
     end
 
@@ -390,5 +392,20 @@ defmodule BstsNx.RollingBaselineBranchCoverageTest do
       q_matrix: Nx.tensor([[0.0, 0.0], [0.0, 0.0]]),
       obs_var: Nx.tensor(0.0)
     }
+  end
+
+  test "a smaller model can warm-start a larger one" do
+    observations = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    opts = [num_samples: 4, burn_in: 1, seed: 1]
+    level = RollingBaseline.fit(observations, Components.local_level_spec(), opts)
+
+    trend_spec = Components.local_linear_trend_spec()
+    trend = RollingBaseline.fit(observations, trend_spec, [warm_start: level] ++ opts)
+
+    draws = Enum.map(level.posterior_samples, &Nx.to_number(Nx.squeeze(&1.q_matrix)))
+    [level_q, slope_q] = trend.spec.q_specs
+
+    assert_in_delta level_q.initial, Enum.sum(draws) / length(draws), 1.0e-6
+    assert slope_q.initial == Enum.at(trend_spec.q_specs, 1).initial
   end
 end

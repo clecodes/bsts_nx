@@ -91,8 +91,11 @@ defmodule BstsSite.Application do
     Hindsight.draw(Hindsight.prepare(), 0)
 
     # Discarded: the first race pays JIT compilation, which would otherwise
-    # land in the first visitor's "measured live" bars.
-    Speed.race()
+    # land in the first visitor's "measured live" bars. It samples, so it
+    # takes a slot like the fits below.
+    if with_slot(&Speed.race/0, @warmup_slot_attempts) == :busy do
+      Logger.info("warmup race skipped: no sampling slot free")
+    end
 
     # The sampling pages open with their default result drawn. Each fit is
     # deterministic, so prime them here; a page visited before its turn falls
@@ -100,7 +103,9 @@ defmodule BstsSite.Application do
     Enum.each(default_fits(), fn {key, fit} ->
       # Always overwrite: a visitor who arrived mid-warmup may have stored a
       # result timed under contention and JIT compilation.
-      case warm_fit(fit, @warmup_slot_attempts) do
+      timed_fit = fn -> :timer.tc(fn -> DefaultCache.warm_then_run(fit) end) end
+
+      case with_slot(timed_fit, @warmup_slot_attempts) do
         {:ok, {us, result}} ->
           DefaultCache.put(key, result)
           Logger.info("warmup #{key} ready in #{div(us, 1000)} ms")
@@ -117,19 +122,19 @@ defmodule BstsSite.Application do
       :ok
   end
 
-  # Warm-up fits take a sampling slot like any visitor's fit, so warm-up plus
+  # Warm-up work takes a sampling slot like any visitor's fit, so warm-up plus
   # early visitors never exceed the Limiter's global cap. When every slot is
   # taken, wait for one instead of piling on.
-  defp warm_fit(_fit, 0), do: :busy
+  defp with_slot(_fun, 0), do: :busy
 
-  defp warm_fit(fit, attempts) do
-    case Limiter.run(fn -> :timer.tc(fn -> DefaultCache.warm_then_run(fit) end) end) do
-      {:ok, timed} ->
-        {:ok, timed}
+  defp with_slot(fun, attempts) do
+    case Limiter.run(fun) do
+      {:ok, result} ->
+        {:ok, result}
 
       :busy ->
         Process.sleep(@warmup_slot_wait_ms)
-        warm_fit(fit, attempts - 1)
+        with_slot(fun, attempts - 1)
     end
   end
 end

@@ -122,7 +122,7 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
           tone={:warning}
         >
           This page runs real MCMC on a small shared machine, so concurrent sweeps are
-          limited. Nothing is cached, and every run is live.
+          limited. The default sweep is cached; every sweep you start runs live.
         </.verdict_card>
 
         <.verdict_card

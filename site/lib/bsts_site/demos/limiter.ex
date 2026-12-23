@@ -57,11 +57,11 @@ defmodule BstsSite.Demos.Limiter do
 
   defp do_run(fun, server, client) do
     case GenServer.call(server, {:acquire, client}) do
-      :ok ->
+      {:ok, ref} ->
         try do
           {:ok, fun.()}
         after
-          GenServer.cast(server, {:release, self()})
+          GenServer.cast(server, {:release, ref})
         end
 
       :busy ->
@@ -96,7 +96,7 @@ defmodule BstsSite.Demos.Limiter do
           do: state.clients,
           else: Map.put(state.clients, client, count + 1)
 
-      {:reply, :ok,
+      {:reply, {:ok, ref},
        %{
          state
          | used: used + 1,
@@ -109,15 +109,17 @@ defmodule BstsSite.Demos.Limiter do
   def handle_call({:acquire, _client}, _from, state), do: {:reply, :busy, state}
 
   @impl true
-  def handle_cast({:release, pid}, state) do
-    case Enum.find(state.holders, fn {_ref, {holder, _client}} -> holder == pid end) do
-      {ref, {^pid, client}} ->
+  def handle_cast({:release, ref}, state) do
+    # Released by acquisition, not by pid: a nested `run/2` in the same process
+    # must not free the slot its caller still holds.
+    case Map.fetch(state.holders, ref) do
+      {:ok, {_pid, client}} ->
         # Demonitor with :flush BEFORE decrementing so a late :DOWN for this
         # ref can never double-release the slot.
         Process.demonitor(ref, [:flush])
         {:noreply, release_slot(state, ref, client)}
 
-      nil ->
+      :error ->
         {:noreply, state}
     end
   end

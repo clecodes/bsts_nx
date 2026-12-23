@@ -72,7 +72,7 @@ defmodule BstsSiteWeb.HubLive do
           watch the model honestly refuse to be sure when the signal drowns.
         </div>
 
-        <form phx-change="adjust" class="mt-5 grid gap-x-10 gap-y-3 sm:grid-cols-2">
+        <form id="hub-controls" phx-change="adjust" class="mt-5 grid gap-x-10 gap-y-3 sm:grid-cols-2">
           <.param_slider
             name="lift"
             label="Planted campaign effect"

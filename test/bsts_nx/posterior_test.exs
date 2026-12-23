@@ -33,7 +33,8 @@ defmodule BstsNx.PosteriorTest do
   test "delegates multi-chain convergence diagnostics and preserves chain lengths" do
     q_chains = [
       [1.0, 1.2, 0.9, 1.1, 1.05, 0.95],
-      [1.1, 1.0, 1.3, 0.8, 1.15, 1.05]
+      # One extra draw: diagnostics drop it, traces and summaries must not.
+      [1.1, 1.0, 1.3, 0.8, 1.15, 1.05, 9.0]
     ]
 
     chains =
@@ -44,20 +45,27 @@ defmodule BstsNx.PosteriorTest do
     posterior = Posterior.interpret(chains)
 
     assert posterior.chain_count == 2
-    assert posterior.draw_counts == [6, 6]
+    assert posterior.draw_counts == [6, 7]
+    assert posterior.raw_chains == chains
 
     posterior.traces.process_var
     |> List.flatten()
     |> Enum.zip(List.flatten(q_chains))
     |> Enum.each(fn {actual, expected} -> assert_in_delta actual, expected, 1.0e-6 end)
 
-    assert posterior.summaries.process_var.draw_count == 12
+    assert posterior.summaries.process_var.draw_count == 13
+    assert elem(posterior.summaries.process_var.hpd_interval, 1) == 9.0
 
     diagnostics = posterior.convergence.by_parameter.process_var
     assert diagnostics.r_hat == Diagnostics.r_hat(posterior.traces.process_var)
 
     assert diagnostics.ess ==
-             Diagnostics.effective_sample_size(posterior.traces.process_var)
+             Diagnostics.multi_chain_ess(posterior.traces.process_var)
+
+    assert diagnostics.ess ==
+             Diagnostics.multi_chain_ess(
+               Enum.map(posterior.traces.process_var, &Enum.take(&1, 6))
+             )
 
     refute diagnostics.converged?
     assert posterior.convergence.policy == %{max_r_hat: 1.1, min_ess: 100.0}
@@ -81,6 +89,39 @@ defmodule BstsNx.PosteriorTest do
     assert posterior.traces[{:regression_beta, 0}] == [[0.5, 1.0, 1.5]]
     assert posterior.traces[{:regression_beta, 1}] == [[-0.5, -1.0, -1.5]]
     assert posterior.inclusion_probabilities == %{0 => 2.0 / 3.0, 1 => 1.0 / 3.0}
+  end
+
+  test "does not call slowly mixing chains converged" do
+    step = List.duplicate(1.0, 50) ++ List.duplicate(2.0, 50)
+    chain = Enum.map(step, &scalar_sample(&1, &1))
+
+    diagnostics = Posterior.interpret([chain, chain]).convergence.by_parameter.process_var
+
+    assert diagnostics.r_hat < 1.1
+    assert diagnostics.ess < 20
+    refute diagnostics.converged?
+  end
+
+  test "overall convergence includes coefficients that vary" do
+    # Alternating draws mix perfectly; the chains disagree only on beta.
+    chain = fn beta ->
+      for i <- 1..80 do
+        value = if rem(i, 2) == 0, do: 1.0, else: 2.0
+        structured_sample([value], [beta + value, 0.0], [1, 0], value)
+      end
+    end
+
+    apart = Posterior.interpret([chain.(0.0), chain.(5.0)]).convergence
+    assert apart.observation_variance.converged?
+    assert apart.process_variances.converged?
+    refute apart.by_parameter[{:regression_beta, 0}].converged?
+    refute apart.overall.converged?
+
+    # The second coefficient is never included. It has no diagnostics and must
+    # not hold the verdict back.
+    agree = Posterior.interpret([chain.(0.0), chain.(0.0)]).convergence
+    assert agree.by_parameter[{:regression_beta, 1}].r_hat == :nan
+    assert agree.overall.converged?
   end
 
   test "delegates single-chain diagnostics and applies an explicit policy" do

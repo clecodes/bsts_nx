@@ -22,7 +22,7 @@ Add the dependency to your `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
+    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
@@ -49,7 +49,7 @@ For `Mix.install/2`, keep everything in a single call and avoid pinning an older
 
 ```elixir
 Mix.install([
-  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
+  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
 ])
 ```
 

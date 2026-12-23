@@ -21,6 +21,13 @@ defmodule BstsNx.Diagnostics do
   sampled values for a single scalar parameter. Use `BstsNx.Posterior` to
   extract and interpret complete scalar or structured sampler results; call
   this module directly for low-level diagnostics on already-normalized traces.
+
+  `Posterior` traces are always a list of chains, even for one chain. Pass the
+  whole list to `r_hat/1`, `effective_sample_size/1` and `multi_chain_ess/1`;
+  unwrap the chain for `split_r_hat/1` and `ess_single/1`:
+
+      [chain] = posterior.traces.process_var
+      BstsNx.Diagnostics.split_r_hat(chain)
   """
 
   @doc """
@@ -52,6 +59,9 @@ defmodule BstsNx.Diagnostics do
   estimated marginal posterior variance.  The result is capped at
   `m × n` (the total number of draws).  Returns `:nan` if both W and B
   are zero (all samples identical) or only one chain is provided.
+
+  This ratio ignores the order of the draws, so it does not detect
+  autocorrelation within a chain. Use `multi_chain_ess/1` for that.
   """
   @spec effective_sample_size([list(number())]) :: float() | :nan
   def effective_sample_size(chains) do
@@ -64,6 +74,64 @@ defmodule BstsNx.Diagnostics do
           var_hat == 0.0 -> :nan
           true -> min(m * n * w / var_hat, m * n * 1.0)
         end
+    end
+  end
+
+  @doc """
+  Estimates the effective sample size (ESS) of several chains from their
+  autocorrelation.
+
+  Combines within-chain autocovariances and between-chain variance into one
+  autocorrelation sequence, ρ_t = 1 − (W − mean γ_t) / V̂⁺, and truncates it
+  with Geyer's initial monotone sequence, as Stan does for unsplit chains.
+  Slowly mixing chains therefore score low even when their means agree.
+
+  Unequal chains are truncated to the shortest. The result is between 1 and
+  the total number of draws. Returns `:nan` for fewer than two chains, fewer
+  than 4 draws per chain, or zero within-chain variance.
+  """
+  @spec multi_chain_ess([list(number())]) :: float() | :nan
+  def multi_chain_ess(chains) do
+    case chain_stats(chains) do
+      {m, n, w, _b, var_hat} when n >= 4 and w > 0.0 ->
+        centered =
+          Enum.map(chains, fn chain ->
+            draws = Enum.take(chain, n)
+            mean = Enum.sum(draws) / n
+            :array.from_list(Enum.map(draws, &(&1 - mean)))
+          end)
+
+        rho = fn
+          0 ->
+            1.0
+
+          lag ->
+            # Unbiased scaling matches the n - 1 divisor used for W.
+            mean_acov =
+              Enum.sum(Enum.map(centered, &autocovariance_at(&1, n, lag))) / m * n / (n - 1)
+
+            1.0 - (w - mean_acov) / var_hat
+        end
+
+        pair_total =
+          Enum.reduce_while(0..div(n - 2, 2), {0.0, :infinity}, fn k, {total, previous} ->
+            pair = rho.(2 * k) + rho.(2 * k + 1)
+
+            if pair <= 0.0 do
+              {:halt, {total, previous}}
+            else
+              pair = min(pair, previous)
+              {:cont, {total + pair, pair}}
+            end
+          end)
+          |> elem(0)
+
+        draws = m * n * 1.0
+        tau = 2.0 * pair_total - 1.0
+        if tau <= 1.0, do: draws, else: max(draws / tau, 1.0)
+
+      _ ->
+        :nan
     end
   end
 

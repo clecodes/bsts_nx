@@ -644,6 +644,11 @@ defmodule BstsNx.Forecaster do
 
   defp infer_regression_dims(_spec, _opts, _method), do: 0
 
+  # Declared metadata wins: a declared regressor can be constant in training.
+  defp infer_regression_dims_from_spec(%ModelSpec{regression: %{num_dims: num_dims}})
+       when is_integer(num_dims) and num_dims >= 0,
+       do: num_dims
+
   defp infer_regression_dims_from_spec(%ModelSpec{} = spec) do
     state_dim = Nx.axis_size(spec.f, 0)
     schedule = ObservationSchedule.from_model_spec(spec.h, state_dim)

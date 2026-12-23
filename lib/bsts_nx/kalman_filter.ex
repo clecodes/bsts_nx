@@ -115,8 +115,11 @@ defmodule BstsNx.KalmanFilter do
 
       h_series =
         h
-        |> ObservationSchedule.from_kalman_filter(steps, observation_dim(obs_list))
-        |> ObservationSchedule.matrices(steps)
+        |> ObservationSchedule.kalman_filter_matrices(
+          steps,
+          observation_dim(obs_list),
+          state_dim(initial_state)
+        )
         |> Enum.map(&squeeze_scalar_observation_matrix/1)
 
       # zip observations and h series
@@ -472,14 +475,18 @@ defmodule BstsNx.KalmanFilter do
 
   # Infers observation dimension from the first non-missing observation.
   # Scalars -> 1, vectors -> length, matrices -> row count.
-  defp observation_dim([]), do: 1
+  defp state_dim(initial_state) do
+    state = to_tensor(initial_state)
+    if Nx.rank(state) == 0, do: 1, else: Nx.axis_size(state, 0)
+  end
 
+  # nil when every observation is missing and the dimension is unknown.
   defp observation_dim(obs_list) do
     obs_list
     |> Enum.find(&(not missing_observation?(&1)))
     |> case do
       nil ->
-        1
+        nil
 
       %Nx.Tensor{} = t ->
         case Nx.rank(t) do

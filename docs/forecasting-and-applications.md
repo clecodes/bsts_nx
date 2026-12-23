@@ -5,7 +5,7 @@ This guide explains forecasting APIs and domain-specific wrappers.
 For a runnable workflow with daily measurements, several calendar inputs,
 missing values, measurement reliability, a held-out forecast window, and
 scheduled audience delivery, start with
-[Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html).
+[Audience Forecasting and Delivery Risk](audience-forecasting-workflow.md).
 
 ## 1. Generic Forecasting (`BstsNx.Forecaster`)
 
@@ -120,7 +120,7 @@ audience =
 PUT/HUT and share must be proportions, not percentages, and the universe must
 use matching person or household units. When fitting logit responses,
 inverse-logit **each draw** before composition. The full
-[audience walkthrough](audience-forecasting-workflow.html) shows this step and
+[audience walkthrough](audience-forecasting-workflow.md) shows this step and
 the associated data-shape requirements.
 
 Evaluate contract-level delivery by weighting and summing each complete

@@ -142,16 +142,18 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
         <h3 class="font-display mt-8 text-xl font-bold">About the figures on this site</h3>
         <div class="report-prose mt-2 text-(--color-ink-soft)">
           <p>
-            Every figure is computed server-side by the library at the moment you load or
-            interact with the page. There are no screenshots, no cached results, no
-            JavaScript chart library. The small badge under each figure
+            Every figure is computed server-side by the library. The default result a page
+            opens on is computed once and shared between visitors, and its badge says
+            "cached". Anything you change or run is computed fresh for you. There are no
+            screenshots and no JavaScript chart library. The small badge under each figure
             ("<span class="font-data">method · elapsed · computed live on this server</span>")
             is not site copy: it renders the <code>execution</code>
             metadata map that the
             library itself returns: <code>method_used</code>
             and <code>elapsed_ms</code>
             as reported by <code>BstsNx.Execution</code>. Where a page runs MCMC, the
-            elapsed time is the measured wall time of the sampling you just triggered.
+            elapsed time is the measured wall time of that sampling run: yours if you
+            started it, or the original run if the badge says "cached".
           </p>
         </div>
 

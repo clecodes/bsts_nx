@@ -930,12 +930,12 @@ chains =
   GibbsSampler.sample_chains(
     Enum.take(obs_hourly, 96),
     3,
-    30,
+    100,
     List.first(obs_hourly),
     10.0,
     0.8,
     4.0,
-    burn_in: 15,
+    burn_in: 50,
     seed: 123
   )
 

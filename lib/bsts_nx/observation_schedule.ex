@@ -163,6 +163,15 @@ defmodule BstsNx.ObservationSchedule do
     if Nx.rank(h) == 0, do: static(h), else: from_model_spec(h, 1)
   end
 
+  def from_component([_ | _] = rows, 1) do
+    rows
+    |> Enum.map(fn
+      %Nx.Tensor{shape: {}} = row -> Nx.reshape(row, {1, 1})
+      row -> row
+    end)
+    |> from_model_spec(1)
+  end
+
   def from_component(h, state_dim), do: from_model_spec(h, state_dim)
 
   @doc false
@@ -236,6 +245,65 @@ defmodule BstsNx.ObservationSchedule do
 
   def from_kalman_filter(_h, _steps, _observation_dim) do
     raise ArgumentError, "invalid h: must be number, list or Nx tensor"
+  end
+
+  # Per-step observation matrices for the eager filter.
+  #
+  # A `nil` observation dimension means every observation is missing, so there
+  # is nothing to check the row count against. Legacy lists are not stacked:
+  # each entry keeps its own dtype. A legacy scalar H broadcasts over a
+  # multivariate observation, so it is not turned into a `{1, 1}` matrix.
+  @doc false
+  @spec kalman_filter_matrices(
+          t() | number() | Nx.t() | list(),
+          pos_integer(),
+          pos_integer() | nil,
+          pos_integer()
+        ) :: [Nx.t()]
+  def kalman_filter_matrices(%__MODULE__{} = schedule, steps, observation_dim, state_dim) do
+    schedule
+    |> validate_state_dim!(state_dim)
+    |> from_kalman_filter(steps, observation_dim || observation_dim(schedule))
+    |> matrices(steps)
+  end
+
+  def kalman_filter_matrices(h, steps, _observation_dim, _state_dim) when is_number(h) do
+    List.duplicate(Nx.tensor(h), steps)
+  end
+
+  def kalman_filter_matrices(%Nx.Tensor{shape: {}} = h, steps, _observation_dim, _state_dim) do
+    List.duplicate(h, steps)
+  end
+
+  def kalman_filter_matrices([_ | _] = h, steps, observation_dim, _state_dim) do
+    if length(h) != steps do
+      raise ArgumentError, "observation matrix length must match observations length"
+    end
+
+    matrices = Enum.map(h, &legacy_matrix!/1)
+    shapes = matrices |> Enum.map(&Nx.shape/1) |> Enum.uniq()
+
+    case shapes do
+      [{rows, _state_dim}] when is_nil(observation_dim) or rows == observation_dim ->
+        matrices
+
+      [{rows, _state_dim}] ->
+        raise ArgumentError,
+              "observation schedule observation dimension must be #{observation_dim}, got #{rows}"
+
+      _ ->
+        raise ArgumentError,
+              "time-varying observation matrices must all have the same shape, got #{inspect(shapes)}"
+    end
+  end
+
+  def kalman_filter_matrices(%Nx.Tensor{} = h, steps, nil, _state_dim) do
+    observation_dim = if Nx.rank(h) == 3, do: Nx.axis_size(h, 1), else: 1
+    h |> from_kalman_filter(steps, observation_dim) |> matrices(steps)
+  end
+
+  def kalman_filter_matrices(h, steps, observation_dim, _state_dim) do
+    h |> from_kalman_filter(steps, observation_dim || 1) |> matrices(steps)
   end
 
   @doc false
@@ -446,8 +514,12 @@ defmodule BstsNx.ObservationSchedule do
 
   @doc """
   Returns the canonical `{steps, observation_dim, state_dim}` tensor.
+
+  `steps` must be positive: Nx has no zero-length tensors.
   """
-  @spec tensor(t(), non_neg_integer()) :: Nx.t()
+  @spec tensor(t(), pos_integer()) :: Nx.t()
+  def tensor(%__MODULE__{}, 0), do: raise_zero_steps!()
+
   def tensor(%__MODULE__{kind: :static, data: matrix}, steps)
       when is_integer(steps) and steps >= 0 do
     {observation_dim, state_dim} = Nx.shape(matrix)
@@ -468,8 +540,12 @@ defmodule BstsNx.ObservationSchedule do
 
   @doc """
   Returns the observation matrix for each of `steps` time steps.
+
+  A static schedule returns `[]` for zero steps.
   """
   @spec matrices(t(), non_neg_integer()) :: [Nx.t()]
+  def matrices(%__MODULE__{kind: :static}, 0), do: []
+
   def matrices(%__MODULE__{} = schedule, steps) do
     schedule
     |> tensor(steps)
@@ -555,12 +631,15 @@ defmodule BstsNx.ObservationSchedule do
   Builds a future schedule by repeating the last time-varying matrix.
 
   Static schedules already cover any future length and are returned unchanged.
+  A time-varying schedule needs a positive `count`.
   """
   @spec repeat_last(t(), non_neg_integer()) :: t()
   def repeat_last(%__MODULE__{kind: :static} = schedule, count)
       when is_integer(count) and count >= 0 do
     schedule
   end
+
+  def repeat_last(%__MODULE__{kind: :time_varying}, 0), do: raise_zero_steps!()
 
   def repeat_last(%__MODULE__{kind: :time_varying, data: data}, count)
       when is_integer(count) and count >= 0 do
@@ -581,12 +660,16 @@ defmodule BstsNx.ObservationSchedule do
 
   @doc """
   Selects `count` steps beginning at the zero-based `start` offset.
+
+  A time-varying schedule needs a positive `count`.
   """
   @spec slice(t(), non_neg_integer(), non_neg_integer()) :: t()
   def slice(%__MODULE__{kind: :static} = schedule, start, count)
       when is_integer(start) and start >= 0 and is_integer(count) and count >= 0 do
     schedule
   end
+
+  def slice(%__MODULE__{kind: :time_varying}, _start, 0), do: raise_zero_steps!()
 
   def slice(%__MODULE__{kind: :time_varying, data: data}, start, count)
       when is_integer(start) and start >= 0 and is_integer(count) and count >= 0 do
@@ -601,6 +684,10 @@ defmodule BstsNx.ObservationSchedule do
     data
     |> Nx.slice_along_axis(start, count, axis: 0)
     |> time_varying()
+  end
+
+  defp raise_zero_steps! do
+    raise ArgumentError, "an observation schedule must cover at least one step"
   end
 
   defp validate_model_spec_schedule!(schedule, steps, state_dim) do

@@ -36,6 +36,50 @@ defmodule BstsSite.Demos.LimiterTest do
     name
   end
 
+  # Starts a supervised process that takes a slot, reports `message`, and holds
+  # the slot until it is stopped or killed. `limiter_opts` go to `Limiter.run/2`.
+  defp hold_slot(message, limiter_opts) do
+    parent = self()
+
+    start_supervised!(
+      {Task,
+       fn ->
+         Limiter.run(
+           fn ->
+             send(parent, message)
+             receive do: (:stop -> :ok)
+           end,
+           limiter_opts
+         )
+       end},
+      id: make_ref()
+    )
+  end
+
+  # Returns once `pid` is gone, so its :DOWN is already on its way to the Limiter.
+  defp kill(pid) do
+    ref = Process.monitor(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 1_000
+  end
+
+  test "a nested run releases its own slot, not its caller's" do
+    server = start_limiter(max: 3)
+
+    Limiter.run(
+      fn ->
+        assert {:ok, :inner} = Limiter.run(fn -> :inner end, client: "inner", server: server)
+        assert clients(server) == %{"outer" => 1}
+        assert used(server) == 1
+      end,
+      client: "outer",
+      server: server
+    )
+
+    assert clients(server) == %{}
+    assert used(server) == 0
+  end
+
   test "slot is released on normal completion", %{server: server} do
     assert {:ok, 42} = Limiter.run(fn -> 42 end, server)
     eventually(fn -> used(server) == 0 end)
@@ -46,24 +90,13 @@ defmodule BstsSite.Demos.LimiterTest do
   end
 
   test "slot is reclaimed when the calling process is killed mid-run", %{server: server} do
-    parent = self()
-
-    pid =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, :acquired)
-            Process.sleep(:infinity)
-          end,
-          server
-        )
-      end)
+    pid = hold_slot(:acquired, server: server)
 
     assert_receive :acquired, 1_000
     assert used(server) == 1
     assert Limiter.run(fn -> :nope end, server) == :busy
 
-    Process.exit(pid, :kill)
+    kill(pid)
     eventually(fn -> used(server) == 0 end)
 
     assert {:ok, :works} = Limiter.run(fn -> :works end, server)
@@ -76,7 +109,7 @@ defmodule BstsSite.Demos.LimiterTest do
       spawn(fn ->
         assert {:ok, :done} = Limiter.run(fn -> :done end, server)
         send(parent, :released)
-        Process.sleep(:infinity)
+        receive do: (:stop -> :ok)
       end)
 
     assert_receive :released, 1_000
@@ -84,46 +117,24 @@ defmodule BstsSite.Demos.LimiterTest do
 
     # The holder dies AFTER its slot was explicitly released. Demonitor with
     # :flush means no stray :DOWN may decrement the counter a second time.
-    Process.exit(pid, :kill)
-    Process.sleep(50)
+    kill(pid)
     assert used(server) == 0
 
     # Occupy the single slot; if the kill had double-released, a second run
     # would sneak in here instead of getting :busy.
-    holder =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, :held)
-            Process.sleep(:infinity)
-          end,
-          server
-        )
-      end)
+    holder = hold_slot(:held, server: server)
 
     assert_receive :held, 1_000
     assert used(server) == 1
     assert Limiter.run(fn -> :nope end, server) == :busy
 
-    Process.exit(holder, :kill)
+    kill(holder)
     eventually(fn -> used(server) == 0 end)
   end
 
   test "same client is busy on a second concurrent acquire even with global slots free" do
     server = start_limiter(max: 2)
-    parent = self()
-
-    pid =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, :acquired)
-            Process.sleep(:infinity)
-          end,
-          client: "1.2.3.4",
-          server: server
-        )
-      end)
+    pid = hold_slot(:acquired, client: "1.2.3.4", server: server)
 
     assert_receive :acquired, 1_000
     assert used(server) == 1
@@ -131,39 +142,17 @@ defmodule BstsSite.Demos.LimiterTest do
     # Global cap (2) has a free slot, but this client already holds its one.
     assert Limiter.run(fn -> :nope end, client: "1.2.3.4", server: server) == :busy
 
-    Process.exit(pid, :kill)
+    kill(pid)
     eventually(fn -> used(server) == 0 end)
   end
 
   test "two different clients each get a slot, up to the global max" do
     server = start_limiter(max: 2)
-    parent = self()
-
-    pid_a =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, {:acquired, :a})
-            Process.sleep(:infinity)
-          end,
-          client: "1.1.1.1",
-          server: server
-        )
-      end)
+    pid_a = hold_slot({:acquired, :a}, client: "1.1.1.1", server: server)
 
     assert_receive {:acquired, :a}, 1_000
 
-    pid_b =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, {:acquired, :b})
-            Process.sleep(:infinity)
-          end,
-          client: "2.2.2.2",
-          server: server
-        )
-      end)
+    pid_b = hold_slot({:acquired, :b}, client: "2.2.2.2", server: server)
 
     assert_receive {:acquired, :b}, 1_000
     assert used(server) == 2
@@ -171,8 +160,8 @@ defmodule BstsSite.Demos.LimiterTest do
     # Global max reached; a third distinct client is turned away too.
     assert Limiter.run(fn -> :nope end, client: "3.3.3.3", server: server) == :busy
 
-    Process.exit(pid_a, :kill)
-    Process.exit(pid_b, :kill)
+    kill(pid_a)
+    kill(pid_b)
     eventually(fn -> used(server) == 0 end)
   end
 
@@ -190,24 +179,12 @@ defmodule BstsSite.Demos.LimiterTest do
 
   test "per-client count is released on kill-mid-run, freeing the client to run again" do
     server = start_limiter(max: 2)
-    parent = self()
-
-    pid =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, :acquired)
-            Process.sleep(:infinity)
-          end,
-          client: "6.6.6.6",
-          server: server
-        )
-      end)
+    pid = hold_slot(:acquired, client: "6.6.6.6", server: server)
 
     assert_receive :acquired, 1_000
     assert Limiter.run(fn -> :nope end, client: "6.6.6.6", server: server) == :busy
 
-    Process.exit(pid, :kill)
+    kill(pid)
     eventually(fn -> used(server) == 0 end)
 
     # Same client can acquire again once its slot is reclaimed via monitor.
@@ -222,24 +199,12 @@ defmodule BstsSite.Demos.LimiterTest do
     assert clients(server) == %{}
 
     # Kill-mid-run path must clean up the same way.
-    parent = self()
-
-    pid =
-      spawn(fn ->
-        Limiter.run(
-          fn ->
-            send(parent, :acquired)
-            Process.sleep(:infinity)
-          end,
-          client: "8.8.8.8",
-          server: server
-        )
-      end)
+    pid = hold_slot(:acquired, client: "8.8.8.8", server: server)
 
     assert_receive :acquired, 1_000
     assert clients(server) == %{"8.8.8.8" => 1}
 
-    Process.exit(pid, :kill)
+    kill(pid)
     eventually(fn -> used(server) == 0 end)
     assert clients(server) == %{}
   end

@@ -2,7 +2,7 @@ defmodule BstsNx.McmcFitTest do
   use ExUnit.Case, async: true
 
   alias BstsNx.McmcFit
-  alias BstsNx.{Components, ModelSpec}
+  alias BstsNx.{Components, GibbsSampler, ModelSpec}
 
   test "normalizes observations and auto-selects the scalar sampler" do
     fit =
@@ -97,10 +97,17 @@ defmodule BstsNx.McmcFitTest do
     common = [num_samples: 2, seed: 42, fused: false]
 
     default = McmcFit.run([1.0, 2.0, 3.0], :scalar, common)
-    explicit = McmcFit.run([1.0, 2.0, 3.0], :scalar, Keyword.put(common, :burn_in, 1))
+
+    # The sampler itself is the reference, so a dropped :burn_in is caught.
+    explicit =
+      GibbsSampler.sample([1.0, 2.0, 3.0], 2, 1.0, 1.0, 1.0, 1.0,
+        burn_in: 1,
+        seed: 42,
+        fused: false
+      )
 
     assert normalize_tensors(default.posterior_samples) ==
-             normalize_tensors(explicit.posterior_samples)
+             normalize_tensors(explicit)
   end
 
   # Deep-maps any %Nx.Tensor{} found in the given term to a plain Elixir

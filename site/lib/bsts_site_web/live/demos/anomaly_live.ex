@@ -83,7 +83,11 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
           hours you're willing to page someone for.
         </p>
 
-        <form phx-change="adjust" class="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-3">
+        <form
+          id="anomaly-controls"
+          phx-change="adjust"
+          class="mt-5 grid gap-x-8 gap-y-3 sm:grid-cols-3"
+        >
           <.param_slider
             name="hour"
             label="Plant at hour"
