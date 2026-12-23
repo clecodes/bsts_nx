@@ -189,6 +189,92 @@ defmodule BstsNx.ForwardTest do
       end
     end
 
+    test "pooled projection equals projecting each draw and mixing the results" do
+      :rand.seed(:exsss, {7, 8, 9})
+      f64 = &Nx.tensor(&1, type: {:f, 64})
+      spec = %{f: f64.([[1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.2, 0.0, 0.7]])}
+      rows = for _ <- 1..6, do: f64.([[1.0, :rand.normal(), :rand.normal()]])
+
+      draws =
+        for _ <- 1..12 do
+          a = f64.(for _ <- 1..3, do: for(_ <- 1..3, do: :rand.normal()))
+
+          %{
+            states: [f64.([10.0 + :rand.normal(), :rand.normal(), :rand.normal()])],
+            state_covs: [Nx.dot(a, Nx.transpose(a))],
+            q_matrix: Nx.make_diagonal(f64.([:rand.uniform(), 0.0, :rand.uniform()])),
+            obs_var: f64.(:rand.uniform())
+          }
+        end
+
+      without_covs = Enum.map(draws, &Map.delete(&1, :state_covs))
+      obs_var = draws |> Enum.map(&Nx.to_number(&1.obs_var)) |> average()
+
+      for samples <- [draws, without_covs, Enum.take(draws, 1)] do
+        singles = Enum.map(samples, &Forward.baseline_moments_from_samples([&1], spec, rows))
+        pooled = Forward.baseline_moments_from_samples(samples, spec, rows)
+
+        assert_all_close(pooled.mean, columns(singles, :mean, &average/1))
+
+        assert_all_close(
+          pooled.variance,
+          add_lists(
+            columns(singles, :variance, &average/1),
+            columns(singles, :mean, &variance(&1, length(samples)))
+          )
+        )
+      end
+
+      singles = Enum.map(without_covs, &Forward.baseline_moments_from_samples([&1], spec, rows))
+      {means, sds} = Forward.structured_moments_from_samples(draws, spec, rows)
+      assert_all_close(means, columns(singles, :mean, &average/1))
+
+      assert_all_close(
+        Enum.map(sds, &(&1 * &1 - obs_var)),
+        add_lists(
+          columns(singles, :variance, &average/1),
+          columns(singles, :mean, &variance(&1, length(draws) - 1))
+        )
+      )
+    end
+
+    test "large offsetting states do not swallow the process variance" do
+      eye = Nx.eye(2, type: {:f, 64})
+      row = Nx.tensor([[1.0, -1.0]], type: {:f, 64})
+
+      draws =
+        for level <- [1.0e8, -1.0e8] do
+          %{
+            states: [Nx.tensor([level, level], type: {:f, 64})],
+            q_matrix: eye,
+            obs_var: Nx.tensor(0.0, type: {:f, 64})
+          }
+        end
+
+      assert {[+0.0], [sd]} = Forward.structured_moments_from_samples(draws, %{f: eye}, [row])
+      assert_in_delta sd, :math.sqrt(2.0), 1.0e-12
+      assert %{variance: [2.0]} = Forward.baseline_moments_from_samples(draws, %{f: eye}, [row])
+    end
+
+    defp average(values), do: Enum.sum(values) / length(values)
+
+    defp variance(values, divisor) do
+      center = average(values)
+      Enum.sum(Enum.map(values, &((&1 - center) * (&1 - center)))) / divisor
+    end
+
+    defp columns(maps, field, fun),
+      do: maps |> Enum.map(&Map.fetch!(&1, field)) |> Enum.zip_with(fun)
+
+    defp add_lists(xs, ys), do: Enum.zip_with(xs, ys, &+/2)
+
+    defp assert_all_close(actual, expected) do
+      assert length(actual) == length(expected)
+
+      for {a, e} <- Enum.zip(actual, expected),
+          do: assert_in_delta(a, e, 1.0e-9 * max(abs(e), 1.0))
+    end
+
     test "baseline preserves terminal state precision while predictive propagation uses f64" do
       spec = %{f: Nx.tensor([[1.0, 1.0], [0.0, 1.0]])}
 

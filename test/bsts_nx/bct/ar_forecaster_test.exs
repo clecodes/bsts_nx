@@ -122,6 +122,34 @@ defmodule BstsNx.BCT.ARForecasterTest do
       assert a.sd == b.sd
     end
 
+    test "each step's noise is the draw its own split key gives" do
+      # Zero coefficients and unit innovation sd make every path pure noise.
+      fit = %{
+        backend: :bct_ar,
+        phase: :scaffold,
+        order: 1,
+        coefficients: [0.0, 0.0],
+        innovation_sd: 1.0,
+        observations: [0.0, 0.0],
+        num_samples: 3
+      }
+
+      key = Nx.Random.key(21)
+      horizon = 4
+      rows = fn keys -> keys |> Nx.to_list() |> Enum.map(&Nx.tensor(&1, type: {:u, 32})) end
+
+      paths =
+        for path_key <- rows.(Nx.Random.split(key, parts: 3)) do
+          for step_key <- rows.(Nx.Random.split(path_key, parts: horizon)) do
+            {z, _next} = BstsNx.Distributions.normal_sample(step_key)
+            Nx.to_number(z)
+          end
+        end
+
+      forecast = ARForecaster.predict(fit, horizon: horizon, key: key)
+      assert forecast.mean == Enum.zip_with(paths, &(Enum.sum(&1) / 3))
+    end
+
     test "num_samples override is honored in predict output" do
       fit = ARForecaster.fit(synthetic_series(80), order: 2, num_samples: 10)
       forecast = ARForecaster.predict(fit, horizon: 7, num_samples: 37, seed: 42)

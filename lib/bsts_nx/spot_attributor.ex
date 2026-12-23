@@ -79,9 +79,10 @@ defmodule BstsNx.SpotAttributor do
   ## Options
 
   - `:alpha` — significance level for CI (default: 0.05 → 95% CI)
-  - `:n_samples` — MC samples for Shapley when groups > 12 (default: 10_000)
-  - `:key` — `Nx.Random.key` for deterministic MC
   - `:decay` — diminishing returns decay for default value function (default: 0.7)
+  - `:n_samples`, `:key` — Monte Carlo permutations and key. Only used when
+    `value_fn_mode: :exact_lift` is requested for a group of more than 12
+    spots; the default allocation is exact at every group size.
 
   ## Examples
 
@@ -135,7 +136,7 @@ defmodule BstsNx.SpotAttributor do
     * `spots` — spot definitions with `%{id, window_start, window_end}`
     * `counterfactual_draws` — list of lists, each a posterior counterfactual trajectory
     * `obs_variance` — mean observation variance (0.0 if already included in draws)
-    * `opts` — keyword options (`:alpha`, `:n_samples`, `:key`, `:decay`)
+    * `opts` — keyword options (`:alpha`, `:decay`)
 
   ## Examples
 
@@ -615,10 +616,12 @@ defmodule BstsNx.SpotAttributor do
     n = length(group)
     mode = Keyword.get(opts, :value_fn_mode, if(n <= 6, do: :exact_lift, else: :diminishing))
 
-    value_fn =
+    allocations =
       case mode do
         :exact_lift ->
-          exact_value_function(group, spot_map, prefixes)
+          value_fn = exact_value_function(group, spot_map, prefixes)
+          shapley_opts = Keyword.take(opts, [:n_samples, :key])
+          ShapleyAllocator.allocate(group, coalition_lift, value_fn, shapley_opts)
 
         :diminishing ->
           individual_lifts =
@@ -629,13 +632,10 @@ defmodule BstsNx.SpotAttributor do
               {spot.id, lift}
             end)
 
-          decay = Keyword.get(opts, :decay, 0.7)
-          ShapleyAllocator.default_value_function(individual_lifts, decay: decay)
+          individual_lifts
+          |> ShapleyAllocator.diminishing_shapley(decay: Keyword.get(opts, :decay, 0.7))
+          |> ShapleyAllocator.normalize_to_total(coalition_lift)
       end
-
-    # Allocate via Shapley
-    shapley_opts = Keyword.take(opts, [:n_samples, :key])
-    allocations = ShapleyAllocator.allocate(group, coalition_lift, value_fn, shapley_opts)
 
     # Distribute variance proportionally to absolute Shapley allocation shares.
     #

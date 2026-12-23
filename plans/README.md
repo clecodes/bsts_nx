@@ -142,15 +142,11 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
 
 ## Post-execution follow-up findings (2026-08-08, from batch-4 execution)
 
-- **PERF — route `CausalImpact.estimate` through the fused Gibbs chain when a
-  defn compiler is configured.** Plan 021's coordinator measurement (warm, 144-pt
-  series, 200 samples): Operational forecast 8.4→2.2 ms (3.8×), direct
-  `GibbsSampler.sample` 5290→**294 ms (18×, fused chain engages)**, but
-  `CausalImpact.estimate` only 3946→2617 ms (1.5×) — the estimate path does not
-  reach the fused whole-chain defn loop and stays partly eager per iteration.
-  Wiring it up (with the existing fused/stepwise identical-draws guarantee as
-  the parity gate) would make the site's Limiter-tier demos near-instant. M
-  effort, needs its own plan.
+- **PERF — `CausalImpact.estimate` under a defn compiler. RESOLVED.** Plan 021
+  measured `estimate` at only 1.5× against 18× for `GibbsSampler.sample` and
+  suspected the fused chain was not engaging. It was: the remaining time was the
+  per-sample eager counterfactual simulation in `Forward`, now batched across
+  posterior samples with identical draws.
 - **DEBT (trivial) — `fixed_q_matrix/3`** (`lib/bsts_nx/validation.ex`) still
   carries an inline "must be a positive integer" raise; plan 009's scope
   deliberately excluded it. Migrate to `Utils.validate_positive_integer!/2`
