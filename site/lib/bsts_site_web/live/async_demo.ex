@@ -82,31 +82,27 @@ defmodule BstsSiteWeb.AsyncDemo do
   Captures connection information while LiveView is mounting so later events
   can use the client identifier without reading mount-only socket metadata.
   """
-  def on_mount(:default, _params, _session, socket) do
-    {:cont, assign(socket, client_id: client_id(socket))}
+  def on_mount(:default, _params, session, socket) do
+    {:cont, assign(socket, client_id: client_id(session, socket))}
   end
 
   @doc """
-  Derives a per-client identifier from the socket's connect info, for
-  Limiter fairness.
+  Derives a per-client identifier for Limiter fairness.
 
-  Prefers the `fly-client-ip` header Fly's proxy sets on the real deploy;
-  falls back to the raw peer address (the only signal available on
-  localhost, or when `:x_headers` carries no such header). Falls back to
-  `:anonymous` when connect info exposes neither — e.g. in tests, where
+  Prefers the visitor address the router stored in the session from Fly's
+  `fly-client-ip` header. Behind the proxy, the socket's own peer address is
+  the proxy, which would make visitors share one identity. Falls back to the
+  peer address when there is no such header, as on localhost, and to
+  `:anonymous` when connect info has no peer address either — e.g. in tests, where
   `:anonymous` is exempt from the per-client cap and only counts against the
   Limiter's global cap, same as before this fairness feature existed.
   """
-  def client_id(socket) do
-    with headers when is_list(headers) <- get_connect_info(socket, :x_headers),
-         {_, ip} <- List.keyfind(headers, "fly-client-ip", 0) do
-      ip
-    else
-      _ ->
-        case get_connect_info(socket, :peer_data) do
-          %{address: addr} -> addr |> :inet.ntoa() |> to_string()
-          _ -> :anonymous
-        end
+  def client_id(%{"client_ip" => ip}, _socket) when is_binary(ip), do: ip
+
+  def client_id(_session, socket) do
+    case get_connect_info(socket, :peer_data) do
+      %{address: addr} -> addr |> :inet.ntoa() |> to_string()
+      _ -> :anonymous
     end
   end
 

@@ -21,8 +21,8 @@ defmodule BstsSiteWeb.EngineIndexLive do
           series into structure and noise, <strong>project</strong>
           the structure forward, <strong>compare</strong>
           the projection with what actually happened. Six chapters
-          teach it one moving part at a time. Every figure is computed live, and most of
-          them let you turn the knobs yourself.
+          teach it one moving part at a time. The library computes every figure on this
+          server, and most of them let you turn the knobs yourself.
         </.section_heading>
 
         <div class="my-8 flex justify-center">
