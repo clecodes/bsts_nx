@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bsts_nx speed race</title>
+<style>
+:root{color-scheme:light dark;--background:light-dark(#fcfcfb,#1a1a19);--foreground:light-dark(#0b0b0b,#fff);--muted-foreground:light-dark(#52514e,#c3c2b7);--border:light-dark(#e1e0d9,#383835);--before:light-dark(#77756f,#a3a198);--after:light-dark(#2a78d6,#3987e5)}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:760px;padding:32px 20px;background:var(--background);font:14px/1.5 system-ui,sans-serif;color:var(--foreground)}
+h1{font-size:24px;line-height:1.25;font-weight:600;margin:0 0 6px;text-wrap:balance}
+p{margin:0 0 12px;color:var(--muted-foreground);max-width:66ch}
+a{color:inherit}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:28px 0 16px}
+.head h2{font-size:17px;line-height:1.35;font-weight:600;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--after);outline-offset:2px}
+#go{flex:none;min-height:40px;min-width:104px;padding:0 18px;border:0;border-radius:8px;background:var(--foreground);color:var(--background);font-weight:600}
+.lane{margin:0 0 18px}
+.lane div{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums;margin-bottom:6px}
+.lane b{font-weight:600}
+canvas{display:block;width:100%;height:44px;border-radius:4px;background:var(--border)}
+#sum{min-height:42px;margin:0 0 24px;color:var(--foreground)}
+.pick{display:grid;grid-template-columns:1fr 84px 84px 64px;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 10px;border:0;border-top:1px solid var(--border);background:none;text-align:right;font-variant-numeric:tabular-nums}
+.pick span:first-child{text-align:left}
+.pick b{font-weight:600}
+button.pick:hover{background:color-mix(in srgb,var(--foreground) 5%,transparent)}
+button.pick[aria-pressed=true]{background:color-mix(in srgb,var(--after) 14%,transparent)}
+.pick.th{border:0;min-height:0;color:var(--muted-foreground);font-size:13px}
+footer{margin-top:24px}
+@media(max-width:520px){.pick{grid-template-columns:1fr 60px 60px 56px;padding:6px 4px;gap:4px}}
+</style></head><body>
+<h1 id="title"></h1>
+<p>Each race replays recorded timings of one library call in real time. The grey lane runs it once on the code before pull requests #13 to #21. The blue lane keeps repeating the same call on the merged code until the grey lane finishes.</p>
+<div class="head"><h2 id="name"></h2><button id="go" type="button">Race</button></div>
+<div class="lane"><div><b>Before</b><span id="bt"></span></div><canvas id="bc" role="img" aria-label="Before lane"></canvas></div>
+<div class="lane"><div><b>After</b><span id="at"></span></div><canvas id="ac" role="img" aria-label="After lane"></canvas></div>
+<p id="sum" role="status"></p>
+<div class="pick th"><span>Pick a call to race</span><span>Before</span><span>After</span><span>Faster</span></div>
+<div id="list"></div>
+<footer><p>Fastest run on each side after a warm-up, measured 2026-12-23 on an Apple M1 Max that was also doing other work, so treat the ratios as approximate. All but the EXLA row use the default backend with no compiler. Commits <code>fbd7208</code> and <code>ccc44eb</code>.</p>
+<p>To run it for real: <code>bash bench/before_after/run.sh</code>. See also the <a href="2026-12-23-before-after.html">accuracy and memory results</a> and the <a href="2026-12-23-before-after.txt">raw output</a>.</p></footer>
+<script>
+const DATA=/*DATA*/[{"name": "TV attribution, 200 spots", "before": 2181.85, "after": 0.572}, {"name": "Trend model, 4 posterior draws", "before": 1503.34, "after": 30.609}, {"name": "Causal impact with trend, 10 draws", "before": 4164.569, "after": 120.471}, {"name": "Causal impact, 200 draws (EXLA)", "before": 474.099, "after": 13.957}, {"name": "Weekly forecast, 720 points", "before": 2066.233, "after": 68.966}, {"name": "Pooled baseline, 200 draws", "before": 255.548, "after": 16.382}, {"name": "AR forecast, 100 draws", "before": 2543.417, "after": 225.426}, {"name": "Filter-only impact, 24 steps", "before": 229.363, "after": 26.863}]/*END*/;
+const $=id=>document.getElementById(id);
+const ms=v=>v>=1000?(v/1000).toFixed(v>=10000?0:1)+' s':v.toFixed(v>=10?0:v>=1?1:2)+' ms';
+const ratio=d=>{const v=d.before/d.after;return(v>=100?(Math.round(v/100)*100).toLocaleString('en-US'):v>=10?v.toFixed(0):v.toFixed(1))+'×'};
+let cur=DATA.find(d=>d.name.startsWith('Trend model')),raf=0;
+$('title').textContent='While the old code runs once, the new code runs '+Math.floor(Math.min(...DATA.map(d=>d.before/d.after)))+' to '+(Math.floor(Math.max(...DATA.map(d=>d.before/d.after))/100)*100).toLocaleString('en-US')+' times';
+// Lane widths share one time axis: the full width is the time the old call takes.
+function lane(c,color,run,t,total){
+  const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
+  const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  g.fillStyle=color;
+  const step=run/total*w,end=t/total*w;
+  if(step<5){g.fillRect(0,0,end,h);return}
+  for(let x=0;x<end-.01;x+=step)g.fillRect(x,0,Math.max(0,Math.min(step,end-x)-(step<w-1?2:0)),h);
+}
+const colorOf=v=>{const e=document.createElement('i');e.style.color='var('+v+')';document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c};
+function draw(t){
+  const d=cur,done=t>=d.before,n=Math.floor(t/d.after+1e-9);
+  lane($('bc'),colorOf('--before'),d.before,t,d.before);lane($('ac'),colorOf('--after'),d.after,t,d.before);
+  $('bt').textContent=done?'1 run in '+ms(d.before):(t/1000).toFixed(1)+' s, still running';
+  $('at').textContent=n.toLocaleString('en-US')+(n===1?' run':' runs')+', '+ms(d.after)+' each';
+}
+function finish(){draw(cur.before);const n=Math.floor(cur.before/cur.after);$('sum').textContent='One old run takes as long as '+n.toLocaleString('en-US')+' new ones.';$('go').textContent='Race again'}
+function race(){
+  cancelAnimationFrame(raf);$('sum').textContent='';$('go').textContent='Restart';
+  const start=performance.now();
+  const tick=now=>{const t=Math.max(0,now-start);if(t>=cur.before)return finish();draw(t);raf=requestAnimationFrame(tick)};
+  raf=requestAnimationFrame(tick);
+}
+function select(d){cur=d;$('name').textContent=d.name;document.querySelectorAll('button.pick').forEach((b,i)=>b.setAttribute('aria-pressed',DATA[i]===d))}
+DATA.forEach(d=>{const b=document.createElement('button');b.type='button';b.className='pick';
+  [d.name,ms(d.before),ms(d.after)].forEach(t=>{const s=document.createElement('span');s.textContent=t;b.append(s)});
+  const x=document.createElement('b');x.textContent=ratio(d);b.append(x);
+  b.onclick=()=>{select(d);race()};$('list').append(b)});
+$('go').onclick=race;
+const still=()=>{if($('go').textContent!=='Restart')draw(cur.before)};
+addEventListener('resize',still);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',still);
+select(cur);finish();$('go').textContent='Race';
+</script></body></html>

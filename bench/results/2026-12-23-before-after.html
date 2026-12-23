@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>bsts_nx before and after</title>
+<style>
+:root{color-scheme:light dark;--background:light-dark(#fcfcfb,#1a1a19);--foreground:light-dark(#0b0b0b,#fff);--muted-foreground:light-dark(#52514e,#c3c2b7);--border:light-dark(#e1e0d9,#383835);--popover:var(--background);--popover-foreground:var(--foreground);--chart-1:light-dark(#2a78d6,#3987e5);--radius:8px;--font-sans:system-ui,sans-serif}
+:root{--before:var(--muted-foreground);--after:var(--chart-1)}
+body{margin:0 auto;max-width:760px;padding:32px 20px;background:var(--background);font:14px/1.5 var(--font-sans);color:var(--foreground)}
+a{color:inherit}
+section{margin:0 0 36px}
+h2{font-size:17px;font-weight:600;margin:0 0 2px;line-height:1.35}
+p{margin:0 0 12px;color:var(--muted-foreground);max-width:66ch}
+.legend{display:flex;gap:18px;margin:0 0 6px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--foreground);font:13px var(--font-sans)}
+svg text.m{fill:var(--muted-foreground);font-size:12px}
+svg text.b{font-weight:600}
+.grid{stroke:var(--border);stroke-width:1}
+.ref{stroke:var(--muted-foreground);stroke-width:1.5;stroke-dasharray:6 4}
+.dot{stroke:var(--background);stroke-width:2}
+.hit{fill:transparent;outline:none}
+.hit:hover,.hit:focus-visible{fill:var(--foreground);fill-opacity:.05}
+details{margin-top:8px;font-size:13px}
+summary{cursor:pointer;color:var(--muted-foreground)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;margin-top:8px;width:100%}
+th,td{text-align:right;padding:5px 10px 5px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--muted-foreground)}
+#tip{position:absolute;pointer-events:none;display:none;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:13px;max-width:260px;z-index:5}
+#tip b{display:block}
+</style></head><body>
+<p>bsts_nx before (<code>fbd7208</code>) and after (<code>ccc44eb</code>) merging pull requests #13 to #21. Measured 2026-12-23. See also the <a href="2026-12-23-speed-race.html">speed race</a> and the <a href="2026-12-23-before-after.txt">raw output</a>, or rerun everything with <code>bash bench/before_after/run.sh</code>.</p>
+<section>
+<h2 id="t1"></h2>
+<p>Fastest run on each side after a warm-up, on a busy laptop, so treat the ratios as approximate. All but the EXLA row use the default backend with no compiler. The scale is logarithmic, so each gridline is ten times the one before.</p>
+<div class="legend"><span><i style="--c:var(--before)"></i>Before</span><span><i style="--c:var(--after)"></i>After</span></div>
+<div id="speed"></div>
+<details><summary>Show the numbers</summary><div class="wrap" id="speedT"></div></details>
+</section>
+<section>
+<h2>Equal TV spots now get equal credit</h2>
+<p>These 14 overlapping spots each have the same lift on their own, so each should get the same share. Before, shares in groups of more than 12 were sampled and moved with the random seed. Now they are computed exactly. Each dot is the lift credited to one spot, for 5 seeds.</p>
+<div id="shap"></div>
+<details><summary>Show the numbers</summary><div class="wrap" id="shapT"></div></details>
+</section>
+<section>
+<h2>The cumulative-effect uncertainty is now correct</h2>
+<p>Standard deviation from <code>estimate_from_filter</code> on a 12-point example, checked against a direct calculation that does not use the filter.</p>
+<div class="wrap"><table><thead><tr><th></th><th>Standard deviation</th><th>Off by</th></tr></thead><tbody>
+<tr><td>Before</td><td>3.58967</td><td>−0.70%</td></tr>
+<tr><td>After</td><td>3.61495</td><td>0.00%</td></tr>
+<tr><td>Direct calculation</td><td>3.61495</td><td>–</td></tr></tbody></table></div>
+</section>
+<section>
+<h2>Impact estimates keep 144 times less data</h2>
+<p>Bytes of posterior states held for 20 draws of a trend plus weekly model over 144 points. Only the last time step is used, so only that is kept. Both rows were measured on the merged code, with the full history kept and with only the last step kept.</p>
+<div class="wrap"><table><thead><tr><th></th><th>State history held</th></tr></thead><tbody>
+<tr><td>Before</td><td>1,658,880 bytes</td></tr><tr><td>After</td><td>11,520 bytes</td></tr></tbody></table></div>
+</section>
+<div id="tip" role="status"></div>
+<script>
+const D={"title": "These eight calls run at least 8 times faster", "speed": [{"name": "TV attribution, 200 spots", "before": 2181.85, "after": 0.572}, {"name": "Trend model, 4 posterior draws", "before": 1503.34, "after": 30.609}, {"name": "Causal impact with trend, 10 draws", "before": 4164.569, "after": 120.471}, {"name": "Causal impact, 200 draws (EXLA)", "before": 474.099, "after": 13.957}, {"name": "Weekly forecast, 720 points", "before": 2066.233, "after": 68.966}, {"name": "Pooled baseline, 200 draws", "before": 255.548, "after": 16.382}, {"name": "AR forecast, 100 draws", "before": 2543.417, "after": 225.426}, {"name": "Filter-only impact, 24 steps", "before": 229.363, "after": 26.863}], "sampled": [[16.5659, 16.73396, 16.86305, 16.32798, 16.59588, 16.73226, 16.76861, 16.45843, 16.64239, 16.4705, 16.33613, 16.51749, 16.41983, 16.56761], [16.60089, 16.29224, 16.75146, 16.39359, 16.84599, 16.81299, 16.36856, 16.48132, 16.40114, 16.70724, 16.40379, 16.54807, 16.57413, 16.81859], [16.54623, 16.58704, 16.91554, 16.51642, 16.8898, 16.54052, 16.61869, 16.72726, 16.44011, 16.3662, 16.31875, 16.64518, 16.44224, 16.44603], [16.67631, 16.45789, 16.6732, 16.69599, 16.76095, 16.42637, 16.6173, 16.59737, 16.35793, 16.16283, 16.73346, 16.52066, 16.65747, 16.66226], [16.69932, 16.60036, 16.68898, 16.43819, 16.34372, 16.74458, 16.50791, 16.63716, 16.52127, 16.49977, 16.6651, 16.55954, 16.69927, 16.39483]], "exact": [[16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143], [16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143], [16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143], [16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143], [16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143, 16.57143]]};
+const NS='http://www.w3.org/2000/svg',tip=document.getElementById('tip');
+const el=(p,n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p.appendChild(e);return e};
+const ms=v=>v>=1000?(v/1000).toFixed(v>=10000?0:1)+' s':v>=10?v.toFixed(0)+' ms':v.toFixed(v>=1?1:2)+' ms';
+const x1=v=>(v>=100?(Math.round(v/100)*100).toLocaleString('en-US'):v>=10?v.toFixed(0):v.toFixed(1))+'×';
+function show(r,head,lines){tip.replaceChildren();const b=document.createElement('b');b.textContent=head;tip.append(b);lines.forEach(l=>{const d=document.createElement('div');d.textContent=l;tip.append(d)});tip.style.display='block';const q=r.getBoundingClientRect(),w=tip.offsetWidth;tip.style.left=Math.max(4,Math.min(q.left+q.width/2-w/2,innerWidth-w-8))+'px';tip.style.top=(q.top+scrollY-tip.offsetHeight-6)+'px'}
+function bind(r,h,l){r.setAttribute('tabindex',0);r.setAttribute('aria-label',h+'. '+l.join('. '));for(const e of['pointerenter','focus'])r.addEventListener(e,()=>show(r,h,l));for(const e of['pointerleave','blur'])r.addEventListener(e,()=>tip.style.display='none')}
+function table(id,head,rows){const t=document.createElement('table'),mk=(tag,cs)=>{const tr=document.createElement('tr');cs.forEach(c=>{const d=document.createElement(tag);d.textContent=c;tr.append(d)});return tr};const h=document.createElement('thead'),b=document.createElement('tbody');h.append(mk('th',head));rows.forEach(r=>b.append(mk('td',r)));t.append(h,b);document.getElementById(id).replaceChildren(t)}
+function speed(){const box=document.getElementById('speed'),W=box.clientWidth,narrow=W<560,L=narrow?8:250,R=62,rh=narrow?52:38,H=D.speed.length*rh+30;box.replaceChildren();
+const s=el(box,'svg',{height:H,viewBox:`0 0 ${W} ${H}`,role:'group','aria-label':'Time per call before and after, log scale'});
+const all=D.speed.flatMap(d=>[d.before,d.after]),lo=Math.floor(Math.log10(Math.min(...all))),hi=Math.ceil(Math.log10(Math.max(...all))),x=v=>L+(Math.log10(v)-lo)/(hi-lo)*(W-L-R);
+for(let k=lo;k<=hi;k++){const X=x(10**k);el(s,'line',{x1:X,x2:X,y1:0,y2:H-24,class:'grid'});if(!narrow||(k-lo)%2==0)el(s,'text',{x:X,y:H-6,'text-anchor':k==lo&&narrow?'start':'middle',class:'m'},10**k>=1000?10**(k-3)+' s':10**k+' ms')}
+D.speed.forEach((d,i)=>{const y=i*rh+(narrow?36:rh/2);if(narrow)el(s,'text',{x:0,y:y-14},d.name);else el(s,'text',{x:0,y:y+4},d.name);
+el(s,'line',{x1:x(d.after),x2:x(d.before),y1:y,y2:y,stroke:'var(--border)','stroke-width':4,'stroke-linecap':'round'});
+el(s,'circle',{cx:x(d.before),cy:y,r:6,fill:'var(--before)',class:'dot'});el(s,'circle',{cx:x(d.after),cy:y,r:6,fill:'var(--after)',class:'dot'});
+el(s,'text',{x:W,y:y+4,'text-anchor':'end',class:'b'},x1(d.before/d.after));
+bind(el(s,'rect',{x:0,y:i*rh,width:W,height:rh,rx:4,class:'hit'}),d.name,[ms(d.before)+' before',ms(d.after)+' after',x1(d.before/d.after)+' faster'])})}
+function shap(){const box=document.getElementById('shap'),W=box.clientWidth,H=150,L=62,R=12;box.replaceChildren();const s=el(box,'svg',{height:H,viewBox:`0 0 ${W} ${H}`,role:'group','aria-label':'Lift credited to each spot, before and after'});
+const lo=16.1,hi=17,x=v=>L+(v-lo)/(hi-lo)*(W-L-R);
+for(let v=16.2;v<17.01;v+=.2){const X=x(v);el(s,'line',{x1:X,x2:X,y1:0,y2:H-24,class:'grid'});el(s,'text',{x:X,y:H-6,'text-anchor':'middle',class:'m'},v.toFixed(1))}
+[['Before',D.sampled,'var(--before)',42],['After',D.exact,'var(--after)',102]].forEach(([n,rows,c,y])=>{el(s,'text',{x:0,y:y+4},n);
+rows.forEach((r,k)=>r.forEach(v=>el(s,'circle',{cx:x(v),cy:y+(k-2)*(n=='Before'?11:0),r:4.5,fill:c,'fill-opacity':n=='Before'?.65:1,class:'dot','style':'stroke-width:1'})));
+const f=rows.flat(),a=Math.min(...f),b=Math.max(...f);bind(el(s,'rect',{x:0,y:y-30,width:W,height:n=='Before'?60:44,rx:4,class:'hit'}),n,b-a<1e-4?['Every spot: '+a.toFixed(3)]:['Lowest: '+a.toFixed(3),'Highest: '+b.toFixed(3)])});
+}
+document.getElementById('t1').textContent=D.title;
+table('speedT',['','Before','After','Faster'],D.speed.map(d=>[d.name,ms(d.before),ms(d.after),x1(d.before/d.after)]));
+table('shapT',['Seed','Before: lowest','Before: highest','After: every spot'],D.sampled.map((r,i)=>[i+1,Math.min(...r).toFixed(3),Math.max(...r).toFixed(3),D.exact[i][0].toFixed(3)]));
+const draw=()=>{speed();shap()};draw();let w=innerWidth;addEventListener('resize',()=>{if(innerWidth!=w){w=innerWidth;draw()}});
+</script></body></html>
