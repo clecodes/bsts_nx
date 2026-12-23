@@ -391,10 +391,8 @@ defmodule BstsNx.CausalImpact do
   acceptable when post-intervention observations outside the masked window
   are unaffected by treatment, but can introduce bias otherwise.
 
-  **Cumulative variance**: Cross-covariance between time steps is
-  approximated via smoother gain propagation rather than exact RTS
-  lag-one covariance. This is accurate at steady state but may
-  under/overestimate uncertainty during transients.
+  **Cumulative variance**: Includes the exact smoothed cross-covariance
+  between intervention time steps.
 
   * `observations` – Nx tensor of shape `{t}` or a list of numbers.
   * `intervention_indices` – list of 0-based integer indices marking
@@ -477,10 +475,10 @@ defmodule BstsNx.CausalImpact do
       # first and last intervention index so that gaps (non-consecutive
       # indices) correctly transmit cross-covariance via intermediate G_k.
       #
-      # Recurrence: A_{t+1} = G_t * (A_t + delta_t)
-      # where delta_t = h_t * P^s_t if t is an intervention index, else 0.
-      # The cross-covariance sum accumulates h_j * A_j only at intervention
-      # indices j.
+      # Cov(x_i, x_j | y) = G_i ... G_{j-1} * P^s_j for i < j, so with
+      # A_{t+1} = G_t * (A_t + delta_t), where delta_t = h_t if t is an
+      # intervention index and 0 otherwise, the cross-covariance sum
+      # accumulates A_j * P^s_j * h_j at intervention indices j.
       cum_sd =
         scalar_cumulative_sd_with_cross_covariance(
           valid_indices,
@@ -802,20 +800,12 @@ defmodule BstsNx.CausalImpact do
         {_a_final, cv_sum} =
           Enum.reduce((min_idx + 1)..max_idx//1, {0.0, 0.0}, fn step, {a_prev, cs} ->
             prev = step - 1
-            g_prev = gain_at.(prev)
-
-            delta =
-              if MapSet.member?(intervention_set, prev) do
-                h_at.(prev) * :array.get(prev, all_sps)
-              else
-                0.0
-              end
-
-            a_step = g_prev * (a_prev + delta)
+            delta = if MapSet.member?(intervention_set, prev), do: h_at.(prev), else: 0.0
+            a_step = gain_at.(prev) * (a_prev + delta)
 
             cs_new =
               if MapSet.member?(intervention_set, step) do
-                cs + h_at.(step) * a_step
+                cs + a_step * :array.get(step, all_sps) * h_at.(step)
               else
                 cs
               end
@@ -862,46 +852,44 @@ defmodule BstsNx.CausalImpact do
     end
   end
 
-  defp structured_smoother_cross_covariance_sum(valid_indices, h_tensor, filt_ps, sps, f, q) do
-    case valid_indices do
-      [] ->
-        0.0
+  # Sum over intervention pairs `i < j` of `h_i Cov(x_i, x_j | y) h_j'`, where
+  # `Cov(x_i, x_j | y) = G_i G_{i+1} ... G_{j-1} P^s_j`.
+  #
+  # Every pair ending at `j` shares the trailing factor, so one row vector
+  # `a_j = sum_{i<j} h_i G_i ... G_{j-1}` carried forward replaces the pairwise
+  # products: O(span * n^2) instead of O(k^3 * n^3) for `k` interventions.
+  defp structured_smoother_cross_covariance_sum(valid_indices, h_tensor, filt_ps, sps, f, q)
 
-      [_single] ->
-        0.0
+  defp structured_smoother_cross_covariance_sum([], _h, _filt_ps, _sps, _f, _q), do: 0.0
+  defp structured_smoother_cross_covariance_sum([_single], _h, _filt_ps, _sps, _f, _q), do: 0.0
 
-      indices ->
-        f = Nx.as_type(f, {:f, 64})
-        q = Nx.as_type(q, {:f, 64})
+  defp structured_smoother_cross_covariance_sum(indices, h_tensor, filt_ps, sps, f, q) do
+    f = Nx.as_type(f, {:f, 64})
+    q = Nx.as_type(q, {:f, 64})
+    {first, last} = Enum.min_max(indices)
+    intervention_set = MapSet.new(indices)
+    h_at = fn idx -> h_tensor |> BstsNx.Utils.take_time_slice_at(idx) |> Nx.flatten() end
 
-        gains =
-          indices
-          |> Enum.min_max()
-          |> then(fn {min_idx, max_idx} ->
-            if min_idx >= max_idx do
-              %{}
-            else
-              Map.new(min_idx..(max_idx - 1), fn idx ->
-                {idx, smoother_gain_at(filt_ps, f, q, idx)}
-              end)
-            end
-          end)
+    {_carried, sum} =
+      Enum.reduce((first + 1)..last, {h_at.(first), 0.0}, fn j, {carried, sum} ->
+        carried = Nx.dot(carried, smoother_gain_at(filt_ps, f, q, j - 1))
 
-        for i <- indices, j <- indices, i < j, reduce: 0.0 do
-          acc ->
-            cov_ij = smooth_state_cross_covariance(i, j, sps, gains)
-            h_i = BstsNx.Utils.take_time_slice_at(h_tensor, i)
-            h_j = BstsNx.Utils.take_time_slice_at(h_tensor, j)
+        if MapSet.member?(intervention_set, j) do
+          h_j = h_at.(j)
 
-            projected =
-              h_i
-              |> Nx.dot(cov_ij)
-              |> Nx.dot(h_j)
-              |> Nx.to_number()
+          covariance =
+            carried
+            |> Nx.dot(BstsNx.Utils.take_time_slice_at(sps, j))
+            |> Nx.dot(h_j)
+            |> Nx.to_number()
 
-            acc + projected
+          {Nx.add(carried, h_j), sum + covariance}
+        else
+          {carried, sum}
         end
-    end
+      end)
+
+    sum
   end
 
   defp smoother_gain_at(filt_ps, f, q, idx) do
@@ -909,12 +897,6 @@ defmodule BstsNx.CausalImpact do
     p_pred_next = Nx.add(Nx.dot(Nx.dot(f, p_filt), Nx.transpose(f)), q)
     rhs = Nx.dot(f, p_filt)
     BstsNx.Utils.safe_solve(p_pred_next, rhs) |> Nx.transpose()
-  end
-
-  defp smooth_state_cross_covariance(i, j, sps, gains) when i < j do
-    Enum.reduce((j - 1)..i//-1, BstsNx.Utils.take_time_slice_at(sps, j), fn idx, cov ->
-      gains |> Map.fetch!(idx) |> Nx.dot(cov)
-    end)
   end
 
   defp slice_spec_h(%BstsNx.ModelSpec{} = spec, start_idx, count, state_dim) do

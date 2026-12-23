@@ -342,6 +342,107 @@ defmodule BstsNx.CausalImpactFilterTest do
            "EMLX backend does not implement Nx.Backend.lu/3 required by structured filter smoothing"
   end
 
+  # Reference: condition the joint Gaussian of all states on the observed series
+  # directly, with no filter, smoother or gain recursion involved.
+  defp dense_cumulative_sd(f, q, r, p0, h_rows, indices) do
+    t = length(h_rows)
+    f64 = &Nx.as_type(&1, {:f, 64})
+    [f, q, p0] = Enum.map([f, q, p0], f64)
+
+    # covs[{i, j}] = Cov(x_i, x_j) under the prior, for i <= j
+    {marginals, _} =
+      Enum.map_reduce(1..t, p0, fn _, p ->
+        p = f |> Nx.dot(p) |> Nx.dot(Nx.transpose(f)) |> Nx.add(q)
+        {p, p}
+      end)
+
+    observed =
+      for {p, i} <- Enum.with_index(marginals), into: %{} do
+        {row, _} =
+          Enum.map_reduce(i..(t - 1), p, fn j, cov ->
+            projected =
+              Enum.at(h_rows, i) |> Nx.dot(cov) |> Nx.dot(Enum.at(h_rows, j)) |> Nx.to_number()
+
+            {{j, projected}, Nx.dot(cov, Nx.transpose(f))}
+          end)
+
+        {i, Map.new(row)}
+      end
+
+    cov = fn rows, cols ->
+      Nx.tensor(for(i <- rows, do: for(j <- cols, do: observed[min(i, j)][max(i, j)])),
+        type: {:f, 64}
+      )
+    end
+
+    kept = Enum.to_list(0..(t - 1)) -- indices
+    noise = Nx.multiply(Nx.eye(length(kept), type: {:f, 64}), r)
+    cross = cov.(kept, indices)
+
+    posterior =
+      Nx.subtract(
+        cov.(indices, indices),
+        Nx.dot(Nx.transpose(cross), Nx.LinAlg.solve(Nx.add(cov.(kept, kept), noise), cross))
+      )
+
+    :math.sqrt(Nx.to_number(Nx.sum(posterior)) + length(indices) * r)
+  end
+
+  for indices <- [[5], [5, 6], [6, 7, 8, 9], [2, 3, 7, 10], [0, 11]] do
+    test "cumulative sd matches dense Gaussian conditioning at #{inspect(indices)}" do
+      indices = unquote(indices)
+      obs = for i <- 0..11, do: 2.0 * :math.sin(i) + 0.1 * i
+      h = for i <- 0..11, do: 1.0 + 0.3 * :math.cos(i)
+
+      scalar =
+        CausalImpact.estimate_from_filter(obs, indices,
+          f: 0.8,
+          h: Nx.tensor(h, type: {:f, 64}),
+          q: 0.5,
+          r: 1.0,
+          x0: 0.0,
+          p0: 4.0
+        )
+
+      assert_in_delta scalar.cumulative_effect.sd,
+                      dense_cumulative_sd(
+                        Nx.tensor([[0.8]], type: {:f, 64}),
+                        Nx.tensor([[0.5]]),
+                        1.0,
+                        Nx.tensor([[4.0]]),
+                        Enum.map(h, &Nx.tensor([&1], type: {:f, 64})),
+                        indices
+                      ),
+                      1.0e-6
+
+      spec =
+        Components.local_linear_trend_spec(
+          initial_level: 0.0,
+          initial_cov_level: 4.0,
+          initial_cov_slope: 0.5,
+          var_level: 0.5,
+          var_slope: 0.1,
+          obs_var: 1.0
+        )
+
+      rows = Enum.map(h, &Nx.tensor([[&1, 0.2]], type: {:f, 64}))
+
+      structured =
+        CausalImpact.estimate_structured_from_filter(obs, indices, %{spec | h: rows}, [])
+
+      assert_in_delta structured.cumulative_effect.sd,
+                      dense_cumulative_sd(
+                        spec.f,
+                        Nx.tensor([[0.5, 0.0], [0.0, 0.1]], type: {:f, 64}),
+                        1.0,
+                        spec.p0,
+                        Enum.map(rows, &Nx.squeeze(&1, axes: [0])),
+                        indices
+                      ),
+                      1.0e-5
+    end
+  end
+
   test "estimate_structured_from_filter cumulative sd includes smoother cross covariance" do
     observations = List.duplicate(10.0, 20)
     intervention_indices = Enum.to_list(10..14)
