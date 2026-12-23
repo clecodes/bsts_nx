@@ -220,7 +220,7 @@ BstsNx.Forecaster.predict(fit,
 The default prediction result contains list summaries; request `:draws` or
 `:both` to retain trajectories. Supply future regressor rows and future
 relative observation variances when those inputs vary over the forecast
-window. See the [complete audience workflow](audience-forecasting-workflow.html)
+window. See the [complete audience workflow](audience-forecasting-workflow.md)
 for a fitted example with missing measurements and several regressors.
 
 ### `BstsNx.ObservationWeights`
@@ -339,7 +339,7 @@ BstsNx.Applications.MakegoodRisk.evaluate(audience_forecast, exposure_weights, g
 
 Exposure weights can be non-negative spot counts. With audience measured in
 persons per spot, the guarantee and shortfalls are gross person impressions.
-See [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.html)
+See [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.md)
 for the distinction between expected and conditional shortfall, reserve
 quantiles, and measurement-based versus latent-delivery risk.
 

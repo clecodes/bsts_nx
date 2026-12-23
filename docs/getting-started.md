@@ -12,7 +12,7 @@ Add `bsts_nx` to your dependencies:
 ```elixir
 def deps do
   [
-    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", tag: "..."}  # or a path dependency in an umbrella/monorepo
+    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
@@ -133,7 +133,7 @@ result.total_lift
 
 ## Next Guides
 
-- [Core Modeling](core-modeling.html)
-- [Causal Inference and Attribution](causal-inference-and-attribution.html)
-- [Forecasting and Applications](forecasting-and-applications.html)
-- [Module Reference](module-reference.html)
+- [Core Modeling](core-modeling.md)
+- [Causal Inference and Attribution](causal-inference-and-attribution.md)
+- [Forecasting and Applications](forecasting-and-applications.md)
+- [Module Reference](module-reference.md)
