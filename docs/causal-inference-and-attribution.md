@@ -123,7 +123,45 @@ selection = BstsNx.CovariateSelection.select(target, candidate_matrix,
 selection.selected_indices
 ```
 
-## 8. Validation and Diagnostics
+## 8. Planning Before the Intervention
+
+`BstsNx.ExperimentPlanner` answers two questions while the design can still change.
+
+**How long should it run?** Fit the variances to history, then ask how often an effect of a given size would be detected at each length:
+
+```elixir
+spec = BstsNx.ExperimentPlanner.calibrate(history, spec)
+plan = BstsNx.ExperimentPlanner.plan(history, spec, lift: 0.05, durations: [7, 14, 28])
+
+plan.recommendation
+# {:run, days}, :underpowered or :false_alarms_too_high
+```
+
+Longer is not always better: when the level drifts, forecast uncertainty can grow faster than the accumulated effect. Check `history_check.z_rms` in each row before relying on the plan. A value well above 1 means the model understates uncertainty on your own past data.
+
+**What if someone checks every day?** A 95% interval has a 5% false alarm rate for one look at a time chosen in advance. Stopping at the first interval that excludes zero has a higher rate:
+
+```elixir
+peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
+
+peeking.any_look_rate  # false alarm rate with daily checks
+peeking.adjusted_z     # threshold that would bring it back to 5%
+```
+
+Once the intervention is running, `monitor/4` applies that threshold at each scheduled look:
+
+```elixir
+BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking).status
+# :continue, :effect_detected or :no_effect_detected
+```
+
+Fix the model, history and look schedule before the intervention starts. Pass `effect:` to `peeking/3` to see how often, and how soon, monitoring would detect an effect of that size. With a stable baseline, monitoring detects less often than one check at the end. With a drifting one it can detect more often, because early evidence is stronger than late evidence.
+
+`plan/3` and `peeking/3` assume the variances are known unless you pass `refit: true`, which re-estimates them in every simulation and is much slower. Pass `truth: other_spec` to see what happens when the model is wrong.
+
+`mix run examples/experiment_planning.exs` runs both, with and without a control series.
+
+## 9. Validation and Diagnostics
 
 For quality checks of causal pipelines:
 

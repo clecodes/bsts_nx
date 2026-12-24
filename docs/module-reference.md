@@ -168,6 +168,17 @@ Use case: pre-select controls by pre-period correlation.
 BstsNx.CovariateSelection.select(target, candidates, threshold: 0.2, max_controls: 5)
 ```
 
+### `BstsNx.ExperimentPlanner`
+
+Use case: choose an intervention length before it starts, and measure what repeated checking does to false alarms.
+
+```elixir
+spec = BstsNx.ExperimentPlanner.calibrate(history, spec)
+BstsNx.ExperimentPlanner.plan(history, spec, lift: 0.05, durations: [7, 14, 28])
+peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
+BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking)
+```
+
 ### `BstsNx.Validation`
 
 Use case: run fit/calibration/placebo/stability checks and produce pass/warn/fail assessments.

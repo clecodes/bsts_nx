@@ -27,6 +27,7 @@ Use this map when deciding where to start:
 | Learn/filter latent state | `BstsNx.KalmanFilter` | `BstsNx.Smoother`, `BstsNx.GibbsSampler` |
 | Interpret retained posterior draws | `BstsNx.Posterior` | `BstsNx.Diagnostics` |
 | Build structured models (trend/seasonal/regression) | `BstsNx.Components` | `BstsNx.ModelSpec`, `BstsNx.GibbsSampler.sample_structured/4` |
+| Plan an intervention before it runs | `BstsNx.ExperimentPlanner` | `BstsNx.Operational`, `BstsNx.Components` |
 | Measure intervention effects | `BstsNx.InterventionAnalysis` | `BstsNx.CausalImpact`, `BstsNx.Validation` |
 | Forecast future values | `BstsNx.Forecaster` | `BstsNx.Applications.DemandForecaster` |
 | Forecast audience and scheduled delivery | `BstsNx.Forecaster`, `BstsNx.Forecast` | `BstsNx.Applications.AudienceForecast`, `BstsNx.Applications.MakegoodRisk` |

@@ -459,6 +459,15 @@ defmodule BstsNx.Forward do
   variance includes cross-step covariance between projected baseline steps.
   """
   defn forecast_moments_defn(x0, p0, f, q, h_post, gap_count) do
+    {means, variances, cumulative} =
+      forecast_moment_paths_defn(x0, p0, f, q, h_post, gap_count)
+
+    {means, variances, cumulative[-1]}
+  end
+
+  # As above, but the third element holds the variance of the running sum after
+  # every step, not only the last.
+  defn forecast_moment_paths_defn(x0, p0, f, q, h_post, gap_count) do
     x0_t = x0 |> Nx.flatten() |> Nx.as_type({:f, 64})
     p0_t = Nx.as_type(p0, {:f, 64})
     f_t = Nx.as_type(f, {:f, 64})
@@ -471,6 +480,7 @@ defmodule BstsNx.Forward do
     zero = Nx.tensor(0.0, type: {:f, 64})
     means = Nx.broadcast(zero, {post_count})
     variances = Nx.broadcast(zero, {post_count})
+    cumulative_variances = Nx.broadcast(zero, {post_count})
 
     {_, x_after_gap, p_after_gap, _, _, _} =
       while {i = Nx.tensor(0, type: {:s, 64}), x = x0_t, p = p0_t, f_in = f_t, q_in = q_t,
@@ -484,10 +494,11 @@ defmodule BstsNx.Forward do
     state_sum_cov0 = Nx.broadcast(zero, {state_dim})
     cumulative_variance0 = zero
 
-    {_, means_out, variances_out, _, _, cumulative_variance_out, _, _, _, _, _} =
+    {_, means_out, variances_out, cumulative_out, _, _, _, _, _, _, _, _} =
       while {i = Nx.tensor(0, type: {:s, 64}), means_acc = means, vars_acc = variances,
-             x = x_after_gap, p = p_after_gap, cumulative_var = cumulative_variance0,
-             state_sum_cov = state_sum_cov0, f_in = f_t, q_in = q_t, h_in = h_t, zero_in = zero},
+             cumulative_acc = cumulative_variances, x = x_after_gap, p = p_after_gap,
+             cumulative_var = cumulative_variance0, state_sum_cov = state_sum_cov0, f_in = f_t,
+             q_in = q_t, h_in = h_t, zero_in = zero},
             i < post_count do
         x_pred = Nx.dot(f_in, x)
         p_pred = Nx.add(Nx.dot(Nx.dot(f_in, p), Nx.transpose(f_in)), q_in)
@@ -510,11 +521,14 @@ defmodule BstsNx.Forward do
         means_new = Nx.put_slice(means_acc, [i], Nx.reshape(mean, {1}))
         vars_new = Nx.put_slice(vars_acc, [i], Nx.reshape(variance, {1}))
 
-        {i + 1, means_new, vars_new, x_pred, p_pred, cumulative_variance_new, state_sum_cov_new,
-         f_in, q_in, h_in, zero_in}
+        cumulative_new =
+          Nx.put_slice(cumulative_acc, [i], Nx.reshape(cumulative_variance_new, {1}))
+
+        {i + 1, means_new, vars_new, cumulative_new, x_pred, p_pred, cumulative_variance_new,
+         state_sum_cov_new, f_in, q_in, h_in, zero_in}
       end
 
-    {means_out, variances_out, cumulative_variance_out}
+    {means_out, variances_out, cumulative_out}
   end
 
   defn scalar_trajectories_defn(initial_states, process_vars, obs_vars, keys, opts \\ []) do
