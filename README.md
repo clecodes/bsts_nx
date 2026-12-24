@@ -200,6 +200,15 @@ Useful environment overrides include `BSTS_NX_BENCH_BACKENDS`, `BSTS_NX_BENCH_T`
 `BSTS_NX_BENCH_WARM_RUNS`, `BSTS_NX_BENCH_DTYPE`, `BSTS_NX_BENCH_SEED`, and
 `BSTS_NX_BENCH_OUTPUT`.
 
+To compare the speed, accuracy and memory use of two commits:
+
+```bash
+bash bench/before_after/run.sh <before> <after>
+```
+
+Saved results are in `bench/results/`. Open `2026-12-23-speed-race.html` in a
+browser to replay the speedup from pull requests #13 to #21.
+
 ## Local CI parity
 
 Use the local verifier before opening a PR:

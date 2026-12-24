@@ -1,0 +1,75 @@
+# before fbd7208, after ccc44eb, 3 rounds
+before SPEED tv_attribution 2181.85 2242.782 2
+before SPEED trend_draws 1546.353 1644.905 3
+before SPEED impact_trend 4510.996 5714.116 2
+before SPEED weekly_forecast 2748.428 3042.622 2
+before SPEED pooled_baseline 255.548 273.551 15
+before SPEED filter_impact 239.455 277.481 15
+before SPEED ar_forecast 2543.417 2798.676 2
+before SPEED impact_200_exla 2740.057 2986.812 2
+after SPEED tv_attribution 0.573 0.596 20
+after SPEED trend_draws 30.609 64.741 20
+after SPEED impact_trend 243.661 341.342 12
+after SPEED weekly_forecast 190.066 286.958 14
+after SPEED pooled_baseline 36.3 99.938 20
+after SPEED filter_impact 60.218 146.433 20
+after SPEED ar_forecast 1291.021 1388.626 3
+after SPEED impact_200_exla 15.57 23.447 20
+before SPEED tv_attribution 2402.417 2549.273 2
+before SPEED trend_draws 1503.34 1787.766 3
+before SPEED impact_trend 4170.851 4503.913 2
+before SPEED weekly_forecast 2066.233 2132.116 2
+before SPEED pooled_baseline 264.749 280.951 15
+before SPEED filter_impact 229.363 246.685 16
+before SPEED ar_forecast 2690.599 2986.026 2
+before SPEED impact_200_exla 474.099 1003.043 6
+after SPEED tv_attribution 0.572 0.599 20
+after SPEED trend_draws 56.716 97.776 20
+after SPEED impact_trend 173.356 215.134 18
+after SPEED weekly_forecast 101.142 122.998 20
+after SPEED pooled_baseline 21.924 26.241 20
+after SPEED filter_impact 37.11 50.201 20
+after SPEED ar_forecast 352.0 418.169 10
+after SPEED impact_200_exla 14.234 39.83 20
+before SPEED tv_attribution 2346.415 2421.464 2
+before SPEED trend_draws 1553.791 1864.128 3
+before SPEED impact_trend 4164.569 4277.171 2
+before SPEED weekly_forecast 2179.148 2768.319 2
+before SPEED pooled_baseline 266.154 276.419 14
+before SPEED filter_impact 276.214 299.47 12
+before SPEED ar_forecast 2603.937 2641.251 2
+before SPEED impact_200_exla 646.461 1487.114 4
+after SPEED tv_attribution 0.574 0.601 20
+after SPEED trend_draws 30.856 36.276 20
+after SPEED impact_trend 120.471 130.097 20
+after SPEED weekly_forecast 68.966 76.526 20
+after SPEED pooled_baseline 16.382 17.376 20
+after SPEED filter_impact 26.863 33.356 20
+after SPEED ar_forecast 225.426 244.489 15
+after SPEED impact_200_exla 13.957 20.403 20
+before SHAPLEY 1 16.5659,16.73396,16.86305,16.32798,16.59588,16.73226,16.76861,16.45843,16.64239,16.4705,16.33613,16.51749,16.41983,16.56761
+before SHAPLEY 2 16.60089,16.29224,16.75146,16.39359,16.84599,16.81299,16.36856,16.48132,16.40114,16.70724,16.40379,16.54807,16.57413,16.81859
+before SHAPLEY 3 16.54623,16.58704,16.91554,16.51642,16.8898,16.54052,16.61869,16.72726,16.44011,16.3662,16.31875,16.64518,16.44224,16.44603
+before SHAPLEY 4 16.67631,16.45789,16.6732,16.69599,16.76095,16.42637,16.6173,16.59737,16.35793,16.16283,16.73346,16.52066,16.65747,16.66226
+before SHAPLEY 5 16.69932,16.60036,16.68898,16.43819,16.34372,16.74458,16.50791,16.63716,16.52127,16.49977,16.6651,16.55954,16.69927,16.39483
+before CUMULATIVE_SD library 3.589671208260508
+before CUMULATIVE_SD direct 3.614947697120077
+after SHAPLEY 1 16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143
+after SHAPLEY 2 16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143
+after SHAPLEY 3 16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143
+after SHAPLEY 4 16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143
+after SHAPLEY 5 16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143,16.57143
+after CUMULATIVE_SD library 3.614947722230359
+after CUMULATIVE_SD direct 3.614947697120077
+after MEMORY all 1658880
+after MEMORY terminal 11520
+
+fastest run           before ms     after ms    faster
+tv_attribution         2181.850        0.572   3814.4x
+trend_draws            1503.340       30.609     49.1x
+impact_trend           4164.569      120.471     34.6x
+weekly_forecast        2066.233       68.966     30.0x
+pooled_baseline         255.548       16.382     15.6x
+filter_impact           229.363       26.863      8.5x
+ar_forecast            2543.417      225.426     11.3x
+impact_200_exla         474.099       13.957     34.0x
