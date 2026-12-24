@@ -144,6 +144,7 @@ defmodule BstsNx.MixProject do
         "Causal Inference": [
           BstsNx.CausalImpact,
           BstsNx.CounterfactualStudy,
+          BstsNx.ExperimentPlanner,
           BstsNx.InterventionAnalysis,
           BstsNx.Operational,
           BstsNx.Pipeline,
