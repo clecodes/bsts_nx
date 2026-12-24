@@ -175,7 +175,8 @@ Use case: choose an intervention length before it starts, and measure what repea
 ```elixir
 spec = BstsNx.ExperimentPlanner.calibrate(history, spec)
 BstsNx.ExperimentPlanner.plan(history, spec, lift: 0.05, durations: [7, 14, 28])
-BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
+peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
+BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking)
 ```
 
 ### `BstsNx.Validation`

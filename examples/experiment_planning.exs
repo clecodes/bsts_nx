@@ -84,7 +84,11 @@ for {label, spec} <- [{"Without a control", level}, {"With a control market", wi
     |> IO.puts()
   end
 
-  peeking = ExperimentPlanner.peeking(spec, history_days, [looks: 1..28] ++ simulation)
+  # The same 5% lift, per day, that the plan used.
+  effect = List.last(plan.rows).effect / List.last(durations)
+
+  peeking =
+    ExperimentPlanner.peeking(spec, history_days, [looks: 1..28, effect: effect] ++ simulation)
 
   IO.puts(
     "  False alarms over 28 days: #{percent.(peeking.final_look_rate)} with one check at the end, " <>
@@ -95,5 +99,13 @@ for {label, spec} <- [{"Without a control", level}, {"With a control market", wi
   IO.puts(
     "  Daily checks need a threshold of #{decimal.(peeking.adjusted_z)} standard deviations, " <>
       "not #{decimal.(peeking.z)}."
+  )
+
+  monitored = peeking.monitored
+
+  IO.puts(
+    "  Checking daily at that threshold detects the lift #{percent.(monitored.detection_rate)} of " <>
+      "the time and ends after #{decimal.(monitored.mean_look)} days on average. " <>
+      "One check on day 28 detects it #{percent.(monitored.final_look_detection_rate)} of the time."
   )
 end

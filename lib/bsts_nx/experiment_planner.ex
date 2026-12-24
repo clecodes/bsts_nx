@@ -2,14 +2,15 @@ defmodule BstsNx.ExperimentPlanner do
   @moduledoc """
   Plans an intervention before it runs.
 
-  Answers two questions about an analysis that compares post-period outcomes
+  Answers these questions about an analysis that compares post-period outcomes
   with a forecast from the pre-period, as `BstsNx.Operational` does:
 
     * `plan/3` — how long must the intervention run to detect a given effect?
     * `peeking/3` — how often does checking the result repeatedly raise a false
       alarm, and what threshold would prevent that?
+    * `monitor/4` — once it is running, has it crossed that threshold yet?
 
-  Both simulate series with no effect, analyse each one, and count how often the
+  The first two simulate series with no effect, analyse each one, and count how often the
   interval for the cumulative effect excludes zero. The analysis reads only the
   pre-period, so an additive effect shifts the estimate by exactly its own size
   and the same simulations serve every effect size.
@@ -22,7 +23,11 @@ defmodule BstsNx.ExperimentPlanner do
       plan = BstsNx.ExperimentPlanner.plan(history, spec, lift: 0.05, durations: [7, 14, 28])
       plan.recommendation
 
-      BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28).any_look_rate
+      peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
+      peeking.any_look_rate
+
+      # Each day, with every outcome since the intervention began:
+      BstsNx.ExperimentPlanner.monitor(history, outcomes, spec, peeking).status
 
   ## What the numbers assume
 
@@ -221,6 +226,8 @@ defmodule BstsNx.ExperimentPlanner do
 
     * `:looks` — periods after which the result is checked, as a list or range
       (default: `1..28`, a daily check for four weeks)
+    * `:effect` — constant change per period; also reports how often and how soon
+      monitoring at `:adjusted_z` would detect it
     * `:alpha`, `:sims`, `:refit`, `:truth`, `:seed`, `:key` — as in `plan/3`
 
   ## Returns
@@ -234,6 +241,12 @@ defmodule BstsNx.ExperimentPlanner do
     * `:adjusted_z` — the threshold that would hold the false alarm rate at
       `:alpha` across all of these looks. It is specific to this model,
       pre-period length and look schedule, and is itself a simulation estimate.
+    * `:pre_count` — as given; `monitor/4` checks it
+    * `:monitored` — `nil` without `:effect`. Otherwise `:detection_rate`, the
+      share of experiments that stop in the correct direction at `:adjusted_z`;
+      `:mean_look`, the average period at which they end, counting those that
+      run to the last look; and `:final_look_detection_rate`, for comparison,
+      from a single check at the last look with the usual threshold.
   """
   @spec peeking(ModelSpec.t(), pos_integer(), keyword()) :: %{
           looks: [look()],
@@ -243,27 +256,33 @@ defmodule BstsNx.ExperimentPlanner do
           z: float(),
           adjusted_z: float(),
           alpha: float(),
-          sims: pos_integer()
+          sims: pos_integer(),
+          pre_count: pos_integer(),
+          monitored:
+            nil
+            | %{
+                detection_rate: float(),
+                mean_look: float(),
+                final_look_detection_rate: float()
+              }
         }
   def peeking(%ModelSpec{} = spec, pre_count, opts \\ []) do
-    validate_options!(opts, [:looks | simulation_options()])
+    validate_options!(opts, [:looks, :effect | simulation_options()])
     Utils.validate_positive_integer!("pre_count", pre_count)
     looks = periods!(Keyword.get(opts, :looks, 1..28), :looks)
     alpha = alpha!(opts)
     z = Utils.z_score(alpha)
+    effect = opts |> Keyword.get(:effect) |> peeking_effect!()
 
-    abs_z =
+    paths =
       spec
       |> simulate(pre_count, List.last(looks), opts)
       |> Enum.map(fn path ->
         path = List.to_tuple(path)
-
-        Enum.map(looks, fn look ->
-          {error, sd} = elem(path, look - 1)
-          abs(error) / sd
-        end)
+        Enum.map(looks, &elem(path, &1 - 1))
       end)
 
+    abs_z = Enum.map(paths, &Enum.map(&1, fn {error, sd} -> abs(error) / sd end))
     running_max = Enum.map(abs_z, &Enum.scan(&1, fn value, highest -> max(value, highest) end))
 
     rows =
@@ -274,6 +293,7 @@ defmodule BstsNx.ExperimentPlanner do
 
     last = List.last(rows)
     sims = length(abs_z)
+    adjusted_z = running_max |> Enum.map(&List.last/1) |> upper_quantile(alpha)
 
     %{
       looks: rows,
@@ -281,9 +301,121 @@ defmodule BstsNx.ExperimentPlanner do
       any_look_rate: last.any_look_rate,
       any_look_rate_se: standard_error(last.any_look_rate, sims),
       z: z,
-      adjusted_z: running_max |> Enum.map(&List.last/1) |> upper_quantile(alpha),
+      adjusted_z: adjusted_z,
       alpha: alpha,
-      sims: sims
+      sims: sims,
+      pre_count: pre_count,
+      monitored: if(effect, do: monitored(paths, looks, effect, z, adjusted_z))
+    }
+  end
+
+  @doc """
+  Checks a running intervention against the threshold from `peeking/3`.
+
+  `history` is the pre-period, `outcomes` every observation since the
+  intervention began, and `peeking` the result of `peeking/3` for the same spec
+  and history length. Fix all three inputs to the design before the intervention
+  starts: choosing the model or the looks after seeing outcomes brings back the
+  false alarms this is meant to prevent.
+
+  Only scheduled looks are evaluated, up to the first one that crosses the
+  threshold. Outcomes after the last completed look are ignored until the next.
+
+  ## Returns
+
+    * `:status` — `:effect_detected`, `:continue` (looks remain) or
+      `:no_effect_detected` (the schedule is finished; this is not evidence that
+      the effect is zero)
+    * `:looks` — for each evaluated look, the cumulative `:effect` with its `:sd`,
+      and `:lower` and `:upper` bounds at the adjusted threshold
+    * `:next_look` — the next scheduled look, or `nil` when the experiment is over
+
+  An effect that stops an experiment early tends to be overestimated, because
+  stopping favours looks where the noise happened to help.
+  """
+  @spec monitor([number()] | Nx.t(), [number()] | Nx.t(), ModelSpec.t(), map()) :: %{
+          status: :effect_detected | :continue | :no_effect_detected,
+          looks: [
+            %{look: pos_integer(), effect: float(), sd: float(), lower: float(), upper: float()}
+          ],
+          next_look: pos_integer() | nil
+        }
+  def monitor(history, outcomes, %ModelSpec{} = spec, %{
+        adjusted_z: z,
+        looks: schedule,
+        pre_count: pre_count
+      }) do
+    history = history_list!(history)
+    outcomes = if outcomes == [], do: [], else: history_list!(outcomes, "outcomes")
+
+    if length(history) != pre_count do
+      raise ArgumentError,
+            "peeking was simulated for #{pre_count} pre-period observations, " <>
+              "but history has #{length(history)}"
+    end
+
+    {due, remaining} =
+      schedule |> Enum.map(& &1.look) |> Enum.split_while(&(&1 <= length(outcomes)))
+
+    looks = evaluate_looks(history, outcomes, validate_spec!(spec), due, z)
+    detected? = Enum.any?(looks, &crossed?/1)
+
+    status =
+      cond do
+        detected? -> :effect_detected
+        remaining == [] -> :no_effect_detected
+        true -> :continue
+      end
+
+    %{
+      status: status,
+      looks: looks,
+      next_look: if(detected?, do: nil, else: List.first(remaining))
+    }
+  end
+
+  defp evaluate_looks(_history, _outcomes, _spec, [], _z), do: []
+
+  defp evaluate_looks(history, outcomes, spec, due, z) do
+    {baseline, sds} = spec |> prepare(length(history), List.last(due)) |> forecast(history)
+
+    estimates =
+      outcomes |> cumulative_errors(baseline) |> Enum.zip(sds) |> List.to_tuple()
+
+    looks =
+      Enum.map(due, fn look ->
+        {effect, sd} = elem(estimates, look - 1)
+        %{look: look, effect: effect, sd: sd, lower: effect - z * sd, upper: effect + z * sd}
+      end)
+
+    {before, from_crossing} = Enum.split_while(looks, &(not crossed?(&1)))
+    before ++ Enum.take(from_crossing, 1)
+  end
+
+  defp crossed?(look), do: look.lower > 0 or look.upper < 0
+
+  defp monitored(paths, looks, effect, z, adjusted_z) do
+    direction = if effect < 0, do: -1.0, else: 1.0
+
+    # Signed so that a positive score favours the true direction.
+    scores =
+      Enum.map(paths, fn path ->
+        Enum.zip_with(path, looks, fn {error, sd}, look ->
+          direction * (error + effect * look) / sd
+        end)
+      end)
+
+    ends =
+      Enum.map(scores, fn scores ->
+        scores
+        |> Enum.zip(looks)
+        |> Enum.find({0.0, List.last(looks)}, fn {score, _look} -> abs(score) > adjusted_z end)
+      end)
+
+    %{
+      detection_rate: rate(ends, fn {score, _look} -> score > 0 end),
+      mean_look: Enum.sum_by(ends, &elem(&1, 1)) / length(ends),
+      final_look_detection_rate: rate(scores, &(List.last(&1) > z))
     }
   end
 
@@ -320,14 +452,15 @@ defmodule BstsNx.ExperimentPlanner do
             {baseline_mean(prepared, pre), known_sds}
           end
 
-        [post, baseline]
-        |> Enum.zip_with(fn [actual, expected] -> actual - expected end)
-        |> running_sum()
-        |> Enum.zip(sds)
+        post |> cumulative_errors(baseline) |> Enum.zip(sds)
       end,
       timeout: :infinity
     )
     |> Enum.map(fn {:ok, path} -> path end)
+  end
+
+  defp cumulative_errors(actual, baseline) do
+    actual |> Enum.zip_with(baseline, &(&1 - &2)) |> running_sum()
   end
 
   defp prepare(spec, pre_count, horizon) do
@@ -543,6 +676,13 @@ defmodule BstsNx.ExperimentPlanner do
     end
   end
 
+  defp peeking_effect!(nil), do: nil
+  defp peeking_effect!(effect) when is_number(effect) and effect != 0, do: effect
+
+  defp peeking_effect!(effect) do
+    raise ArgumentError, "effect must be a nonzero number, got: #{inspect(effect)}"
+  end
+
   defp power!(power) when is_number(power) and power > 0.5 and power < 1, do: power
 
   defp power!(power) do
@@ -602,17 +742,21 @@ defmodule BstsNx.ExperimentPlanner do
     end
   end
 
-  defp history_list!(%Nx.Tensor{} = history), do: history |> Nx.to_flat_list() |> history_list!()
+  defp history_list!(values, name \\ "history")
 
-  defp history_list!([_ | _] = history) do
-    if not Enum.all?(history, &is_number/1) do
-      raise ArgumentError, "history must contain only numbers; impute missing values first"
-    end
-
-    history
+  defp history_list!(%Nx.Tensor{} = values, name) do
+    values |> Nx.to_flat_list() |> history_list!(name)
   end
 
-  defp history_list!(_history) do
-    raise ArgumentError, "history must be a non-empty list or tensor of numbers"
+  defp history_list!([_ | _] = values, name) do
+    if not Enum.all?(values, &is_number/1) do
+      raise ArgumentError, "#{name} must contain only numbers; impute missing values first"
+    end
+
+    values
+  end
+
+  defp history_list!(_values, name) do
+    raise ArgumentError, "#{name} must be a non-empty list or tensor of numbers"
   end
 end

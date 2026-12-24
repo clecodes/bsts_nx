@@ -148,7 +148,16 @@ peeking.any_look_rate  # false alarm rate with daily checks
 peeking.adjusted_z     # threshold that would bring it back to 5%
 ```
 
-Both assume the variances are known unless you pass `refit: true`, which re-estimates them in every simulation and is much slower. Pass `truth: other_spec` to see what happens when the model is wrong.
+Once the intervention is running, `monitor/4` applies that threshold at each scheduled look:
+
+```elixir
+BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking).status
+# :continue, :effect_detected or :no_effect_detected
+```
+
+Fix the model, history and look schedule before the intervention starts. Pass `effect:` to `peeking/3` to see how often, and how soon, monitoring would detect an effect of that size. With a stable baseline, monitoring detects less often than one check at the end. With a drifting one it can detect more often, because early evidence is stronger than late evidence.
+
+`plan/3` and `peeking/3` assume the variances are known unless you pass `refit: true`, which re-estimates them in every simulation and is much slower. Pass `truth: other_spec` to see what happens when the model is wrong.
 
 `mix run examples/experiment_planning.exs` runs both, with and without a control series.
 

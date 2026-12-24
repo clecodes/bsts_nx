@@ -30,6 +30,21 @@ defmodule BstsNx.ExperimentPlannerTest do
     values
   end
 
+  # Level starts from the spec's prior, N(100, 4).
+  defp null_series(seed, count) do
+    {start, rand} = :rand.normal_s(:rand.seed_s(:exsss, {seed, 99, 5}))
+
+    {values, _} =
+      Enum.map_reduce(1..count, {100.0 + 2.0 * start, rand}, fn _, {level, rand} ->
+        {a, rand} = :rand.normal_s(rand)
+        {b, rand} = :rand.normal_s(rand)
+        level = level + :math.sqrt(0.05) * a
+        {level + b, {level, rand}}
+      end)
+
+    values
+  end
+
   describe "peeking/3" do
     # Repeated significance tests on accumulating normal data at a nominal 5%
     # level: Armitage, McPherson and Rowe (1969) for the rates, Pocock (1977)
@@ -218,6 +233,90 @@ defmodule BstsNx.ExperimentPlannerTest do
     end
   end
 
+  describe "monitoring" do
+    test "the adjusted threshold holds false alarms at alpha on fresh data" do
+      peeking = ExperimentPlanner.peeking(drift_spec(), 30, looks: 1..10, sims: 4000)
+
+      # Null series from an independent generator, not the planner's own.
+      alarms =
+        Enum.count(1..600, fn seed ->
+          {pre, post} = seed |> null_series(40) |> Enum.split(30)
+          ExperimentPlanner.monitor(pre, post, drift_spec(), peeking).status == :effect_detected
+        end)
+
+      # Four standard errors around 5%; daily checks at 1.96 give well over 10%.
+      assert peeking.any_look_rate > 0.12
+      assert_in_delta alarms / 600, 0.05, 0.036
+    end
+
+    test "monitoring costs detection when evidence accumulates steadily" do
+      # An effect that a single test after ten periods detects 80% of the time.
+      effect = 2.8016 / :math.sqrt(10)
+
+      %{monitored: monitored} =
+        ExperimentPlanner.peeking(known_baseline_spec(), 5,
+          looks: 1..10,
+          sims: 4000,
+          effect: effect
+        )
+
+      assert_in_delta monitored.final_look_detection_rate, 0.8, 0.03
+      assert monitored.detection_rate < monitored.final_look_detection_rate - 0.05
+      assert monitored.mean_look < 8
+    end
+
+    test "monitoring can beat one late check when the baseline drifts" do
+      peek = &ExperimentPlanner.peeking(drift_spec(), 40, looks: 1..28, sims: 3000, effect: &1)
+      up = peek.(2.2)
+
+      assert up.monitored.detection_rate > up.monitored.final_look_detection_rate + 0.05
+      assert up.monitored.mean_look < 10
+      assert_in_delta peek.(-2.2).monitored.detection_rate, up.monitored.detection_rate, 0.05
+      assert ExperimentPlanner.peeking(drift_spec(), 40, looks: 1..2, sims: 5).monitored == nil
+    end
+
+    test "reports progress, stops at the first crossing, and matches Operational" do
+      history = history(40)
+      spec = drift_spec()
+      peeking = ExperimentPlanner.peeking(spec, 40, looks: [2, 4, 6], sims: 500)
+      monitor = &ExperimentPlanner.monitor(history, &1, spec, peeking)
+      prepared = Operational.prepare(spec, {1, 40}, {41, 46})
+      flat = Operational.forecast(prepared, history ++ List.duplicate(0.0, 6)).summary.baseline
+
+      assert monitor.([]) == %{status: :continue, looks: [], next_look: 2}
+      assert monitor.(Enum.take(flat, 1)).looks == []
+
+      assert %{status: :continue, looks: [%{look: 2}], next_look: 4} =
+               monitor.(Enum.take(flat, 3))
+
+      assert %{status: :no_effect_detected, next_look: nil, looks: looks} = monitor.(flat)
+      assert Enum.map(looks, & &1.look) == [2, 4, 6]
+
+      for sign <- [1, -1] do
+        outcomes = Enum.with_index(flat, fn y, i -> if i < 2, do: y, else: y + sign * 20.0 end)
+        assert %{status: :effect_detected, next_look: nil, looks: looks} = monitor.(outcomes)
+        assert [%{look: 2}, %{look: 4} = stopped] = looks
+
+        expected =
+          Operational.prepare(spec, {1, 40}, {41, 44})
+          |> Operational.forecast(history ++ Enum.take(outcomes, 4))
+          |> get_in([:summary, :cumulative_effect])
+
+        assert_in_delta stopped.effect, expected.mean, 1.0e-9
+        assert_in_delta stopped.sd, expected.sd, 1.0e-9
+        assert_in_delta stopped.upper - stopped.effect, peeking.adjusted_z * stopped.sd, 1.0e-9
+      end
+
+      assert_raise ArgumentError, ~r/simulated for 40/, fn ->
+        ExperimentPlanner.monitor(tl(history), [1.0], spec, peeking)
+      end
+
+      assert_raise ArgumentError, ~r/outcomes must contain only numbers/, fn ->
+        monitor.([1.0, nil])
+      end
+    end
+  end
+
   describe "calibrate/3" do
     test "moves badly wrong variances toward the data" do
       spec = drift_spec(process_var: 20.0, obs_var: 50.0, prior_shape: 2.0, prior_scale: 0.1)
@@ -242,6 +341,10 @@ defmodule BstsNx.ExperimentPlannerTest do
 
     assert_raise ArgumentError, ~r/unknown options: \[:sim\]/, fn ->
       plan.(effect: 1.0, sim: 5)
+    end
+
+    assert_raise ArgumentError, ~r/effect must be/, fn ->
+      ExperimentPlanner.peeking(drift_spec(), 5, effect: 0)
     end
 
     assert_raise ArgumentError, ~r/refit/, fn -> plan.(effect: 1.0, refit: 5) end
