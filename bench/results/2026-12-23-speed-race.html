@@ -35,7 +35,7 @@ footer{margin-top:24px}
 <div class="pick th"><span>Pick a call to race</span><span>Before</span><span>After</span><span>Faster</span></div>
 <div id="list"></div>
 <footer><p>Fastest run on each side after a warm-up, measured 2026-12-23 on an Apple M1 Max that was also doing other work, so treat the ratios as approximate. All but the EXLA row use the default backend with no compiler. Commits <code>fbd7208</code> and <code>ccc44eb</code>.</p>
-<p>To run it for real: <code>bash bench/before_after/run.sh</code>. See also the <a href="2026-12-23-before-after.html">accuracy and memory results</a> and the <a href="2026-12-23-before-after.txt">raw output</a>.</p></footer>
+<p>To run it for real: <code>bash bench/before_after/run.sh</code>. See also the <a href="2026-12-24-seat-belt-law.html">seat belt law demo</a>, the <a href="2026-12-23-before-after.html">accuracy and memory results</a> and the <a href="2026-12-23-before-after.txt">raw output</a>.</p></footer>
 <script>
 const DATA=/*DATA*/[{"name": "TV attribution, 200 spots", "before": 2181.85, "after": 0.572}, {"name": "Trend model, 4 posterior draws", "before": 1503.34, "after": 30.609}, {"name": "Causal impact with trend, 10 draws", "before": 4164.569, "after": 120.471}, {"name": "Causal impact, 200 draws (EXLA)", "before": 474.099, "after": 13.957}, {"name": "Weekly forecast, 720 points", "before": 2066.233, "after": 68.966}, {"name": "Pooled baseline, 200 draws", "before": 255.548, "after": 16.382}, {"name": "AR forecast, 100 draws", "before": 2543.417, "after": 225.426}, {"name": "Filter-only impact, 24 steps", "before": 229.363, "after": 26.863}]/*END*/;
 const $=id=>document.getElementById(id);
