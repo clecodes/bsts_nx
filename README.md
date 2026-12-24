@@ -208,6 +208,9 @@ bash bench/before_after/run.sh <before> <after>
 
 Saved results are in `bench/results/`. Open `2026-12-23-speed-race.html` in a
 browser to replay the speedup from pull requests #13 to #21.
+`2026-12-24-seat-belt-law.html` shows it on real data: did Great Britain's 1983
+seat belt law reduce casualties? Rerun that one with
+`bash bench/seat_belt_law/run.sh > results.jsonl`.
 
 ## Local CI parity
 
