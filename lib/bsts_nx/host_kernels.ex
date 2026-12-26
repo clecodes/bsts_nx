@@ -22,13 +22,11 @@ defmodule BstsNx.HostKernels do
   @jitter 1.0e-6
   @min_covariance 1.0e-12
 
-  # Nx evaluates two literals as f32 constants: the comparison threshold in the
-  # kernels, and the default `eps: 1.0e-10` of `Nx.LinAlg.cholesky/1`. The
-  # rounding can change a result, so it is reproduced.
-  <<near_zero::float-32>> = <<1.0e-15::float-32>>
-  <<cholesky_eps::float-32>> = <<1.0e-10::float-32>>
-  @near_zero near_zero
-  @cholesky_eps cholesky_eps
+  # The comparison threshold in the defn kernels, and the default `eps` of
+  # `Nx.LinAlg.cholesky/1`. Nx reads both at the precision of the f64 expression
+  # around them (before Nx 1.0 they were rounded to f32).
+  @near_zero 1.0e-15
+  @cholesky_eps 1.0e-10
 
   @doc """
   Runs `host_fun` when `tensors` can be handled on the host, else `defn_fun`.

@@ -57,8 +57,7 @@ defmodule BstsSiteWeb.SpeedLive do
         <.section_heading level={1} eyebrow="The performance argument" title="The two lanes">
           Everything on this site runs in one of two lanes. The <strong>milliseconds lane</strong>
           is Kalman filtering with fixed variances, fast enough to run per event, per request, per slider drag. The
-          <strong>MCMC lane</strong>
-          is Gibbs sampling: it learns the variances instead
+          <strong>MCMC lane</strong> is Gibbs sampling: it learns the variances instead
           of assuming them and hands you a full posterior, at a price measured in seconds.
           This page makes the trade concrete: same data, three estimators, one wall clock.
         </.section_heading>

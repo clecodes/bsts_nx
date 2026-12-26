@@ -78,19 +78,17 @@ defmodule BstsSiteWeb.StartLive do
           </h4>
           <ul class="report-prose mt-2 list-disc space-y-1 pl-4 text-sm text-(--color-ink-soft)">
             <li>Elixir <code>~> 1.19</code></li>
-            <li><code>nx ~> 0.12.0</code>, the core numerical dependency</li>
+            <li><code>nx ~> 1.1</code>, the core numerical dependency</li>
             <li>
-              Optional accelerators: <code>exla ~> 0.12.0</code>
-              (JIT compilation) and <code>emlx ~> 0.3.0</code>
-              (MLX-backed execution)
+              Optional accelerators: <code>exla ~> 1.1</code>
+              (JIT compilation) and <code>emlx ~> 0.6.0</code> (MLX-backed execution)
             </li>
           </ul>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
             One warning worth repeating from the README: if your app or <code>Mix.install/2</code>
-            script pins <code>nx</code>
-            below 0.12 (a lot of older
+            script pins <code>nx</code> below 1.1 (a lot of older
             examples pin 0.6.x), dependency resolution will fail. Upgrade the full graph to
-            Nx 0.12.
+            Nx 1.1.
           </p>
         </section>
 
@@ -121,8 +119,7 @@ defmodule BstsSiteWeb.StartLive do
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
             Every high-level API is the same engine (decompose, project, compare) wearing
             different domain clothes. Start from your question. All modules live under the
-            <code>BstsNx.</code>
-            namespace.
+            <code>BstsNx.</code> namespace.
           </p>
           <div class="mt-4 overflow-x-auto rounded-md border border-(--color-grid)">
             <table class="w-full text-left text-sm">

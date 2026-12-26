@@ -20,6 +20,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # EXLA 1.1 needs XLA 0.11, whose headers GCC rejects. Clang ships with the
+  # runner image. XLA 0.12 fixes GCC; drop this once EXLA accepts it.
+  CC: clang
+  CXX: clang++
+
 jobs:
   test:
     name: Test (Elixir 1.19 / OTP 28)
@@ -39,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # EMLX 0.3's NIF links against OpenBLAS, which the runner image does
+      # EMLX's NIF links against OpenBLAS, which the runner image does
       # not ship; without it the emlx application fails to start and
       # `mix test` aborts before running anything. NumPy backs the Python
       # comparison tests, which fail (rather than skip) when it is absent.

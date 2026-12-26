@@ -33,8 +33,8 @@ project_root =
 
 Mix.install(
   [
-    {:nx, "~> 0.12.0"},
-    {:emlx, "~> 0.3.0"},
+    {:nx, "~> 1.1"},
+    {:emlx, "~> 0.6.0"},
     {:bsts_nx, path: project_root},
     {:kino_vega_lite, "~> 0.1.13"},
     {:kino, "~> 0.14"}

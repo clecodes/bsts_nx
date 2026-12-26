@@ -31,8 +31,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             are used as reference
             implementations: the library's test suite includes an optional, offline
             R-parity lane that runs the same analyses through CRAN's stack via
-            <code>BstsNx.RSidecar</code>
-            and compares results. That sidecar is validation
+            <code>BstsNx.RSidecar</code> and compares results. That sidecar is validation
             tooling. It requires a local R installation, is opt-in, and is not part of
             anything running on this site. No claim is made of parity with or superiority
             to the R stack. R is the yardstick, not the competition.
@@ -43,8 +42,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             <.link
               navigate={~p"/start"}
               class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
-            >start page</.link>
-            has the exact lines.
+            >start page</.link> has the exact lines.
           </p>
         </div>
 
@@ -114,8 +112,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             is forecast-first: it fits the pre-period,
             then projects the post-period counterfactual <em>without ever observing
             post-period outcomes</em>. That is an honest counterfactual.
-            <code>BstsNx.CausalImpact.estimate_from_filter/3</code>
-            is different, and its
+            <code>BstsNx.CausalImpact.estimate_from_filter/3</code> is different, and its
             own docstring says so plainly:
           </p>
           <blockquote class="rounded-sm border border-(--color-grid) bg-(--color-paper-raised) px-4 py-3">
@@ -128,8 +125,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
           <p>
             On this site, the fast figures label which one they use. When a page says
             "counterfactual", it is the forecast-first lane. Anything built on
-            <code>estimate_from_filter</code>
-            is called a fast interpolation, because
+            <code>estimate_from_filter</code> is called a fast interpolation, because
             that is what it is.
           </p>
         </div>

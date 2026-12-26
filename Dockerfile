@@ -12,9 +12,10 @@ ARG RUNNER_IMAGE="debian:${DEBIAN_VERSION}-slim"
 
 FROM ${BUILDER_IMAGE} AS builder
 
-# install build dependencies (git for the heroicons github dep)
+# install build dependencies (git for the heroicons github dep; clang because
+# EXLA 1.1 needs XLA 0.11, whose headers GCC rejects. XLA 0.12 fixes that.)
 # hadolint ignore=DL3008
-RUN apt-get update -y && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+RUN apt-get update -y && apt-get install -y --no-install-recommends build-essential clang git ca-certificates \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -22,6 +23,8 @@ WORKDIR /app
 RUN mix local.hex --force && mix local.rebar --force
 
 ENV MIX_ENV="prod"
+ENV CC=clang
+ENV CXX=clang++
 
 # the library (path dependency of the site)
 COPY mix.exs mix.lock ./
@@ -41,11 +44,12 @@ COPY site/priv priv
 COPY site/lib lib
 COPY site/assets assets
 
+# compile first: it generates the phoenix-colocated files the assets import
+RUN mix compile
+
 # tailwind + esbuild binaries download at build time, then digest
 RUN mix assets.setup
 RUN mix assets.deploy
-
-RUN mix compile
 
 COPY site/config/runtime.exs config/
 COPY site/rel rel

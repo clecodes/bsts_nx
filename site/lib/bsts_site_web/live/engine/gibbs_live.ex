@@ -138,14 +138,12 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             hold that path fixed, and each
             variance becomes a textbook update. Draw those too. Repeat. The draws never
             settle on one answer. They wander around it, and after enough round trips
-            that wandering <em>is</em>
-            the posterior distribution.
+            that wandering <em>is</em> the posterior distribution.
           </p>
           <p class="mt-3">
             One chain could be fooling itself, so we run {Gibbs.num_chains()} from
             deliberately wrong starting guesses. R-hat compares the spread <em>between</em>
-            chains to the spread <em>within</em>
-            each chain: while the
+            chains to the spread <em>within</em> each chain: while the
             chains disagree about where they live it sits above 1, and when they become
             indistinguishable it settles to 1.0. Convention says distrust anything above
             1.05. A healthy trace looks like a hairy caterpillar: rapid wiggle around a

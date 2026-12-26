@@ -36,10 +36,10 @@ project_root =
 
 Mix.install(
   [
-    {:nx, "~> 0.12.0"},
-    {:emlx, "~> 0.3.0"},
-    {:exla, "~> 0.12.0"},
-    {:xla, "~> 0.10.0"},
+    {:nx, "~> 1.1"},
+    {:emlx, "~> 0.6.0"},
+    {:exla, "~> 1.1"},
+    {:xla, "~> 0.11.0"},
     {:bsts_nx, path: project_root},
     {:kino_vega_lite, "~> 0.1.13"}
   ],
@@ -52,7 +52,7 @@ IO.puts("Loaded bsts_nx from: #{inspect(project_root || :github)}")
 IO.puts("Nx default backend: #{inspect(Nx.default_backend())}")
 IO.puts("EMLX CPU, EXLA, and BinaryBackend are practical fallback paths for structured sections.")
 IO.puts("EMLX GPU structured paths may fall back when required linalg primitives are unavailable.")
-IO.puts("Notebook revision: 2026-05-20 (Nx 0.12 backend fallback guidance)")
+IO.puts("Notebook revision: 2026-12-26 (Nx 1.1 backend fallback guidance)")
 IO.puts("GibbsSampler source: #{BstsNx.GibbsSampler.module_info(:compile)[:source]}")
 
 alias BstsNx.{
@@ -337,7 +337,7 @@ defmodule NotebookHelpers do
       2) Reopen this notebook from disk:
          #{Path.join([project_root, "livebooks", "bsts_nx_statistical_journey.livemd"])}
       3) Run setup cell again and confirm:
-         Notebook revision: 2026-05-20 (Nx 0.12 backend fallback guidance)
+         Notebook revision: 2026-12-26 (Nx 1.1 backend fallback guidance)
       """
     end
 

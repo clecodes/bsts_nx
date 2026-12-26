@@ -89,9 +89,9 @@ optional lanes.
 ## Dependencies
 
 - Elixir `~> 1.19`
-- `nx ~> 0.12.0` — Core numerical computing
-- `emlx ~> 0.3.0` (optional) — MLX-backed CPU/GPU execution
-- `exla ~> 0.12.0` (optional) — JIT compilation and hardware acceleration
+- `nx ~> 1.1` — Core numerical computing
+- `emlx ~> 0.6.0` (optional) — MLX-backed CPU/GPU execution
+- `exla ~> 1.1` (optional) — JIT compilation and hardware acceleration
 - `stream_data ~> 1.0` (test/dev) — Property-based testing
 - `ex_doc ~> 0.34` (dev) — Documentation generation
 

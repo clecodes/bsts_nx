@@ -258,8 +258,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           <div class="report-prose mt-6 text-sm text-(--color-ink-soft)">
             Two honest footnotes. The pre-period baseline for the first three checks
             comes from a second, identically configured run of the same sampler.
-            <code>estimate/4</code>
-            keeps its posterior states private and derives its
+            <code>estimate/4</code> keeps its posterior states private and derives its
             own PRNG stream from the seed, so this is an independent chain from the
             same posterior. And the
             placebo and stability checks re-fit the model three more times through

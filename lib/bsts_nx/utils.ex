@@ -169,23 +169,9 @@ defmodule BstsNx.Utils do
         tensor
 
       :not_applicable ->
-        result =
-          try do
-            linalg_solve_compat(a, b)
-          rescue
-            _ -> :failed
-          end
-
-        case result do
-          :failed ->
-            solve_with_jitter(a, b)
-
-          tensor ->
-            if has_non_finite?(tensor) do
-              solve_with_jitter(a, b)
-            else
-              tensor
-            end
+        case try_finite(fn -> linalg_solve_compat(a, b) end) do
+          {:ok, tensor} -> tensor
+          :error -> solve_with_jitter(a, b)
         end
     end
   end
@@ -216,23 +202,9 @@ defmodule BstsNx.Utils do
         fn jitter_scale, _acc ->
           jitter = Nx.eye(dim) |> Nx.multiply(jitter_scale)
 
-          result =
-            try do
-              linalg_solve_compat(Nx.add(a_sym, jitter), b)
-            rescue
-              _ -> :failed
-            end
-
-          case result do
-            :failed ->
-              {:cont, nil}
-
-            tensor ->
-              if has_non_finite?(tensor) do
-                {:cont, nil}
-              else
-                {:halt, tensor}
-              end
+          case try_finite(fn -> linalg_solve_compat(Nx.add(a_sym, jitter), b) end) do
+            {:ok, tensor} -> {:halt, tensor}
+            :error -> {:cont, nil}
           end
         end
       ) ||
@@ -248,7 +220,16 @@ defmodule BstsNx.Utils do
     end
   end
 
-  # On Nx 0.11+, direct solve is stable and fastest for the rank patterns used
+  # The finiteness check stays inside the `try`: a lazy backend (EMLX) only raises
+  # for a singular matrix once the result is read.
+  defp try_finite(fun) do
+    tensor = fun.()
+    if has_non_finite?(tensor), do: :error, else: {:ok, tensor}
+  rescue
+    _ -> :error
+  end
+
+  # Direct solve is stable and fastest for the rank patterns used
   # in this project.
   defp linalg_solve_compat(a, b) do
     Nx.LinAlg.solve(a, b)
@@ -311,19 +292,9 @@ defmodule BstsNx.Utils do
   defp scalar_jitter_sign(_denom), do: 1.0
 
   defp pinv_fallback(a, b) do
-    result =
-      try do
-        compat_dot(Nx.LinAlg.pinv(a), b)
-      rescue
-        _ -> :failed
-      end
-
-    case result do
-      :failed ->
-        nil
-
-      tensor ->
-        if has_non_finite?(tensor), do: nil, else: tensor
+    case try_finite(fn -> compat_dot(Nx.LinAlg.pinv(a), b) end) do
+      {:ok, tensor} -> tensor
+      :error -> nil
     end
   end
 

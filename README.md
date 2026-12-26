@@ -34,13 +34,17 @@ Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
 `bsts_nx` targets the latest Nx stack and requires:
 
 - Elixir `~> 1.19`
-- `nx ~> 0.12.0`
-- `emlx ~> 0.3.0` (optional)
-- `exla ~> 0.12.0` (optional)
-- `xla ~> 0.10` (optional)
+- `nx ~> 1.1`
+- `emlx ~> 0.6.0` (optional)
+- `exla ~> 1.1` (optional)
+- `xla ~> 0.11.0` (optional; EXLA 1.1 does not accept 0.12 yet)
 
-If your app or `Mix.install/2` script pins `nx` to `0.6.x` (or any `< 0.12`),
-dependency resolution will fail. Upgrade the full graph to Nx 0.12.
+If your app or `Mix.install/2` script pins `nx` to `0.6.x` (or any `< 1.1`),
+dependency resolution will fail. Upgrade the full graph to Nx 1.1.
+
+On Linux, compile EXLA with Clang (`CC=clang CXX=clang++ mix deps.compile exla`):
+GCC rejects the XLA 0.11 headers that EXLA 1.1 depends on. XLA 0.12 fixes this,
+but EXLA does not accept it yet.
 
 For `Mix.install/2`, keep everything in a single call and avoid pinning an older Nx:
 

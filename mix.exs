@@ -37,10 +37,10 @@ defmodule BstsNx.MixProject do
   defp deps do
     [
       # Nx provides numerical computing primitives used throughout the library.
-      {:nx, "~> 0.12.0"},
-      {:emlx, "~> 0.3 or ~> 0.4", optional: true},
-      {:exla, "~> 0.12.0", optional: true},
-      {:xla, "~> 0.10.0", optional: true},
+      {:nx, "~> 1.1"},
+      {:emlx, "~> 0.6.0", optional: true},
+      {:exla, "~> 1.1", optional: true},
+      {:xla, "~> 0.11.0", optional: true},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:stream_data, "~> 1.0", only: [:test, :dev]}
     ]
