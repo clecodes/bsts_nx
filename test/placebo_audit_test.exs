@@ -68,6 +68,27 @@ defmodule BstsNx.PlaceboAuditTest do
     assert PlaceboAudit.analyse(spec, pre, shifted, 0.0, sims: 100, seed: 1).false_alarm
   end
 
+  test "finds US holidays only for US series" do
+    dates = fn series, start ->
+      intervention = Date.add(start, PlaceboAudit.pre_count())
+
+      %{series: series, intervention: intervention}
+      |> PlaceboAudit.holidays()
+      |> Enum.map(&Date.add(start, &1 - 1))
+    end
+
+    year_end = Enum.map(0..8, &Date.add(~D[2024-12-24], &1))
+
+    assert dates.("nyc_311", ~D[2024-11-01]) ==
+             [~D[2024-11-11], ~D[2024-11-28], ~D[2024-11-29]] ++
+               year_end ++ [~D[2025-01-20], ~D[2025-02-17]]
+
+    assert dates.("wikipedia_de", ~D[2024-11-01]) == year_end
+
+    assert dates.("nyc_311", ~D[2025-05-20]) ==
+             [~D[2025-05-26], ~D[2025-06-19], ~D[2025-07-04], ~D[2025-09-01]]
+  end
+
   test "applies the stopping rules to pooled windows" do
     row = %{
       series: "a",

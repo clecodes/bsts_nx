@@ -126,8 +126,8 @@ defmodule PlaceboAudit do
   end
 
   @doc "Fits the variances and returns them as plain numbers."
-  def fit(model, pre, seed) do
-    fitted = ExperimentPlanner.calibrate(pre, spec(model, pre), seed: seed)
+  def fit(model, pre, seed, ignore \\ []) do
+    fitted = ExperimentPlanner.calibrate(pre, spec(model, pre), seed: seed, ignore: ignore)
     %{q: Enum.map(fitted.q_specs, & &1.initial), obs_var: fitted.obs_var}
   end
 
@@ -181,19 +181,57 @@ defmodule PlaceboAudit do
   # ---------------------------------------------------------------------------
 
   @doc """
+  Positions in a window that fall on well-known holidays, counted from 1.
+
+  24 December to 1 January for every series. Series counted in the United States
+  add its federal holidays and the day after Thanksgiving.
+  """
+  def holidays(%{series: series, intervention: intervention}) do
+    first = Date.add(intervention, -@pre_count)
+    us? = not String.starts_with?(series, ["wikipedia_", "npm_"])
+
+    for position <- 1..@window,
+        day = Date.add(first, position - 1),
+        year_end?(day) or (us? and us_holiday?(day)),
+        do: position
+  end
+
+  defp year_end?(%{month: month, day: day}),
+    do: (month == 12 and day >= 24) or {month, day} == {1, 1}
+
+  defp us_holiday?(%{month: month, day: day} = date) do
+    # Which Monday, Tuesday, ... of the month this is.
+    nth = div(day - 1, 7) + 1
+
+    case {month, Date.day_of_week(date)} do
+      {1, 1} -> nth == 3
+      {2, 1} -> nth == 3
+      {5, 1} -> day >= 25
+      {9, 1} -> nth == 1
+      {10, 1} -> nth == 2
+      {11, 4} -> nth == 4
+      {11, 5} -> div(day - 2, 7) + 1 == 4
+      _ -> false
+    end or {month, day} in [{6, 19}, {7, 4}, {11, 11}]
+  end
+
+  @doc """
   Runs the shipped `peeking/3` and `monitor/4` on one window.
 
-  `effect` is the planted lift per day in the units of the series.
+  `effect` is the planted lift per day in the units of the series. Options go to
+  `peeking/3`. The first audit ran before the day limit existed, so it passes
+  `day_limit: nil`.
   """
   def analyse(spec, pre, post, effect, opts \\ []) do
     peeking =
       ExperimentPlanner.peeking(
         spec,
         @pre_count,
-        [looks: 1..@horizon, alpha: @alpha] ++ Keyword.take(opts, [:sims, :seed])
+        [looks: 1..@horizon, alpha: @alpha] ++
+          Keyword.take(opts, [:sims, :seed, :day_limit, :ignore])
       )
 
-    usual = %{peeking | adjusted_z: peeking.z}
+    usual = %{peeking | adjusted_z: peeking.z, day_limit: nil}
     # A threshold nothing can reach, so that every look is evaluated.
     all_looks = ExperimentPlanner.monitor(pre, post, spec, %{peeking | adjusted_z: 1.0e12}).looks
     last = List.last(all_looks)

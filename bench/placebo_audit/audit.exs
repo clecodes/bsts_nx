@@ -116,7 +116,7 @@ Enum.each(jobs, fn job ->
   result =
     job.model
     |> PlaceboAudit.fitted_spec(job.pre, job.fit)
-    |> PlaceboAudit.analyse(job.pre, job.post, job.effect, seed: job.index)
+    |> PlaceboAudit.analyse(job.pre, job.post, job.effect, seed: job.index, day_limit: nil)
 
   %{
     id: job.window.id,

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Downloads the public daily series for the placebo audit.
 
-    python3 bench/placebo_audit/fetch.py
+    python3 bench/placebo_audit/fetch.py            # the audit: series.csv
+    python3 bench/placebo_audit/fetch.py confirm    # the confirmation: confirm.csv
 
-Writes series.csv next to this file, one row per series and day. The series
-were listed before any of them was analysed. Missing days are left out here and
+Writes the file next to this one, one row per series and day. The series were listed before any of them was analysed. Missing days are left out here and
 handled by the audit. Needs no API keys. Series that fail to download are
 reported and the exit status is 1, so a partial file is never mistaken for a
 complete one.
@@ -110,8 +110,31 @@ SERIES = {
 }
 
 
-def download(name):
-    function, *arguments = SERIES[name]
+# Chosen before any of these values was downloaded. Candidates were checked only
+# for having a count on every day.
+MONTGOMERY = "data.montgomerycountymd.gov"
+CONFIRM = {
+    **{f"wikipedia_{code}": (wikipedia, code)
+       for code in ["ar", "cs", "da", "fa", "fi", "he", "hu", "id", "ko", "tr", "uk", "zh"]},
+    **{f"npm_{name}": (npm, name) for name in ["commander", "eslint", "jest", "vue"]},
+    "mta_access_a_ride": (mta, "AAR"),
+    "chicago_assaults": (socrata, CHICAGO, "ijzp-q8t2", "date", "count(*)", "primary_type = 'ASSAULT'"),
+    "chicago_vehicle_thefts": (socrata, CHICAGO, "ijzp-q8t2", "date", "count(*)", "primary_type = 'MOTOR VEHICLE THEFT'"),
+    "nyc_311_street_condition": (socrata, NYC, "erm2-nwe9", "created_date", "count(*)", "complaint_type = 'Street Condition'"),
+    "nyc_311_blocked_driveway": (socrata, NYC, "erm2-nwe9", "created_date", "count(*)", "complaint_type = 'Blocked Driveway'"),
+    "sf_fire_calls": (socrata, "data.sf.gov", "nuek-vuh3", "call_date"),
+    "buffalo_crimes": (socrata, "data.buffalony.gov", "d6g9-xbgu", "incident_datetime"),
+    "cambridge_requests": (socrata, "data.cambridgema.gov", "2z9k-mv9g", "ticket_created_date_time"),
+    "cincinnati_requests": (socrata, "data.cincinnati-oh.gov", "gcej-gmiw", "date_created"),
+    "montgomery_crimes": (socrata, MONTGOMERY, "icn6-v9z3", "date"),
+    "montgomery_collisions": (socrata, MONTGOMERY, "bhju-22kf", "crash_date_time"),
+    "montgomery_traffic_stops": (socrata, MONTGOMERY, "4mse-ku6q", "date_of_stop"),
+    "norfolk_requests": (socrata, "data.norfolk.gov", "nbyu-xjez", "creation_date"),
+}
+
+
+def download(job):
+    name, (function, *arguments) = job
     try:
         values = function(*arguments)
         in_range = {d: v for d, v in values.items() if str(START) <= d <= str(END)}
@@ -121,10 +144,12 @@ def download(name):
 
 
 def main():
+    confirm = sys.argv[1:] == ["confirm"]
+    wanted, output = (CONFIRM, "confirm.csv") if confirm else (SERIES, "series.csv")
     with ThreadPoolExecutor(8) as pool:
-        results = list(pool.map(download, SERIES))
+        results = list(pool.map(download, wanted.items()))
 
-    with open(Path(__file__).with_name("series.csv"), "w", newline="") as file:
+    with open(Path(__file__).with_name(output), "w", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["series", "date", "value"])
         for name, values, _ in results:

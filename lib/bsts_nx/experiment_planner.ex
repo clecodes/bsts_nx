@@ -43,6 +43,27 @@ defmodule BstsNx.ExperimentPlanner do
   with regressors must have rows for the history and for the longest duration, so
   the plan is conditional on the future control values you supply.
 
+  ## Unusual days
+
+  Real series have days the model does not expect: holidays, storms, outages.
+  When a result is checked daily, one such day early on can look like an effect.
+  `peeking/3` and `monitor/4` guard against this in two ways:
+
+    * `:day_limit` — in the score that raises the alarm, no single day counts for
+      more than this many standard deviations (default: 2.0). A lasting effect
+      still builds up, but a very large one takes a few days to raise the alarm
+      rather than one. `peeking/3` returns the first look that can, as
+      `:earliest_alarm`.
+    * `:ignore` — known unusual days, such as holidays, left out of the analysis
+      altogether. Name them before the intervention starts.
+      Leaving them out of the history makes the fitted model more confident, which
+      raises detection but can raise false alarms too.
+
+  These guards help but are not a guarantee. On public daily series where nothing
+  was changed, monitoring aimed at 5% raised false alarms in 6% to 10% of cases
+  with the day limit, and in 11% to 13% without it. See `bench/placebo_audit` in
+  the source repository.
+
   Longer is not always better. When the level drifts, forecast uncertainty can
   grow faster than the accumulated effect, and detection falls with duration.
   """
@@ -79,22 +100,36 @@ defmodule BstsNx.ExperimentPlanner do
 
     * `:num_samples` — posterior samples (default: 200)
     * `:burn_in` — discarded iterations (default: half of `:num_samples`)
+    * `:ignore` — positions in `history`, counted from 1, to treat as missing.
+      Their values may be `nil`.
     * `:seed` or `:key` — PRNG control (default seed: 42)
   """
   @spec calibrate([number()] | Nx.t(), ModelSpec.t(), keyword()) :: ModelSpec.t()
   def calibrate(history, %ModelSpec{} = spec, opts \\ []) do
-    validate_options!(opts, [:num_samples, :burn_in, :seed, :key])
+    validate_options!(opts, [:num_samples, :burn_in, :seed, :key, :ignore])
     spec = validate_spec!(spec)
-    history = history_list!(history)
+    ignore = ignore!(opts)
+    history = history_list!(history, "history", ignore)
+    if ignored?(ignore, 1..length(history)), do: raise(ArgumentError, "every period is ignored")
     num_samples = Keyword.get(opts, :num_samples, 200)
     Utils.validate_positive_integer!("num_samples", num_samples)
 
+    observations =
+      history
+      |> Enum.with_index(1)
+      |> Enum.map(fn {value, period} -> if period not in ignore, do: value end)
+
     samples =
-      GibbsSampler.sample_structured(history, trim_schedule(spec, length(history)), num_samples,
-        burn_in: Keyword.get(opts, :burn_in, div(num_samples, 2)),
-        key: key(opts),
-        retain: :terminal
-      )
+      without_gap_warnings(ignore, fn ->
+        GibbsSampler.sample_structured(
+          observations,
+          trim_schedule(spec, length(history)),
+          num_samples,
+          burn_in: Keyword.get(opts, :burn_in, div(num_samples, 2)),
+          key: key(opts),
+          retain: :terminal
+        )
+      end)
 
     q_diagonals = Enum.map(samples, &(&1.q_matrix |> Nx.take_diagonal() |> Nx.to_flat_list()))
 
@@ -171,10 +206,13 @@ defmodule BstsNx.ExperimentPlanner do
     horizon = List.last(durations)
 
     prepared = prepare(validate_spec!(spec), pre_count, horizon)
-    {baseline, sds} = forecast(prepared, history)
+    {baseline, %{cumulative: sds}} = forecast(prepared, history)
     baseline_sums = running_sum(baseline)
     effects = cumulative_effects!(opts, baseline_sums, durations, horizon)
     paths = simulate(spec, pre_count, horizon, opts)
+
+    totals =
+      Enum.map(paths, fn {errors, sds} -> errors |> running_sum() |> Enum.zip(sds.cumulative) end)
 
     rows =
       Enum.map(durations, fn duration ->
@@ -182,7 +220,7 @@ defmodule BstsNx.ExperimentPlanner do
         sd = Enum.at(sds, i)
         effect = Enum.at(effects, i)
         direction = if effect < 0, do: -1.0, else: 1.0
-        at_duration = Enum.map(paths, &Enum.at(&1, i))
+        at_duration = Enum.map(totals, &Enum.at(&1, i))
 
         detection_rate =
           rate(at_duration, fn {error, sim_sd} -> direction * (error + effect) / sim_sd > z end)
@@ -228,9 +266,17 @@ defmodule BstsNx.ExperimentPlanner do
       (default: `1..28`, a daily check for four weeks)
     * `:effect` — constant change per period; also reports how often and how soon
       monitoring at `:adjusted_z` would detect it
+    * `:day_limit` — the most standard deviations a single day may count for in
+      the alarm score, or `nil` for no limit. The default is 2.0, or no limit
+      in designs where no effect, however large, could then raise the alarm.
+    * `:ignore` — periods to leave out, counted from the start of the history, so
+      that `pre_count + 1` is the first day of the intervention
     * `:alpha`, `:sims`, `:refit`, `:truth`, `:seed`, `:key` — as in `plan/3`
 
   ## Returns
+
+  The first four describe an ordinary analysis without the day limit, to show
+  what repeated checking costs.
 
     * `:looks` — for each look, `:single_look_rate` (checking only then) and
       `:any_look_rate` (checking then and at every earlier look)
@@ -238,10 +284,15 @@ defmodule BstsNx.ExperimentPlanner do
     * `:any_look_rate` — false alarm rate when any look can stop the experiment
     * `:any_look_rate_se` — its simulation standard error
     * `:z` — the usual threshold for one look
-    * `:adjusted_z` — the threshold that would hold the false alarm rate at
-      `:alpha` across all of these looks. It is specific to this model,
-      pre-period length and look schedule, and is itself a simulation estimate.
-    * `:pre_count` — as given; `monitor/4` checks it
+    * `:adjusted_z` — the alarm threshold for the score `monitor/4` computes. It
+      would hold the false alarm rate at `:alpha` across all of these looks. It
+      is specific to this model, pre-period length, look schedule, day limit and
+      ignored periods, and is itself a simulation estimate.
+    * `:interval_z` — the same without the day limit; `monitor/4` uses it for the
+      bounds it reports. Equal to `:adjusted_z` when there is no limit.
+    * `:earliest_alarm` — the first look at which a very large effect that starts
+      on the first day would raise the alarm
+    * `:pre_count`, `:day_limit`, `:ignore` — as used; `monitor/4` applies them
     * `:monitored` — `nil` without `:effect`. Otherwise `:detection_rate`, the
       share of experiments that stop in the correct direction at `:adjusted_z`;
       `:mean_look`, the average period at which they end, counting those that
@@ -255,9 +306,13 @@ defmodule BstsNx.ExperimentPlanner do
           any_look_rate_se: float(),
           z: float(),
           adjusted_z: float(),
+          interval_z: float(),
+          earliest_alarm: pos_integer(),
           alpha: float(),
           sims: pos_integer(),
           pre_count: pos_integer(),
+          day_limit: number() | nil,
+          ignore: [pos_integer()],
           monitored:
             nil
             | %{
@@ -267,23 +322,45 @@ defmodule BstsNx.ExperimentPlanner do
               }
         }
   def peeking(%ModelSpec{} = spec, pre_count, opts \\ []) do
-    validate_options!(opts, [:looks, :effect | simulation_options()])
+    validate_options!(opts, [:looks, :effect, :day_limit, :ignore | simulation_options()])
     Utils.validate_positive_integer!("pre_count", pre_count)
     looks = periods!(Keyword.get(opts, :looks, 1..28), :looks)
     alpha = alpha!(opts)
     z = Utils.z_score(alpha)
     effect = opts |> Keyword.get(:effect) |> peeking_effect!()
+    requested_limit = opts |> Keyword.get(:day_limit, 2.0) |> day_limit!()
+    ignore = ignore!(opts)
+    horizon = List.last(looks)
 
-    paths =
-      spec
-      |> simulate(pre_count, List.last(looks), opts)
-      |> Enum.map(fn path ->
-        path = List.to_tuple(path)
-        Enum.map(looks, &elem(path, &1 - 1))
-      end)
+    if ignored?(ignore, 1..pre_count) or ignored?(ignore, (pre_count + 1)..(pre_count + horizon)) do
+      raise ArgumentError, "every period before or after the intervention is ignored"
+    end
 
-    abs_z = Enum.map(paths, &Enum.map(&1, fn {error, sd} -> abs(error) / sd end))
+    paths = simulate(spec, pre_count, horizon, opts)
+    abs_scores = fn limit -> Enum.map(paths, &(&1 |> scores(limit, looks) |> magnitudes())) end
+    maxima = fn scores -> Enum.map(scores, &Enum.max/1) end
+
+    abs_z = abs_scores.(nil)
     running_max = Enum.map(abs_z, &Enum.scan(&1, fn value, highest -> max(value, highest) end))
+    interval_z = abs_z |> maxima.() |> upper_quantile(alpha)
+
+    limited_z =
+      if requested_limit,
+        do: requested_limit |> abs_scores.() |> maxima.() |> upper_quantile(alpha)
+
+    limited_alarm =
+      if requested_limit, do: earliest_alarm(paths, looks, requested_limit, limited_z)
+
+    if requested_limit && is_nil(limited_alarm) && Keyword.has_key?(opts, :day_limit) do
+      raise ArgumentError,
+            "with day_limit #{requested_limit}, no effect could raise the alarm in this " <>
+              "design; use a larger limit or nil"
+    end
+
+    {limit, adjusted_z, earliest_alarm} =
+      if limited_alarm,
+        do: {requested_limit, limited_z, limited_alarm},
+        else: {nil, interval_z, counted_look(looks, pre_count, ignore)}
 
     rows =
       [looks, exceedance_rates(abs_z, z), exceedance_rates(running_max, z)]
@@ -293,7 +370,6 @@ defmodule BstsNx.ExperimentPlanner do
 
     last = List.last(rows)
     sims = length(abs_z)
-    adjusted_z = running_max |> Enum.map(&List.last/1) |> upper_quantile(alpha)
 
     %{
       looks: rows,
@@ -302,10 +378,14 @@ defmodule BstsNx.ExperimentPlanner do
       any_look_rate_se: standard_error(last.any_look_rate, sims),
       z: z,
       adjusted_z: adjusted_z,
+      interval_z: interval_z,
+      earliest_alarm: earliest_alarm,
       alpha: alpha,
       sims: sims,
       pre_count: pre_count,
-      monitored: if(effect, do: monitored(paths, looks, effect, z, adjusted_z))
+      day_limit: limit,
+      ignore: ignore,
+      monitored: if(effect, do: monitored(paths, looks, effect, z, adjusted_z, limit))
     }
   end
 
@@ -319,15 +399,19 @@ defmodule BstsNx.ExperimentPlanner do
   false alarms this is meant to prevent.
 
   Only scheduled looks are evaluated, up to the first one that crosses the
-  threshold. Outcomes after the last completed look are ignored until the next.
+  threshold. Outcomes after the last completed look are not used until the next.
+  Values on ignored periods are not used and may be `nil`.
 
   ## Returns
 
     * `:status` — `:effect_detected`, `:continue` (looks remain) or
       `:no_effect_detected` (the schedule is finished; this is not evidence that
       the effect is zero)
-    * `:looks` — for each evaluated look, the cumulative `:effect` with its `:sd`,
-      and `:lower` and `:upper` bounds at the adjusted threshold
+    * `:looks` — for each evaluated look, the `:score` that is compared with the
+      threshold, the cumulative `:effect` over the days that count with its `:sd`,
+      and `:lower` and `:upper` bounds valid across all looks. The effect and its
+      bounds have no day limit, so after an unusual day they can exclude zero
+      while the status is still `:continue`.
     * `:next_look` — the next scheduled look, or `nil` when the experiment is over
 
   An effect that stops an experiment early tends to be overestimated, because
@@ -336,17 +420,25 @@ defmodule BstsNx.ExperimentPlanner do
   @spec monitor([number()] | Nx.t(), [number()] | Nx.t(), ModelSpec.t(), map()) :: %{
           status: :effect_detected | :continue | :no_effect_detected,
           looks: [
-            %{look: pos_integer(), effect: float(), sd: float(), lower: float(), upper: float()}
+            %{
+              look: pos_integer(),
+              score: float(),
+              effect: float(),
+              sd: float(),
+              lower: float(),
+              upper: float()
+            }
           ],
           next_look: pos_integer() | nil
         }
-  def monitor(history, outcomes, %ModelSpec{} = spec, %{
-        adjusted_z: z,
-        looks: schedule,
-        pre_count: pre_count
-      }) do
-    history = history_list!(history)
-    outcomes = if outcomes == [], do: [], else: history_list!(outcomes, "outcomes")
+  def monitor(history, outcomes, %ModelSpec{} = spec, %{looks: schedule} = peeking) do
+    %{pre_count: pre_count, ignore: ignore} = peeking
+    history = history_list!(history, "history", ignore)
+
+    outcomes =
+      if outcomes == [],
+        do: [],
+        else: history_list!(outcomes, "outcomes", Enum.map(ignore, &(&1 - pre_count)))
 
     if length(history) != pre_count do
       raise ArgumentError,
@@ -357,8 +449,8 @@ defmodule BstsNx.ExperimentPlanner do
     {due, remaining} =
       schedule |> Enum.map(& &1.look) |> Enum.split_while(&(&1 <= length(outcomes)))
 
-    looks = evaluate_looks(history, outcomes, validate_spec!(spec), due, z)
-    detected? = Enum.any?(looks, &crossed?/1)
+    looks = evaluate_looks(history, outcomes, validate_spec!(spec), due, peeking)
+    detected? = Enum.any?(looks, &crossed?(&1, peeking))
 
     status =
       cond do
@@ -374,48 +466,65 @@ defmodule BstsNx.ExperimentPlanner do
     }
   end
 
-  defp evaluate_looks(_history, _outcomes, _spec, [], _z), do: []
+  defp evaluate_looks(_history, _outcomes, _spec, [], _peeking), do: []
 
-  defp evaluate_looks(history, outcomes, spec, due, z) do
-    {baseline, sds} = spec |> prepare(length(history), List.last(due)) |> forecast(history)
+  defp evaluate_looks(history, outcomes, spec, due, peeking) do
+    {baseline, sds} =
+      spec |> prepare(length(history), List.last(due), peeking.ignore) |> forecast(history)
 
-    estimates =
-      outcomes |> cumulative_errors(baseline) |> Enum.zip(sds) |> List.to_tuple()
+    errors = errors(outcomes, baseline, sds)
+    scores = scores({errors, sds}, peeking.day_limit, due)
+    totals = errors |> running_sum() |> Enum.zip(sds.cumulative) |> List.to_tuple()
 
     looks =
-      Enum.map(due, fn look ->
-        {effect, sd} = elem(estimates, look - 1)
-        %{look: look, effect: effect, sd: sd, lower: effect - z * sd, upper: effect + z * sd}
+      Enum.zip_with(due, scores, fn look, score ->
+        {effect, sd} = elem(totals, look - 1)
+        margin = peeking.interval_z * sd
+
+        %{
+          look: look,
+          score: score,
+          effect: effect,
+          sd: sd,
+          lower: effect - margin,
+          upper: effect + margin
+        }
       end)
 
-    {before, from_crossing} = Enum.split_while(looks, &(not crossed?(&1)))
+    {before, from_crossing} = Enum.split_while(looks, &(not crossed?(&1, peeking)))
     before ++ Enum.take(from_crossing, 1)
   end
 
-  defp crossed?(look), do: look.lower > 0 or look.upper < 0
+  defp crossed?(look, peeking), do: abs(look.score) > peeking.adjusted_z
 
-  defp monitored(paths, looks, effect, z, adjusted_z) do
+  defp monitored(paths, looks, effect, z, adjusted_z, limit) do
     direction = if effect < 0, do: -1.0, else: 1.0
 
     # Signed so that a positive score favours the true direction.
-    scores =
-      Enum.map(paths, fn path ->
-        Enum.zip_with(path, looks, fn {error, sd}, look ->
-          direction * (error + effect * look) / sd
-        end)
+    shifted =
+      Enum.map(paths, fn {errors, sds} ->
+        errors =
+          Enum.zip_with(errors, sds.daily, fn error, sd ->
+            if sd > 0.0, do: direction * (error + effect), else: 0.0
+          end)
+
+        {errors, sds}
       end)
 
     ends =
-      Enum.map(scores, fn scores ->
-        scores
+      Enum.map(shifted, fn path ->
+        path
+        |> scores(limit, looks)
         |> Enum.zip(looks)
         |> Enum.find({0.0, List.last(looks)}, fn {score, _look} -> abs(score) > adjusted_z end)
       end)
 
+    final = Enum.map(shifted, &(&1 |> scores(nil, [List.last(looks)]) |> hd()))
+
     %{
       detection_rate: rate(ends, fn {score, _look} -> score > 0 end),
       mean_look: Enum.sum_by(ends, &elem(&1, 1)) / length(ends),
-      final_look_detection_rate: rate(scores, &(List.last(&1) > z))
+      final_look_detection_rate: rate(final, &(&1 > z))
     }
   end
 
@@ -423,9 +532,9 @@ defmodule BstsNx.ExperimentPlanner do
   # Simulation
   # ---------------------------------------------------------------------------
 
-  # One path per simulated series: for every post-period length up to `horizon`,
-  # the estimated cumulative effect (pure error, as nothing was planted) and the
-  # standard deviation the analysis reports for it.
+  # One path per simulated series: the estimated effect in every post-period step
+  # up to `horizon` (pure error, as nothing was planted), and the standard
+  # deviations the analysis reports for each step and for each running total.
   defp simulate(spec, pre_count, horizon, opts) do
     spec = validate_spec!(spec)
     truth = opts |> Keyword.get(:truth, spec) |> validate_spec!()
@@ -433,9 +542,10 @@ defmodule BstsNx.ExperimentPlanner do
     Utils.validate_positive_integer!("sims", sims)
     refit = refit_options!(Keyword.get(opts, :refit, false))
 
-    prepared = prepare(spec, pre_count, horizon)
+    ignore = ignore!(opts)
+    prepared = prepare(spec, pre_count, horizon, ignore)
     world = world(prepare(truth, pre_count, horizon))
-    known_sds = if refit, do: nil, else: cumulative_sds(prepared)
+    known_sds = if refit, do: nil, else: known_sds(prepared)
 
     opts
     |> key()
@@ -446,25 +556,85 @@ defmodule BstsNx.ExperimentPlanner do
 
         {baseline, sds} =
           if refit do
-            fitted = calibrate(pre, spec, Keyword.put(refit, :seed, elem(seed, 0)))
-            forecast(prepare(fitted, pre_count, horizon), pre)
+            fitted = calibrate(pre, spec, [seed: elem(seed, 0), ignore: ignore] ++ refit)
+            forecast(prepare(fitted, pre_count, horizon, ignore), pre)
           else
             {baseline_mean(prepared, pre), known_sds}
           end
 
-        post |> cumulative_errors(baseline) |> Enum.zip(sds)
+        {errors(post, baseline, sds), sds}
       end,
       timeout: :infinity
     )
     |> Enum.map(fn {:ok, path} -> path end)
   end
 
-  defp cumulative_errors(actual, baseline) do
-    actual |> Enum.zip_with(baseline, &(&1 - &2)) |> running_sum()
+  # Ignored steps have no standard deviation and contribute nothing.
+  defp errors(actual, baseline, sds) do
+    Enum.zip_with([actual, baseline, sds.daily], fn [value, expected, sd] ->
+      if sd > 0.0, do: value - expected, else: 0.0
+    end)
   end
 
-  defp prepare(spec, pre_count, horizon) do
-    Operational.prepare(spec, {1, pre_count}, {pre_count + 1, pre_count + horizon})
+  # Running total of the errors in standard deviations at each look. With a
+  # limit, each step first counts for at most that many of its own.
+  defp scores({errors, sds}, limit, looks) do
+    errors =
+      if limit,
+        do: Enum.zip_with(errors, sds.daily, &(&1 |> max(-limit * &2) |> min(limit * &2))),
+        else: errors
+
+    scores =
+      errors
+      |> running_sum()
+      |> Enum.zip_with(sds.cumulative, fn total, sd -> if sd > 0.0, do: total / sd, else: 0.0 end)
+      |> List.to_tuple()
+
+    Enum.map(looks, &elem(scores, &1 - 1))
+  end
+
+  # The first look at which every simulated analysis would alarm if every step
+  # counted for as much as the limit allows.
+  defp earliest_alarm(paths, looks, limit, adjusted_z) do
+    paths
+    |> Enum.uniq_by(fn {_errors, sds} -> sds end)
+    |> Enum.map(fn {_errors, sds} ->
+      scores({Enum.map(sds.daily, &(&1 * limit)), sds}, nil, looks)
+    end)
+    |> Enum.zip_with(&Enum.min/1)
+    |> Enum.zip(looks)
+    |> Enum.find_value(fn {score, look} -> if score > adjusted_z, do: look end)
+  end
+
+  # Without a limit, any look with at least one counted step can alarm.
+  defp counted_look(looks, pre_count, ignore) do
+    Enum.find(looks, fn look -> not ignored?(ignore, (pre_count + 1)..(pre_count + look)) end)
+  end
+
+  defp magnitudes(values), do: Enum.map(values, &abs/1)
+
+  defp prepare(spec, pre_count, horizon, ignore \\ []) do
+    prepared =
+      Operational.prepare(spec, {1, pre_count}, {pre_count + 1, pre_count + horizon})
+
+    if ignore == [] do
+      prepared
+    else
+      # An all-zero observation row leaves the state estimate as it was.
+      blank = fn rows, periods ->
+        counts = Enum.map(periods, &[if(&1 in ignore, do: 0.0, else: 1.0)])
+        Nx.multiply(rows, Nx.tensor(counts, type: Nx.type(rows)))
+      end
+
+      post = (pre_count + 1)..(pre_count + horizon)
+
+      %{
+        prepared
+        | pre_h: blank.(prepared.pre_h, 1..pre_count),
+          post_h: blank.(prepared.post_h, post)
+      }
+      |> Map.put(:counts, Enum.map(post, &(&1 not in ignore)))
+    end
   end
 
   # Plain floats: a simulated series is a few hundred tiny matrix-vector
@@ -518,15 +688,15 @@ defmodule BstsNx.ExperimentPlanner do
   defp forecast(prepared, pre) do
     {x, p} = final_state(prepared, pre)
 
-    {means, _variances, cumulative} =
+    {means, variances, cumulative} =
       Forward.forecast_moment_paths_defn(x, p, prepared.f, prepared.q, prepared.post_h, 0)
 
-    {Nx.to_flat_list(means), standard_deviations(cumulative, prepared)}
+    {Nx.to_flat_list(means), standard_deviations(variances, cumulative, prepared)}
   end
 
   # The covariance recursion never looks at the data, so with fixed variances
   # one pass serves every simulated series.
-  defp cumulative_sds(prepared) do
+  defp known_sds(prepared) do
     {_baseline, sds} = forecast(prepared, List.duplicate(0.0, prepared.pre_count))
     sds
   end
@@ -561,13 +731,24 @@ defmodule BstsNx.ExperimentPlanner do
     {xs[-1], ps[-1]}
   end
 
-  defp standard_deviations(cumulative, prepared) do
+  # `forecast_moment_paths_defn/6` leaves out the observation noise. Steps that do
+  # not count get a daily standard deviation of zero.
+  defp standard_deviations(variances, cumulative, prepared) do
     obs_var = Nx.to_number(prepared.r)
+    variances = Nx.to_flat_list(variances)
+    counts = Map.get(prepared, :counts) || Enum.map(variances, fn _ -> true end)
 
-    cumulative
-    |> Nx.to_flat_list()
-    |> Enum.with_index(1)
-    |> Enum.map(fn {variance, count} -> :math.sqrt(variance + count * obs_var) end)
+    daily =
+      Enum.zip_with(variances, counts, fn variance, counts? ->
+        if counts?, do: :math.sqrt(variance + obs_var), else: 0.0
+      end)
+
+    totals =
+      counts
+      |> Enum.scan(0, fn counts?, count -> if counts?, do: count + 1, else: count end)
+      |> Enum.zip_with(Nx.to_flat_list(cumulative), &:math.sqrt(&2 + &1 * obs_var))
+
+    %{daily: daily, cumulative: totals}
   end
 
   defp history_check(history, spec, duration, z) do
@@ -683,6 +864,23 @@ defmodule BstsNx.ExperimentPlanner do
     raise ArgumentError, "effect must be a nonzero number, got: #{inspect(effect)}"
   end
 
+  defp day_limit!(nil), do: nil
+  defp day_limit!(limit) when is_number(limit) and limit > 0, do: limit
+
+  defp day_limit!(limit) do
+    raise ArgumentError, "day_limit must be a positive number or nil, got: #{inspect(limit)}"
+  end
+
+  defp ignore!(opts) do
+    case Keyword.get(opts, :ignore, []) do
+      [] -> []
+      periods -> periods!(periods, :ignore)
+    end
+  end
+
+  defp ignored?([], _periods), do: false
+  defp ignored?(ignore, periods), do: Enum.all?(periods, &(&1 in ignore))
+
   defp power!(power) when is_number(power) and power > 0.5 and power < 1, do: power
 
   defp power!(power) do
@@ -731,6 +929,23 @@ defmodule BstsNx.ExperimentPlanner do
     raise ArgumentError, "expected a BstsNx.ModelSpec, got: #{inspect(other)}"
   end
 
+  # The sampler warns about missing observations. Here the caller asked for them,
+  # and refitting would repeat the warning for every simulation.
+  defp without_gap_warnings([], fun), do: fun.()
+
+  defp without_gap_warnings(_ignore, fun) do
+    level = Logger.get_process_level(self())
+    Logger.put_process_level(self(), :error)
+
+    try do
+      fun.()
+    after
+      if level,
+        do: Logger.put_process_level(self(), level),
+        else: Logger.delete_process_level(self())
+    end
+  end
+
   # The sampler needs exactly one observation row per observation, while a
   # planning spec also carries rows for the future.
   defp trim_schedule(spec, count) do
@@ -742,13 +957,23 @@ defmodule BstsNx.ExperimentPlanner do
     end
   end
 
-  defp history_list!(values, name \\ "history")
+  # Ignored positions are never used, so whatever they hold becomes 0.0.
+  defp history_list!(values, name \\ "history", ignore \\ [])
 
-  defp history_list!(%Nx.Tensor{} = values, name) do
-    values |> Nx.to_flat_list() |> history_list!(name)
+  defp history_list!(%Nx.Tensor{} = values, name, ignore) do
+    values |> Nx.to_flat_list() |> history_list!(name, ignore)
   end
 
-  defp history_list!([_ | _] = values, name) do
+  defp history_list!([_ | _] = values, name, ignore) do
+    values =
+      if ignore == [] do
+        values
+      else
+        values
+        |> Enum.with_index(1)
+        |> Enum.map(fn {value, period} -> if period in ignore, do: 0.0, else: value end)
+      end
+
     if not Enum.all?(values, &is_number/1) do
       raise ArgumentError, "#{name} must contain only numbers; impute missing values first"
     end
@@ -756,7 +981,7 @@ defmodule BstsNx.ExperimentPlanner do
     values
   end
 
-  defp history_list!(_values, name) do
+  defp history_list!(_values, name, _ignore) do
     raise ArgumentError, "#{name} must be a non-empty list or tensor of numbers"
   end
 end

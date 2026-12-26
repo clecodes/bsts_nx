@@ -54,12 +54,15 @@ defmodule BstsNx.ExperimentPlannerTest do
         result =
           ExperimentPlanner.peeking(known_baseline_spec(), 5,
             looks: 1..unquote(looks),
-            sims: 6000
+            sims: 6000,
+            day_limit: nil
           )
 
         assert_in_delta result.final_look_rate, 0.05, 0.012
         assert_in_delta result.any_look_rate, unquote(rate), 4 * result.any_look_rate_se
         assert_in_delta result.adjusted_z, unquote(threshold), 0.08
+        assert result.interval_z == result.adjusted_z
+        assert result.earliest_alarm == 1
       end
     end
 
@@ -278,7 +281,10 @@ defmodule BstsNx.ExperimentPlannerTest do
     test "reports progress, stops at the first crossing, and matches Operational" do
       history = history(40)
       spec = drift_spec()
-      peeking = ExperimentPlanner.peeking(spec, 40, looks: [2, 4, 6], sims: 500)
+
+      peeking =
+        ExperimentPlanner.peeking(spec, 40, looks: [2, 4, 6], sims: 500, day_limit: nil)
+
       monitor = &ExperimentPlanner.monitor(history, &1, spec, peeking)
       prepared = Operational.prepare(spec, {1, 40}, {41, 46})
       flat = Operational.forecast(prepared, history ++ List.duplicate(0.0, 6)).summary.baseline
@@ -313,6 +319,144 @@ defmodule BstsNx.ExperimentPlannerTest do
 
       assert_raise ArgumentError, ~r/outcomes must contain only numbers/, fn ->
         monitor.([1.0, nil])
+      end
+    end
+  end
+
+  describe "unusual days" do
+    test "one extreme day does not raise the alarm, but a lasting change does" do
+      {pre, quiet} = 3 |> null_series(44) |> Enum.split(30)
+      design = [looks: 1..14, sims: 2000]
+      guarded = ExperimentPlanner.peeking(drift_spec(), 30, design)
+      unguarded = ExperimentPlanner.peeking(drift_spec(), 30, [day_limit: nil] ++ design)
+      status = &ExperimentPlanner.monitor(pre, &1, drift_spec(), &2).status
+
+      assert guarded.day_limit == 2.0
+      assert guarded.interval_z == unguarded.adjusted_z
+      assert status.(quiet, guarded) == :no_effect_detected
+
+      for day <- [0, 4], jump <- [-30.0, 30.0] do
+        storm = List.update_at(quiet, day, &(&1 + jump))
+        assert status.(storm, unguarded) == :effect_detected
+        assert status.(storm, guarded) == :no_effect_detected
+      end
+
+      # A huge effect alarms at the first look that allows it, in both directions.
+      assert guarded.earliest_alarm in 2..4
+
+      for change <- [-30.0, 30.0] do
+        result =
+          ExperimentPlanner.monitor(pre, Enum.map(quiet, &(&1 + change)), drift_spec(), guarded)
+
+        assert result.status == :effect_detected
+        assert List.last(result.looks).look == guarded.earliest_alarm
+        assert List.last(result.looks).score * change > 0
+      end
+    end
+
+    test "the limit costs little detection when no day is unusual" do
+      detection = fn limit ->
+        ExperimentPlanner.peeking(drift_spec(), 40,
+          looks: 1..28,
+          sims: 3000,
+          effect: 1.8,
+          day_limit: limit
+        ).monitored.detection_rate
+      end
+
+      assert detection.(nil) > 0.4 and detection.(nil) < 0.95
+      assert detection.(2.0) > detection.(nil) - 0.05
+    end
+
+    test "never leaves a design in which no effect could be detected" do
+      # One look, so no evidence can build up beyond the limit.
+      design = [looks: [1], alpha: 0.01, sims: 2000]
+      result = ExperimentPlanner.peeking(drift_spec(), 30, design)
+      assert result.day_limit == nil
+      assert result.adjusted_z == result.interval_z
+      assert result.earliest_alarm == 1
+
+      assert_raise ArgumentError, ~r/no effect could raise the alarm/, fn ->
+        ExperimentPlanner.peeking(drift_spec(), 30, [day_limit: 2.0] ++ design)
+      end
+
+      # Forecast errors that are almost the same on every day.
+      drifting = drift_spec(process_var: 50.0, obs_var: 0.01)
+
+      for alpha <- [0.05, 0.01] do
+        peeking = ExperimentPlanner.peeking(drifting, 30, looks: 1..7, alpha: alpha, sims: 2000)
+        history = List.duplicate(100.0, 30)
+        outcomes = List.duplicate(1.0e6, 7)
+
+        assert ExperimentPlanner.monitor(history, outcomes, drifting, peeking).status ==
+                 :effect_detected
+      end
+    end
+
+    test "ignored periods change nothing, whatever they hold" do
+      {pre, post} = 5 |> null_series(40) |> Enum.split(30)
+      # Two days of history, then days 1 and 4 of the intervention.
+      ignore = [10, 30, 31, 34]
+
+      peeking =
+        ExperimentPlanner.peeking(drift_spec(), 30, looks: 1..10, sims: 500, ignore: ignore)
+
+      spoil = fn values, positions, value ->
+        Enum.reduce(positions, values, &List.replace_at(&2, &1 - 1, value))
+      end
+
+      run = fn value ->
+        pre = spoil.(pre, [10, 30], value)
+        fitted = ExperimentPlanner.calibrate(pre, drift_spec(), ignore: ignore, num_samples: 20)
+        {fitted, ExperimentPlanner.monitor(pre, spoil.(post, [1, 4], value), fitted, peeking)}
+      end
+
+      assert {_, %{looks: [first, second, third, fourth | _]}} = result = run.(nil)
+      assert run.(1.0e9) == result
+      assert {first.effect, first.sd, first.score} == {0.0, 0.0, 0.0}
+      assert second.sd > 0.0
+      assert_in_delta fourth.effect, third.effect, 1.0e-9
+      assert_in_delta fourth.sd, third.sd, 1.0e-9
+      assert peeking.earliest_alarm > 2
+    end
+
+    test "ignoring the start of the history matches a shorter history" do
+      # Ignoring the start of the history leaves only the prior state to differ.
+      flat = drift_spec(process_var: 0.0, initial_cov: 1.0e8)
+      design = [looks: [3], sims: 500, day_limit: nil]
+      full = ExperimentPlanner.peeking(flat, 20, [ignore: 1..10] ++ design)
+      short = ExperimentPlanner.peeking(flat, 10, design)
+      history = history(20)
+      outcomes = [101.0, 102.0, 103.0]
+
+      [a] = ExperimentPlanner.monitor(history, outcomes, flat, full).looks
+      [b] = ExperimentPlanner.monitor(Enum.drop(history, 10), outcomes, flat, short).looks
+      assert_in_delta a.effect, b.effect, 1.0e-4
+      assert_in_delta a.sd, b.sd, 1.0e-4
+    end
+
+    test "refitting accepts ignored periods" do
+      result =
+        ExperimentPlanner.peeking(drift_spec(), 15,
+          looks: 1..3,
+          sims: 4,
+          ignore: [4, 17],
+          refit: [num_samples: 6, burn_in: 2]
+        )
+
+      assert result.ignore == [4, 17]
+      assert result.sims == 4
+    end
+
+    test "rejects invalid limits and periods" do
+      peek = &ExperimentPlanner.peeking(drift_spec(), 5, [looks: 1..3, sims: 5] ++ &1)
+      assert_raise ArgumentError, ~r/day_limit/, fn -> peek.(day_limit: 0) end
+      assert_raise ArgumentError, ~r/ignore/, fn -> peek.(ignore: [0]) end
+      assert_raise ArgumentError, ~r/every period/, fn -> peek.(ignore: 1..5) end
+      assert_raise ArgumentError, ~r/every period/, fn -> peek.(ignore: 6..8) end
+
+      assert_raise ArgumentError, ~r/every period/, fn ->
+        ExperimentPlanner.calibrate([1.0, 2.0], drift_spec(), ignore: 1..2)
       end
     end
   end
