@@ -97,8 +97,8 @@ for {label, spec} <- [{"Without a control", level}, {"With a control market", wi
   )
 
   IO.puts(
-    "  Daily checks need a threshold of #{decimal.(peeking.adjusted_z)} standard deviations, " <>
-      "not #{decimal.(peeking.z)}."
+    "  Daily monitoring needs a threshold of #{decimal.(peeking.adjusted_z)} standard deviations, " <>
+      "not #{decimal.(peeking.z)}, with each day limited to #{decimal.(peeking.day_limit)}."
   )
 
   monitored = peeking.monitored

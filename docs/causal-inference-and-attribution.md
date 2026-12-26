@@ -145,7 +145,7 @@ Longer is not always better: when the level drifts, forecast uncertainty can gro
 peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
 
 peeking.any_look_rate  # false alarm rate with daily checks
-peeking.adjusted_z     # threshold that would bring it back to 5%
+peeking.adjusted_z     # threshold for daily monitoring that brings it back to 5%
 ```
 
 Once the intervention is running, `monitor/4` applies that threshold at each scheduled look:
@@ -153,6 +153,14 @@ Once the intervention is running, `monitor/4` applies that threshold at each sch
 ```elixir
 BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking).status
 # :continue, :effect_detected or :no_effect_detected
+```
+
+**What about holidays and outages?** One unusual day early on can look like an effect. In the score that raises the alarm, no single day counts for more than two standard deviations. A very large effect therefore takes a few days to raise the alarm instead of one, and on series that drift a lot from day to day, detection is lower. Change this with `day_limit:`, or turn it off with `nil`. To leave out unusual days you know about in advance, pass the same `ignore:` list to `calibrate/3` and `peeking/3`, counted from the start of the history. This makes the model more confident, so it detects more real effects but can also raise more false alarms:
+
+```elixir
+christmas = length(history) + 10
+spec = BstsNx.ExperimentPlanner.calibrate(history, spec, ignore: [christmas])
+peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), ignore: [christmas])
 ```
 
 Fix the model, history and look schedule before the intervention starts. Pass `effect:` to `peeking/3` to see how often, and how soon, monitoring would detect an effect of that size. With a stable baseline, monitoring detects less often than one check at the end. With a drifting one it can detect more often, because early evidence is stronger than late evidence.
