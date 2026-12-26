@@ -7,7 +7,7 @@ forecasting, and attribution workflows.
 
 ## Live showcase
 
-A live showcase site ships in [`site/`](site/README.md) (Phoenix LiveView; every demo
+A live showcase site ships in [`site/`](https://github.com/clecodes/bsts_nx/blob/main/site/README.md) (Phoenix LiveView; every demo
 computed live by this library).
 
 <!-- TODO(D-LAUNCH): swap to https://bsts-nx.fly.dev once deployed -->
@@ -16,20 +16,13 @@ computed live by this library).
 
 Add the dependency to your `mix.exs`:
 
-> **Note**: `bsts_nx` is not yet published to Hex. Until it is, install from
-> source:
-
 ```elixir
 def deps do
   [
-    {:bsts_nx, git: "https://github.com/clecodes/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
+    {:bsts_nx, "~> 0.6"}
   ]
 end
 ```
-
-Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
-
-<!-- TODO(D-LAUNCH): publish to Hex, then simplify this section -->
 
 `bsts_nx` targets the latest Nx stack and requires:
 
@@ -48,18 +41,11 @@ but EXLA does not accept it yet.
 
 For `Mix.install/2`, keep everything in a single call and avoid pinning an older Nx:
 
-> **Note**: `bsts_nx` is not yet published to Hex. Until it is, install from
-> source:
-
 ```elixir
 Mix.install([
-  {:bsts_nx, git: "https://github.com/clecodes/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
+  {:bsts_nx, "~> 0.6"}
 ])
 ```
-
-Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
-
-<!-- TODO(D-LAUNCH): publish to Hex, then simplify this section -->
 
 ## Quick start
 
@@ -147,6 +133,7 @@ intended for Elixir data pipelines and bounded-latency demos.
 spec = BstsNx.Components.local_level_spec(initial_state: 50.0, initial_cov: 10.0)
 spots = [%{id: "spot_1", window_start: 0, window_end: 10}]
 
+# `obs` is the 90-step series from the Causal Impact example above
 prepared = BstsNx.Operational.prepare(spec, {1, 60}, {61, 90})
 
 result =
@@ -210,7 +197,7 @@ To compare the speed, accuracy and memory use of two commits:
 bash bench/before_after/run.sh <before> <after>
 ```
 
-Saved results are in `bench/results/`. Open `2026-12-23-speed-race.html` in a
+Saved results are in [`bench/results/`](https://github.com/clecodes/bsts_nx/tree/main/bench/results). From a source checkout, open `2026-12-23-speed-race.html` in a
 browser to replay the speedup from pull requests #13 to #21.
 `2026-12-24-seat-belt-law.html` shows it on real data: did Great Britain's 1983
 seat belt law reduce casualties? Rerun that one with

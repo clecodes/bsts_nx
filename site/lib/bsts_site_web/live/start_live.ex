@@ -187,7 +187,8 @@ defmodule BstsSiteWeb.StartLive do
             <pre><code>config :nx, :default_backend, EXLA.Backend</code></pre>
           </div>
           <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-            BstsNx is early-stage (v0.1.0), validated against the R <code>bsts</code>
+            BstsNx is early-stage (v{BstsSite.library_version()}), validated against the R
+            <code>bsts</code>
             / <code>CausalImpact</code>
             reference stack, and licensed under <strong>LGPL-2.1-only</strong>.
           </p>
@@ -217,10 +218,10 @@ defmodule BstsSiteWeb.StartLive do
   # -- Install snippets (config-dependent) ------------------------------------
 
   defp hex_snippet do
-    ~S"""
+    """
     def deps do
       [
-        {:bsts_nx, "~> 0.1"}
+        {:bsts_nx, "#{BstsSite.library_requirement()}"}
       ]
     end
     """

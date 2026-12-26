@@ -47,7 +47,7 @@ defmodule BstsSiteWeb.TrustIndexLive do
             eyebrow="Limits, stated"
             title="What this is and isn't"
           >
-            v0.1.0, plainly: validated against the R bsts / CausalImpact reference stack,
+            v{BstsSite.library_version()}, plainly: validated against the R bsts / CausalImpact reference stack,
             not claiming to beat it, plus what's slow and what's missing entirely.
           </.cross_link>
         </div>

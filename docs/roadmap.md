@@ -1003,6 +1003,9 @@ Milestones describe dependency order, not calendar promises. Effort estimates
 assume one experienced engineer working primarily on the project and include
 implementation, tests, documentation, and review.
 
+Milestone numbers are planning labels, not package versions: release 0.6.0 does not
+mean that milestone 0.6 is complete.
+
 ### 0.2 — Forecast contracts and evidence foundation
 
 **Objective:** establish stable objects that can represent native and external
@@ -1334,6 +1337,6 @@ models.
 - [Core modeling guide](core-modeling.md)
 - [Causal inference and attribution guide](causal-inference-and-attribution.md)
 - [Synthetic data and validation guide](synthetic-data-and-validation.md)
-- Historical implementation plan: `docs/internal/implementation-plan.md` (repository only)
-- Release readiness plan: `docs/internal/release-readiness-plan.md` (repository only)
+- Historical implementation plan: [`docs/internal/implementation-plan.md`](https://github.com/clecodes/bsts_nx/blob/main/docs/internal/implementation-plan.md) (repository only)
+- Release readiness plan: [`docs/internal/release-readiness-plan.md`](https://github.com/clecodes/bsts_nx/blob/main/docs/internal/release-readiness-plan.md) (repository only)
 - [TimesFM repository](https://github.com/google-research/timesfm)

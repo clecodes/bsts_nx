@@ -24,7 +24,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
         <h3 class="font-display mt-8 text-xl font-bold">Where it comes from</h3>
         <div class="report-prose mt-2 text-(--color-ink-soft)">
           <p>
-            BstsNx is an early-stage library, version 0.1.0. It reimplements the ideas of
+            BstsNx is an early-stage library, version {BstsSite.library_version()}. It reimplements the ideas of
             Bayesian structural time series and counterfactual causal impact (the
             approach of Brodersen et al.) in pure Elixir on Nx. The R packages <code>bsts</code>
             and <code>CausalImpact</code>
@@ -37,8 +37,8 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             to the R stack. R is the yardstick, not the competition.
           </p>
           <p>
-            The license is LGPL-2.1-only. The library is not yet published on Hex, so you
-            install it as a git dependency. The
+            The license is LGPL-2.1-only. The library is published on Hex, so you install it
+            as an ordinary dependency. The
             <.link
               navigate={~p"/start"}
               class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
@@ -100,7 +100,6 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
               algebra primitives. EMLX CPU, EXLA, and the pure BinaryBackend are the
               practical paths today.
             </li>
-            <li>Not on Hex yet, as above.</li>
           </ul>
         </div>
 
@@ -169,7 +168,7 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             Five planted lifts, five fits, every interval graded in public.
           </.cross_link>
           <.cross_link navigate={~p"/start"} eyebrow="If you're in" title="Install &amp; quick start">
-            The git dependency, the first model, and the sixty-second version.
+            The dependency, the first model, and the sixty-second version.
           </.cross_link>
         </div>
       </div>

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-26
+
+The first release on Hex. Until now `bsts_nx` could only be installed from Git; replace that dependency with `{:bsts_nx, "~> 0.6"}`.
+
+### Breaking changes for Git users
+
+Compared with the `0.5.0` tag from February 2026 (whose `mix.exs` reported `0.1.0`). If you tracked `main`, some of these may already apply to you.
+
+- **Requirements:** Elixir `~> 1.19` (was `~> 1.14`), Nx `~> 1.1` (was `~> 0.6`) and, if you use it, EXLA `~> 1.1` (was `~> 0.6`). Upgrade the whole set together.
+- **`Pipeline.run` and `Applications.TVAttribution.attribute/3` no longer run MCMC by default.** They use the operational filter baseline, `:num_samples` and `:burn_in` have no effect on it, and the raw result's `causal_impact` is `nil`. Pass `mode: :bayesian` for posterior draws.
+- **Numbers can differ for the same input and seed:** posterior draws shift slightly under Nx 1.x, credible-interval bounds are now linearly interpolated, and overlap groups of more than 12 spots get exact rather than Monte Carlo Shapley allocations. See the list below for details.
+
+### Changes
+
 - Added a placebo audit of `BstsNx.ExperimentPlanner` in `bench/placebo_audit`. On 309 windows of real daily data where nothing was changed, daily monitoring at the adjusted threshold raised a false alarm in 11.0% of cases against a 5% target, and a single check at the end in 4.2%.
 - `ExperimentPlanner` monitoring now limits how much one unusual day can count for in the alarm score (`:day_limit`, two standard deviations by default; `nil` restores the previous behaviour), and `calibrate/3`, `peeking/3` and `monitor/4` can leave out days named in advance (`:ignore`). On 236 windows of data the change was not built on, false alarms with daily checks fell from 12.7% to 9.7%. That is better but still above the 5% target, so treat a daily-monitoring alarm on real data as a prompt to look closer. Very large effects now take a few days to raise the alarm (`:earliest_alarm`).
 - Added `BstsNx.ExperimentPlanner`. `plan/3` estimates how often an effect would be detected at each candidate duration, the minimum detectable effect, and whether the model holds up on past dates; `peeking/3` measures the false alarm rate of checking a running intervention repeatedly and the threshold that would control it; `monitor/4` applies that threshold to a running intervention; `calibrate/3` fits a spec's variances to history. Runnable example in `examples/experiment_planning.exs`.

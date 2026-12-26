@@ -1,11 +1,12 @@
-# Release Readiness Plan (No Public Publish Yet)
+# Release Readiness Plan (First Hex Release)
 
-This plan prepares `bsts_nx` for Hex release while explicitly holding the final publish step.
+This plan prepares `bsts_nx` for its first Hex release, `0.6.0`.
 
 ## Current Decision
 
-- Do **not** run `mix hex.publish` yet.
-- Prepare everything so publishing later is a low-risk, one-command action.
+- The owner has approved publishing to public Hex.
+- Publishing is done by hand, after review of the release commit. CI and agents do not
+  run `mix hex.publish`.
 
 ## Phase 1: Stabilize and Validate (Now)
 
@@ -16,16 +17,16 @@ Goal: confidence in quality and compatibility.
 - [ ] Keep full test suite green (`mix test`).
 - [ ] Confirm no known API-breaking changes are pending.
 
-## Phase 2: Release Artifacts (Before First Public Version)
+## Phase 2: Release Artifacts (First Public Version)
 
 Goal: complete release documentation and metadata.
 
-- [ ] Add `CHANGELOG.md` with an initial `0.1.0` entry.
+- [ ] Add `CHANGELOG.md` with a `0.6.0` entry.
 - [ ] Finalize `mix.exs` package metadata (`description`, `keywords`, links, license).
 - [ ] Final README pass (install snippet + realistic examples).
 - [ ] Final guide pass (overview/getting-started/module-reference consistency).
 
-## Phase 3: Dry-Run Packaging (No Publish)
+## Phase 3: Dry-Run Packaging
 
 Goal: verify package would publish cleanly.
 
@@ -54,18 +55,18 @@ Goal: explicit go/no-go checkpoint.
 - [ ] Tag candidate commit (`vX.Y.Z`) **only after approval**.
 - [ ] Reconfirm whether release is public Hex or private org Hex.
 
-## Phase 5: Publish (Later, Explicit Approval Required)
+## Phase 5: Publish (By Hand, After Review)
 
-Only do this after a direct go-ahead.
+Approved by the owner. Run these from the reviewed release commit, following
+[the publishing checklist](hex-publishing-checklist.md).
 
 ```bash
 mix hex.publish
-mix hex.docs
 ```
 
-## Optional Interim Distribution (No Hex Publish)
+## Alternative Distribution
 
-If you want users to consume the package before public Hex:
+For an unreleased commit, or a private build:
 
 1. Git dependency from a tagged commit:
 
@@ -80,5 +81,4 @@ If you want users to consume the package before public Hex:
 
 ## Owner Notes
 
-- This document is intentionally conservative.
-- The final publish step is blocked until explicitly requested.
+- Publishing is approved, and remains a manual step taken after review.
