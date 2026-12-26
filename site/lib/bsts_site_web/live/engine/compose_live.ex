@@ -158,8 +158,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
               Components <span aria-hidden="true">→</span>
               ModelSpec <span aria-hidden="true">→</span>
               GibbsSampler <span aria-hidden="true">→</span>
-              CausalImpact <span aria-hidden="true">→</span>
-              Pipeline
+              CausalImpact <span aria-hidden="true">→</span> Pipeline
             </div>
             <div class="font-data mt-1 text-[0.65rem] uppercase tracking-wider text-(--color-ink-faint)">
               compose · specify · sample · compare · attribute

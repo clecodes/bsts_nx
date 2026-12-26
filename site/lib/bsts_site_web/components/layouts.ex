@@ -61,8 +61,7 @@ defmodule BstsSiteWeb.Layouts do
           <p class="mt-1 text-sm text-(--color-ink-soft)">
             An early-stage, pure-Elixir library for Bayesian structural time series,
             validated against the R <span class="font-data text-xs">bsts</span>
-            / <span class="font-data text-xs">CausalImpact</span>
-            reference stack.
+            / <span class="font-data text-xs">CausalImpact</span> reference stack.
             LGPL-2.1 licensed.
           </p>
         </div>

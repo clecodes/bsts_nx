@@ -341,8 +341,7 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
             title="Did the policy change anything?"
           >
             Point the same machinery at a speed-limit change and it measures accidents
-            <em>prevented</em>
-            instead of conversions gained.
+            <em>prevented</em> instead of conversions gained.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/counterfactual"}
