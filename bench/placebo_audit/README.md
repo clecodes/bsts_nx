@@ -65,7 +65,7 @@ a series, but not for events that hit many series at once.
 
 ```bash
 python3 bench/placebo_audit/fetch.py   # optional: refreshes series.csv
-bash bench/placebo_audit/run.sh        # writes bench/results/<date>-placebo-audit.jsonl
+bash bench/placebo_audit/run.sh audit  # writes bench/results/<date>-placebo-audit.jsonl
 mix run bench/placebo_audit/report.exs bench/results/<file>.jsonl
 ```
 
@@ -103,7 +103,8 @@ Found after seeing the results (`explore.exs`), so these are leads, not findings
 - That fits one unusual day tripping an early check, which a Gaussian model without
   holidays does not expect.
 
-A fix has to be judged on data this audit has not used.
+A fix has to be judged on data this audit has not used. See
+[CONFIRMATION.md](CONFIRMATION.md) for the first one.
 
 **Snapshot note.** npm limited the request rate during the first download, so
 `npm_express` was fetched separately from the same endpoint and added to

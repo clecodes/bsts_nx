@@ -155,7 +155,7 @@ BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking).status
 # :continue, :effect_detected or :no_effect_detected
 ```
 
-**What about holidays and outages?** One unusual day early on can look like an effect. In the score that raises the alarm, no single day counts for more than two standard deviations. A very large effect therefore takes a few days to raise the alarm instead of one, and on series that drift a lot from day to day, detection is lower. Change this with `day_limit:`, or turn it off with `nil`. To leave out unusual days you know about in advance, pass the same `ignore:` list to `calibrate/3` and `peeking/3`, counted from the start of the history. This makes the model more confident, so it detects more real effects but can also raise more false alarms:
+**What about holidays and outages?** One unusual day early on can look like an effect. In the score that raises the alarm, no single day counts for more than two standard deviations. A very large effect therefore takes a few days to raise the alarm instead of one, and on series that drift a lot from day to day, detection is lower. This helps but is not a guarantee: on real series where nothing was changed, daily monitoring aimed at 5% still raised false alarms in 6% to 10% of cases. Treat an alarm as a prompt to look closer. Change the limit with `day_limit:`, or turn it off with `nil`. To leave out unusual days you know about in advance, pass the same `ignore:` list to `calibrate/3` and `peeking/3`, counted from the start of the history. This makes the model more confident, so it detects more real effects but can also raise more false alarms:
 
 ```elixir
 christmas = length(history) + 10

@@ -59,6 +59,11 @@ defmodule BstsNx.ExperimentPlanner do
       Leaving them out of the history makes the fitted model more confident, which
       raises detection but can raise false alarms too.
 
+  These guards help but are not a guarantee. On public daily series where nothing
+  was changed, monitoring aimed at 5% raised false alarms in 6% to 10% of cases
+  with the day limit, and in 11% to 13% without it. See `bench/placebo_audit` in
+  the source repository.
+
   Longer is not always better. When the level drifts, forecast uncertainty can
   grow faster than the accumulated effect, and detection falls with duration.
   """
