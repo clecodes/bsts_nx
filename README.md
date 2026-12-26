@@ -22,14 +22,14 @@ Add the dependency to your `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
+    {:bsts_nx, git: "https://github.com/clecodes/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
   ]
 end
 ```
 
 Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
 
-<!-- TODO(D-LAUNCH): confirm canonical repo URL and Hex publish; then simplify this section -->
+<!-- TODO(D-LAUNCH): publish to Hex, then simplify this section -->
 
 `bsts_nx` targets the latest Nx stack and requires:
 
@@ -53,13 +53,13 @@ For `Mix.install/2`, keep everything in a single call and avoid pinning an older
 
 ```elixir
 Mix.install([
-  {:bsts_nx, git: "https://github.com/treetopdevs/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
+  {:bsts_nx, git: "https://github.com/clecodes/bsts_nx", branch: "main"}  # or a path dependency in an umbrella/monorepo
 ])
 ```
 
 Once published, this becomes `{:bsts_nx, "~> 0.1"}`.
 
-<!-- TODO(D-LAUNCH): confirm canonical repo URL and Hex publish; then simplify this section -->
+<!-- TODO(D-LAUNCH): publish to Hex, then simplify this section -->
 
 ## Quick start
 
