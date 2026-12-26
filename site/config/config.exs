@@ -14,7 +14,7 @@ config :bsts_site,
 # :hex_published flips the /start install snippet from git-dep to hex once
 # the package is actually published.
 config :bsts_site,
-  github_url: "https://github.com/treetopdevs/bsts_nx",
+  github_url: "https://github.com/clecodes/bsts_nx",
   hex_published: false
 
 # Configure the endpoint

@@ -62,6 +62,6 @@ backend-agnostic.
   If the machine feels roomy, bump `@max_concurrent`.
 - Two config switches in `site/config/config.exs` when the time comes:
   - `:github_url` — the public source URL, kept aligned with the package
-    metadata in the root `mix.exs` (`treetopdevs/bsts_nx`).
+    metadata in the root `mix.exs` (`clecodes/bsts_nx`).
   - `:hex_published` — flip to true after `mix hex.publish`; `/start` swaps
     the git-dependency install snippet for the Hex one automatically.
