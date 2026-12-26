@@ -6,7 +6,7 @@ defmodule PlaceboAudit do
   audit first ran on real data.
   """
 
-  alias BstsNx.{Components, ExperimentPlanner, ModelBuilder}
+  alias BstsNx.{ExperimentPlanner, ModelBuilder}
 
   @pre_count 90
   @horizon 28
@@ -102,23 +102,8 @@ defmodule PlaceboAudit do
       expect day-to-day drift to be small next to the noise
     * `:defaults` — what the library builds when given only `seasonality: 7`
   """
-  def spec(:careful, pre) do
-    noise = [prior_shape: 1.0, obs_var: 0.5]
-
-    level =
-      Components.local_level_spec(
-        noise ++
-          [initial_state: hd(pre), initial_cov: 1.0, process_var: 0.01, prior_scale: 0.01]
-      )
-
-    weekly =
-      Components.seasonal_spec(
-        7,
-        noise ++ [initial_cov: 1.0, process_var: 0.001, prior_scale: 0.001]
-      )
-
-    %{Components.compose_specs(level, weekly) | obs_prior_scale: 0.1}
-  end
+  # The careful model is the one `BstsNx.EffectVerdict` uses.
+  def spec(:careful, pre), do: BstsNx.EffectVerdict.model(pre)
 
   def spec(:defaults, pre) do
     {spec, :structured} = ModelBuilder.build_spec(pre, seasonality: 7)

@@ -466,6 +466,23 @@ defmodule BstsNx.ExperimentPlanner do
     }
   end
 
+  # The cumulative effect over the whole of `outcomes`, its standard deviation and
+  # the number of periods counted: what `monitor/4` computes for one look, without
+  # the schedule and threshold. `BstsNx.EffectVerdict` uses it. `history` and
+  # `outcomes` must be numbers everywhere, also at ignored positions, which are
+  # counted from the start of the history.
+  @doc false
+  def forecast_effect(history, outcomes, %ModelSpec{} = spec, ignore) do
+    {baseline, sds} =
+      spec |> prepare(length(history), length(outcomes), ignore) |> forecast(history)
+
+    %{
+      effect: outcomes |> errors(baseline, sds) |> Enum.sum(),
+      sd: List.last(sds.cumulative),
+      counted: Enum.count(sds.daily, &(&1 > 0.0))
+    }
+  end
+
   defp evaluate_looks(_history, _outcomes, _spec, [], _peeking), do: []
 
   defp evaluate_looks(history, outcomes, spec, due, peeking) do

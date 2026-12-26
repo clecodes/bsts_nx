@@ -172,7 +172,35 @@ Fix the model, history and look schedule before the intervention starts. Pass `e
 
 `mix run examples/experiment_planning.exs` runs both, with and without a control series.
 
-## 9. Validation and Diagnostics
+## 9. One Verdict After the Change
+
+`BstsNx.EffectVerdict` answers a narrower question than the tools above: the change has happened, so did it work? Give it a daily series, the date of the change and the smallest effect you care about:
+
+```elixir
+plan =
+  BstsNx.EffectVerdict.check(series, change_date: ~D[2025-06-02], smallest_effect: 0.10)
+
+result = BstsNx.EffectVerdict.evaluate(plan, series)
+result.verdict
+# :worked, :no_material_effect, :harmed or :cant_tell
+```
+
+| Verdict | What the 95% range does, at a smallest effect of 10% |
+|---|---|
+| `:worked` | lies wholly at +10% or above (at -10% or below with `good: :down`) |
+| `:no_material_effect` | lies wholly inside -10% to +10% |
+| `:harmed` | lies wholly at the smallest effect or beyond, the wrong way |
+| `:cant_tell` | anything else, or the data could not support an answer |
+
+"Worked" is a strong claim: the whole range, not only the best estimate, reaches the smallest effect. An effect close to it therefore usually gets `:cant_tell`, with `:direction` saying which way it points. A result that is merely not significant is never reported as no effect.
+
+**Check the history first.** `check/2` reads nothing on or after the change date. It needs 454 days, repeats the forecast on eight past 28-day blocks and on the same weeks a year earlier, and declines if those forecasts missed or if the history is too noisy to detect the effect you named. `plan.reason` says which, and `plan.settle` what would help. Better to learn this before making the change.
+
+**One look.** The answer covers 28 days, judged once. Fix the change date, the smallest effect and any ignored days before you see the outcomes, and do not ask again with other settings or a longer wait. Use `ExperimentPlanner.monitor/4` to watch a running change.
+
+**Limits.** The range rests on a model of one series with a drifting level and a weekly pattern. Anything else that changed in those 28 days is counted as your effect. `mix run examples/effect_verdict.exs` shows the four verdicts on synthetic data, and `bench/verdict` in the source repository records how they were tested.
+
+## 10. Validation and Diagnostics
 
 For quality checks of causal pipelines:
 

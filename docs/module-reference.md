@@ -189,6 +189,15 @@ peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
 BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking)
 ```
 
+### `BstsNx.EffectVerdict`
+
+Use case: after a change, get one answer (worked, no material effect, harmed or cannot tell) from a daily series.
+
+```elixir
+plan = BstsNx.EffectVerdict.check(series, change_date: change_date, smallest_effect: 0.10)
+BstsNx.EffectVerdict.evaluate(plan, series)
+```
+
 ### `BstsNx.Validation`
 
 Use case: run fit/calibration/placebo/stability checks and produce pass/warn/fail assessments.

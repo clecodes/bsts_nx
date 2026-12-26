@@ -6,6 +6,7 @@ Run these commands from a clone of the repository after `mix deps.get`:
 mix run examples/audience_forecasting.exs
 mix run examples/delivery_scenarios.exs
 mix run examples/experiment_planning.exs
+mix run examples/effect_verdict.exs
 ```
 
 The [audience workflow guide](../docs/audience-forecasting-workflow.md) explains
@@ -15,6 +16,7 @@ the data contract, model, assumptions, and risk metrics.
 | --- | --- |
 | [Audience forecasting](audience_forecasting.exs) | Fit two measurement-weighted response series using calendar and event regressors; transform posterior paths to proportions; combine with a universe; evaluate a spot schedule; score held-out observations. |
 | [Delivery scenarios](delivery_scenarios.exs) | Hand-specified common scenarios, an exact independent cross-product comparison, and why contract intervals must be computed from complete trajectories. No MCMC required. |
+| [Effect verdict](effect_verdict.exs) | Check whether a history can answer the question, then judge a change once: no effect, worked, too close to call, harmed, or too noisy to try. Synthetic data. |
 | [Experiment planning](experiment_planning.exs) | Choose how long to run an intervention, compare designs with and without a control series, and measure the false alarm rate of checking daily. Synthetic data. Add `--refit` to re-estimate variances in every simulation. |
 
 The audience forecasting example defaults to 120 retained draws and 120 burn-in iterations

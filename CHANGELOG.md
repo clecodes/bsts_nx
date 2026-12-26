@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added `BstsNx.EffectVerdict`, one answer about a change that has happened: `:worked`, `:no_material_effect`, `:harmed` or `:cant_tell` with a reason. `check/2` decides from the history alone whether an answer is possible; `evaluate/2` judges 28 days once. Treat it as experimental: its error rates have not been confirmed on unseen data, on public daily series it declines nearly every window at a smallest effect of 10%, and its decisions near a limit depend on the Monte Carlo seed. Development results are in `bench/verdict`. Runnable example in `examples/effect_verdict.exs`.
+
 ## 0.6.0 - 2026-12-26
 
 The first release on Hex. Until now `bsts_nx` could only be installed from Git; replace that dependency with `{:bsts_nx, "~> 0.6"}`.
