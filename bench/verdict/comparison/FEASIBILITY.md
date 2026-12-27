@@ -2,11 +2,13 @@
 
 **No, not at a smallest effect of 10%. Do not design it on this basis.**
 
-The go rule was fixed before any panel was downloaded: one simple method must,
-in at least two panels of similar units, make at least 25% of 28-day windows
+The go rule was committed before the panels were downloaded (610bb7a; the
+scripts came from an interrupted attempt, which left no panel files that could
+be found): one simple method must, in at least two panels of similar units, make at least 25% of 28-day windows
 answerable at 10% with at least 90% coverage. No method does so in any panel.
 
-Comparisons do help a lot, mostly at 20%.
+Comparisons do help a lot, mostly at 20%. The three new panels hold 54 units
+and 928 windows.
 
 ## The panels
 
@@ -14,7 +16,7 @@ Comparisons do help a lot, mostly at 20%.
 |---|---|---|---|---|
 | cta | 20 rail stations | 2023-2025 | 440 | data.cityofchicago.org `5neh-572f`, City of Chicago terms of use |
 | nyc_bikes | 14 bicycle counters | 2023-2025 | 308 | data.cityofnewyork.us `uczf-rk3c`, `smn3-rzf9`, no licence stated |
-| bdg2 | 20 school buildings, electricity | 2016-2017 | 180 | Building Data Genome Project 2, CC BY-SA 4.0 |
+| bdg2 | 20 Education buildings at one site, electricity | 2016-2017 | 180 | Building Data Genome Project 2, CC BY-SA 4.0 |
 
 Units were picked by ids, names and days present, never by values. The exact
 rules are at the top of `fetch.py`. The panels are not kept in the repository.
@@ -28,7 +30,10 @@ rules are at the top of `fetch.py`. The panels are not kept in the repository.
   results would be tuning. The stations have nothing missing and still fail.
 
 Families inside `bench/placebo_audit/series.csv` (wikipedia, npm, mta) were run
-too. They do not count, having been examined before, and none passes either.
+too. They do not count, having been examined before. They would not pass if
+counted: they reach the 25% share but not the coverage. Weighted, at 10%:
+wikipedia (10 series) 33.2% answerable, 87.7% covered; npm (8) 44.3%, 87.2%;
+mta (5) 29.1%, 84.4%.
 
 ## Method
 
