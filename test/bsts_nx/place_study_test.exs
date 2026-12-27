@@ -273,3 +273,18 @@ defmodule BstsNx.PlaceStudyTest do
     assert_in_delta error, 0.17314962149586602, 1.0e-6
   end
 end
+
+defmodule BstsNx.PlaceStudyExampleTest do
+  use ExUnit.Case, async: true
+
+  import ExUnit.CaptureIO
+
+  test "the example plans, then estimates a range that holds the planted effect" do
+    path = Path.expand("../../examples/place_study.exs", __DIR__)
+    output = capture_io(fn -> Code.eval_file(path) end)
+
+    refute output =~ ~r/no answer|No estimate/
+    assert [_, lower, upper] = Regex.run(~r/95% range: +\+([\d.]+)% to \+([\d.]+)%/, output)
+    assert String.to_float(lower) < 10.0 and String.to_float(upper) > 10.0
+  end
+end

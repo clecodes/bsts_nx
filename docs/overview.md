@@ -3,9 +3,8 @@
 This guide helps you navigate `BstsNx` quickly when you are new to the codebase,
 building production workflows, or prompting an LLM to generate code.
 
-For the complete product thesis, target architecture, TimesFM integration,
-sports and specials strategy, and staged delivery plan, start with the
-[Complete Vision and Roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
+For where the project is going and what it has shown so far, see the
+[roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
 
 ## What `BstsNx` Is
 

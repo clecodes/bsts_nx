@@ -7,8 +7,9 @@ forecasting, and attribution workflows.
 
 ## Showcase
 
-A showcase site ships in [`site/`](https://github.com/clecodes/bsts_nx/blob/main/site/README.md) (Phoenix LiveView; every demo
-computed live by this library).
+See it running at [bsts-nx.fly.dev](https://bsts-nx.fly.dev), where every demo is computed
+live by this library. The source is in
+[`site/`](https://github.com/clecodes/bsts_nx/blob/main/site/README.md) (Phoenix LiveView).
 
 ## Installation
 
@@ -17,7 +18,7 @@ Add the dependency to your `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bsts_nx, "~> 0.6"}
+    {:bsts_nx, "~> 0.7"}
   ]
 end
 ```
@@ -41,11 +42,40 @@ For `Mix.install/2`, keep everything in a single call and avoid pinning an older
 
 ```elixir
 Mix.install([
-  {:bsts_nx, "~> 0.6"}
+  {:bsts_nx, "~> 0.7"}
 ])
 ```
 
 ## Quick start
+
+### Did a change at some places work?
+
+For daily data from several similar places (stores, stations, schools) where only
+some get the change, `BstsNx.PlaceStudy` uses the rest as the comparison:
+
+```elixir
+# places: %{"north" => %{~D[2024-01-01] => 412, ...}, "south" => %{...}, ...}
+BstsNx.PlaceStudy.plan(places, changed: ["north", "south"])
+# Before the change: the smallest effect the data could detect after 2, 4 and 8 weeks
+
+BstsNx.PlaceStudy.estimate(places,
+  changed: ["north", "south"],
+  change_date: ~D[2026-03-02],
+  weeks: 4
+)
+# Afterwards: %{effect: 0.06, lower: -0.02, upper: 0.15, ...}
+```
+
+It needs at least 455 days of history and at least three more comparison places than
+changed ones. In [one test under rules fixed in advance](https://github.com/clecodes/bsts_nx/blob/main/bench/results/2026-12-26-place-study.md),
+on street and subway counts it had not seen, its 95% ranges held 96% to 98% of the time.
+Other kinds of data have not been tested to that standard. To see it run on synthetic
+sales, from a clone of the repository: `mix run examples/place_study.exs`.
+
+If the change happens everywhere at once, `BstsNx.ExperimentPlanner` estimates how long
+to run it and what checking the result daily does to false alarms. In
+[an audit on real data](https://github.com/clecodes/bsts_nx/blob/main/bench/placebo_audit/README.md), daily checks raised false
+alarms more often than the 5% they aim for, so prefer one check at an agreed date.
 
 ### Kalman filter (local-level model)
 
@@ -233,7 +263,7 @@ dispatch input.
 
 ## Documentation
 
-- [`docs/roadmap.md`](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md) for the complete product vision, architecture, and staged roadmap
+- [`docs/roadmap.md`](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md) for where the project is going and what it has shown so far
 - `docs/overview.md` for a map of modules and workflows
 - `docs/getting-started.md` for an end-to-end starter walkthrough
 - `docs/core-modeling.md` for Kalman/smoother/Gibbs/model composition details
@@ -259,15 +289,12 @@ Current limitations remain in some paths:
 - structured Gibbs samplers currently learn a diagonal `Q` and scalar observation variance `R`;
 - structured MCMC workflows currently target scalar observations per time step.
 
-The near-term direction is richer component families and full
-multivariate-observation support through structured MCMC and downstream APIs.
-The goal is not to outpace CRAN `bsts`/`CausalImpact` immediately, but to make
+The near-term direction is measuring the effect of changes on real cases outside
+this project. The goal is not to outpace CRAN `bsts`/`CausalImpact` immediately, but to make
 causal impact and attribution usable inside Elixir systems while using R as a
 reference.
 
-The complete direction—including pluggable forecast providers, hybrid foundation-model
-forecasting, scenario-aware sports and specials, hierarchical panels, and decision risk—is
-specified in the [roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
+What comes next, and what is parked, is in the [roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
 
 ## Licence
 

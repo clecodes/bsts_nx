@@ -278,14 +278,12 @@ and the R-sidecar env-passthrough allowlist semantics) — fold them into plan
 
 ## Direction options (maintainer's call)
 
-- **NEW — D-LAUNCH: Complete the launch triad (repo URL → Hex publish → site
-  deploy).** The canonical public repository is now aligned at
-  `treetopdevs/bsts_nx`; the remaining linked decisions recorded in
-  `site/DEPLOY.md` are (1) `mix hex.publish` (the package name is free; README already assumes
-  it) and (2) `fly deploy` + flip the site config `:hex_published`.
-  Mostly S-effort mechanics once the repo decision is made; the README fixes
-  (plan 031) ride along. Highest-leverage direction item — the site's whole
-  "honesty-as-marketing" thesis is unlaunched inventory.
+The current direction is in [the roadmap](../docs/roadmap.md). The items below are older
+ideas, not commitments.
+
+- **D-LAUNCH — repo URL and Hex DONE 2026-12-26.** The official repository is
+  `clecodes/bsts_nx` and 0.6.0 is on Hex. The site is live at
+  <https://bsts-nx.fly.dev> since 2026-12-27.
 - **NEW — post-021 capability unlock**: if plan 021 (EXLA on the site) delivers
   the expected speedup, revisit the DESIGN_CONTRACT rule "structured/seasonal
   MCMC is forbidden live" and the Limiter/demo budgets (`mix
