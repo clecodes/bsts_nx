@@ -194,6 +194,8 @@ Plan first. If the smallest detectable effect is larger than any effect you woul
 
 This was tested once, under rules fixed in advance, on street and subway counts it had not seen. The 95% ranges held 96% to 98% of the time, and effects of the promised size were detected about 82% of the time. The smallest detectable effect was typically 9% for New York subway stations and 22% for Melbourne street counters. Other kinds of data have not been tested to the same standard.
 
+`mix run examples/place_study.exs` runs both on synthetic sales from 12 stores.
+
 ## 10. Validation and Diagnostics
 
 For quality checks of causal pipelines:

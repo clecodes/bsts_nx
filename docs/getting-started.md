@@ -9,7 +9,7 @@ Add `bsts_nx` to your dependencies:
 ```elixir
 def deps do
   [
-    {:bsts_nx, "~> 0.6"}
+    {:bsts_nx, "~> 0.7"}
   ]
 end
 ```

@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-27
+
+Adds planning and estimates for changes made at some places and not at others. There are no breaking changes.
+
 - Added a study in `bench/verdict` of whether one analysis can say yes or no about a change. At a smallest effect of 10%, a 28-day window could rarely be judged: 1.9% of windows for one series, 12.2% with comparison places and 23.1% with five places changed together. No library code changed.
 
-- Added `BstsNx.PlaceStudy` for changes made at some places and not at others. `plan/2` gives the smallest effect the data could detect after 2, 4 or 8 weeks, and `estimate/2` gives the effect and its 95% range. In one test under rules fixed in advance, on two new sources (Melbourne street counters and New York subway stations), the ranges held 97.6% and 96.3% of the time and effects of the promised size were detected 82% of the time. The method, rules and results are in `bench/place_study`.
+- Added `BstsNx.PlaceStudy` for changes made at some places and not at others. `plan/2` gives the smallest effect the data could detect after 2, 4 or 8 weeks, and `estimate/2` gives the effect and its 95% range. In one test under rules fixed in advance, on two new sources (Melbourne street counters and New York subway stations), the ranges held 97.6% and 96.3% of the time and effects of the promised size were detected 82% of the time. The rules are in `bench/place_study` and the results in `bench/results/2026-12-26-place-study.md`. Runnable example in `examples/place_study.exs`.
+
+- Rewrote the roadmap around measuring the effect of changes. The TV forecasting roadmap from September is parked in `docs/internal/tv-forecasting-roadmap.md`.
 
 ## 0.6.0 - 2026-12-26
 

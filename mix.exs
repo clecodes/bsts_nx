@@ -1,7 +1,7 @@
 defmodule BstsNx.MixProject do
   use Mix.Project
 
-  @version "0.6.0"
+  @version "0.7.0"
 
   @moduledoc """
   Mix project for the **BstsNx** library.  This project provides
