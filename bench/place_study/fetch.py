@@ -10,7 +10,7 @@ the first 20 with at least 95% of the days.
 
 melbourne      Hourly pedestrian counts, data.melbourne.vic.gov.au
                pedestrian-counting-system-monthly-counts-per-hour (CC BY). Only the
-               last two years are published. Hours with nobody seem to be left out,
+               last two years are published. Hours with nobody are left out (mostly 1 to 4 am),
                so a day counts when it has at least 20 hourly rows.
 mta_complexes  Subway entries by station complex, data.ny.gov wujg-7c2s (no
                licence stated), 2022-2024. A day needs 20 hours too.
@@ -140,7 +140,7 @@ def values():
     where = between("date", *PERIODS["cta_second"])
     where += " AND station_id in(" + ",".join(f"'{u}'" for u in units["cta_second"]) + ")"
     rows = soda(CTA, select="station_id, date, rides", where=where, limit="100000")
-    if len({(r["station_id"], r["date"]) for r in rows}) != len(rows):
+    if len({(r["station_id"], r["date"][:10]) for r in rows}) != len(rows):
         raise RuntimeError("cta_second: a station has two rows for one day")
     panels["cta_second"] = {(f"cta_{r['station_id']}", r["date"][:10]): r["rides"] for r in rows}
 
