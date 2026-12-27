@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Downloads the development panels for the comparison-series feasibility study.
 
-    python3 -I bench/verdict/comparison/fetch.py OUTDIR
+    python3 -I bench/verdict/comparison/fetch.py OUTDIR [PANEL ...]
 
 Writes OUTDIR/{cta,nyc_bikes,bdg2}.csv (series,date,value). OUTDIR should be a
 temporary directory; the panels are not kept in the repository. Every unit is
@@ -108,9 +108,7 @@ def nyc_bikes():
 
 
 def bdg2():
-    meta = list(csv.DictReader(io.StringIO(get(
-        "https://raw.githubusercontent.com/buds-lab/building-data-genome-project-2/"
-        "master/data/metadata/metadata.csv"))))
+    meta = list(csv.DictReader(io.StringIO(get(BDG2 + "metadata/metadata.csv"))))
     education = [m for m in meta
                  if m["primaryspaceusage"] == "Education" and m["electricity"] == "Yes"]
     by_site = {}
@@ -136,8 +134,9 @@ def bdg2():
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for name, panel in [("cta", cta), ("nyc_bikes", nyc_bikes), ("bdg2", bdg2)]:
-        values = panel()
+    panels = {"cta": cta, "nyc_bikes": nyc_bikes, "bdg2": bdg2}
+    for name in sys.argv[2:] or panels:
+        values = panels[name]()
         path = out / f"{name}.csv"
         with open(path, "w", newline="") as file:
             writer = csv.writer(file, lineterminator="\n")
