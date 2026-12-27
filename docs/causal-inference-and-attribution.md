@@ -172,7 +172,29 @@ Fix the model, history and look schedule before the intervention starts. Pass `e
 
 `mix run examples/experiment_planning.exs` runs both, with and without a control series.
 
-## 9. Validation and Diagnostics
+## 9. Changes at Some Places and Not Others
+
+When you have daily data from several similar places and only some get the change, `BstsNx.PlaceStudy` uses the rest as the comparison. It needs at least 455 days of history and at least three more comparison places than changed ones.
+
+```elixir
+# %{"north" => %{~D[2024-01-01] => 412, ...}, "south" => %{...}, ...}
+BstsNx.PlaceStudy.plan(places, changed: ["north", "south"])
+# One row each for 2, 4 and 8 weeks. detectable_rise: 0.14 means a 14% rise
+# would be detected about 80% of the time.
+
+BstsNx.PlaceStudy.estimate(places,
+  changed: ["north", "south"],
+  change_date: ~D[2026-03-02],
+  weeks: 4
+)
+# %{effect: 0.06, lower: -0.02, upper: 0.15, ...}
+```
+
+Plan first. If the smallest detectable effect is larger than any effect you would expect, change more or steadier places, or do not run the study.
+
+This was tested once, under rules fixed in advance, on street and subway counts it had not seen. The 95% ranges held 96% to 98% of the time, and effects of the promised size were detected about 82% of the time. The smallest detectable effect was typically 9% for New York subway stations and 22% for Melbourne street counters. Other kinds of data have not been tested to the same standard.
+
+## 10. Validation and Diagnostics
 
 For quality checks of causal pipelines:
 

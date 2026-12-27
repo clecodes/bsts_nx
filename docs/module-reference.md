@@ -189,6 +189,15 @@ peeking = BstsNx.ExperimentPlanner.peeking(spec, length(history), looks: 1..28)
 BstsNx.ExperimentPlanner.monitor(history, outcomes_so_far, spec, peeking)
 ```
 
+### `BstsNx.PlaceStudy`
+
+Use case: a change at some places (stores, stations, schools) and not at others. See what it could show, then estimate its effect with a 95% range.
+
+```elixir
+BstsNx.PlaceStudy.plan(places, changed: ["north", "south"])
+BstsNx.PlaceStudy.estimate(places, changed: ["north", "south"], change_date: ~D[2026-03-02], weeks: 4)
+```
+
 ### `BstsNx.Validation`
 
 Use case: run fit/calibration/placebo/stability checks and produce pass/warn/fail assessments.
