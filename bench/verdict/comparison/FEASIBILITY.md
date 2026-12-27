@@ -74,8 +74,9 @@ At 20%, a readout only:
 | weighted, drift | 71.1% (95.2%) | 28.9% (89.7%) | 28.9% (90.2%) | 48.9% (93.6%) |
 
 The script names "weighted, drift" as best, but only by the tie-break (all pass
-no panel). Plain weighted is as good or better: its actual error is smaller
-(pooled rms 11.5% against 13.5%) and it answers more with few comparisons.
+no panel). Plain weighted is the one to prefer: it answers about as often with
+all comparisons, more often with few, and its actual error is smaller (pooled
+rms 11.5% against 13.5%).
 
 95% intervals for the answerable share at 10%, weighted with drift: cta 9-32%,
 nyc_bikes 2-20%, bdg2 0-17%. Coverage intervals are very wide (cta 73-98%).
