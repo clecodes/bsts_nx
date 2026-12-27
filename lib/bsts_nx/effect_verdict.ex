@@ -2,6 +2,10 @@ defmodule BstsNx.EffectVerdict do
   @moduledoc """
   One answer about a change that has happened: did it work?
 
+  > #### Experimental {: .warning}
+  >
+  > The error rates of these verdicts have not been confirmed on unseen data.
+
   Give a daily series, the date of the change and the smallest effect you care
   about. The answer is one of:
 

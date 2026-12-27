@@ -198,7 +198,7 @@ result.verdict
 
 **One look.** The answer covers 28 days, judged once. Fix the change date, the smallest effect and any ignored days before you see the outcomes, and do not ask again with other settings or a longer wait. Use `ExperimentPlanner.monitor/4` to watch a running change.
 
-**Limits.** The range rests on a model of one series with a drifting level and a weekly pattern. Anything else that changed in those 28 days is counted as your effect. `mix run examples/effect_verdict.exs` shows the four verdicts on synthetic data, and `bench/verdict` in the source repository records how they were tested.
+**Limits.** This is experimental: its error rates have not been confirmed on unseen data, and on public daily series it declined nearly every window at a smallest effect of 10%. The range rests on a model of one series with a drifting level and a weekly pattern. Anything else that changed in those 28 days is counted as your effect. `mix run examples/effect_verdict.exs` shows the four verdicts on synthetic data, and `bench/verdict` in the source repository records how they were tested.
 
 ## 10. Validation and Diagnostics
 
