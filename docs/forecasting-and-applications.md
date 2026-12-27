@@ -252,11 +252,13 @@ Domain wrapper over pipeline + attribution + rolling baselines.
 result = BstsNx.Applications.TVAttribution.attribute(observations, spots,
   pre_period: {1, 1000},
   post_period: {1001, 1100},
-  seasonality: 96,
-  num_samples: 200
+  seasonality: 96
 )
 
 result.spots
 ```
+
+The default mode is a fast filter with no MCMC, so sampling options do nothing
+there. Pass `mode: :bayesian` with `:num_samples` and `:seed` for posterior draws.
 
 If you already have a baseline, call `attribute_from_baseline/4` directly.

@@ -108,14 +108,15 @@ result =
   BstsNx.Applications.TVAttribution.attribute(observations, spots,
     pre_period: {1, 1000},
     post_period: {1001, 1100},
-    seasonality: 96,
-    num_samples: 200,
-    seed: 42
+    seasonality: 96
   )
 
 result.spots
 result.total_lift
 ```
+
+The default mode is a fast filter with no MCMC, so sampling options do nothing
+there. Pass `mode: :bayesian` with `:num_samples` and `:seed` for posterior draws.
 
 ## Common Pitfalls
 

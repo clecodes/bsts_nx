@@ -60,17 +60,18 @@ defmodule BstsNx.Pipeline do
 
   ## Options
 
-  Forwarded to `CausalImpact.estimate_structured/5`:
-
     * `:mode` — `:operational` (default filter baseline) or `:bayesian`
       (posterior MCMC propagation)
+
+  Only used with `mode: :bayesian`, forwarded to `CausalImpact.estimate_structured/5`:
+
     * `:num_samples` — posterior draws (default: 200)
     * `:burn_in` — burn-in period (default: `num_samples / 2`)
     * `:thin` — thinning interval (default: 1)
     * `:seed` — integer PRNG seed
     * `:key` — `Nx.Random` key (overrides `:seed`)
 
-  Forwarded to `SpotAttributor.attribute_posterior/5`:
+  Forwarded to `SpotAttributor` in both modes:
 
     * `:alpha` — significance level for CIs (default: 0.05)
     * `:shapley_samples` — MC permutations, used only with
@@ -85,7 +86,7 @@ defmodule BstsNx.Pipeline do
       iex> obs = pre ++ post
       iex> spec = BstsNx.Components.local_level_spec(initial_state: 50.0, initial_cov: 10.0)
       iex> spots = [%{id: "s1", window_start: 0, window_end: 5}]
-      iex> result = BstsNx.Pipeline.run(obs, {1, 30}, {31, 40}, spots, spec, num_samples: 5, burn_in: 2, seed: 42)
+      iex> result = BstsNx.Pipeline.run(obs, {1, 30}, {31, 40}, spots, spec)
       iex> length(result.attributions.attributions)
       1
   """

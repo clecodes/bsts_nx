@@ -108,6 +108,9 @@ fit = BstsNx.RollingBaseline.fit(pre_obs, spec, num_samples: 200, seed: 42)
 cf = BstsNx.RollingBaseline.counterfactual(fit, post_horizon)
 ```
 
+With 96 seasons, fitting is very slow on the default backend. Use EXLA for a state
+this large.
+
 Warm-start support (`:warm_start`) is useful for daily batch updates.
 
 ## 7. Covariate Pre-Selection

@@ -15,7 +15,7 @@ defmodule BstsNx.Applications.TVAttribution do
   - **Per-spot attribution**: Measures incremental lift for each TV spot
   - **Overlap handling**: Shapley allocation for temporally overlapping spots
   - **Rolling baselines**: Warm-start support for nightly batch processing
-  - **Posterior propagation**: Preserves correlation structure across time steps
+  - **Posterior propagation**: With `mode: :bayesian`, preserves correlation across time steps
   - **Uncertainty quantification**: Full credible intervals for each spot's lift
 
   ## Typical workflow
@@ -84,10 +84,16 @@ defmodule BstsNx.Applications.TVAttribution do
       competitor ad activity) to include as covariates in the baseline model.
       `T` must equal `length(observations)` (the full pre- **plus** post-period
       series, not just the training window)
-    * `:num_samples` - posterior MCMC draws (default: 200)
+    * `:mode` - `:operational` (default), a fast filter with no MCMC, or `:bayesian`
+      for posterior draws
     * `:alpha` - significance level for CIs (default: 0.05)
-    * `:seed` - PRNG seed
     * `:decay` - Shapley diminishing returns decay (default: 0.7)
+
+  Only used with `mode: :bayesian`:
+
+    * `:num_samples` - posterior MCMC draws (default: 200)
+    * `:burn_in` - burn-in period (default: `num_samples / 2`)
+    * `:seed` - PRNG seed
   """
   @spec attribute([number()], [spot()], keyword()) :: attribution_result()
   def attribute(observations, spots, opts \\ []) do

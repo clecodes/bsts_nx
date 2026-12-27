@@ -5,12 +5,10 @@ It provides Kalman filtering and smoothing for scalar and multi-dimensional stat
 Gibbs samplers for both local-level and structured composed models, and Causal Impact,
 forecasting, and attribution workflows.
 
-## Live showcase
+## Showcase
 
-A live showcase site ships in [`site/`](https://github.com/clecodes/bsts_nx/blob/main/site/README.md) (Phoenix LiveView; every demo
+A showcase site ships in [`site/`](https://github.com/clecodes/bsts_nx/blob/main/site/README.md) (Phoenix LiveView; every demo
 computed live by this library).
-
-<!-- TODO(D-LAUNCH): swap to https://bsts-nx.fly.dev once deployed -->
 
 ## Installation
 
@@ -114,6 +112,8 @@ known relative observation variances. It then transforms complete forecast
 draws into audience and scheduled delivery risk, with a held-out measurement
 report and explicit units and modeling assumptions.
 
+From a clone of the repository:
+
 ```bash
 mix run examples/audience_forecasting.exs
 mix run examples/delivery_scenarios.exs
@@ -180,7 +180,8 @@ workflows, EMLX GPU support is currently limited by missing linalg primitives
 needed by the Kalman/smoother paths; EMLX CPU, EXLA, and BinaryBackend are the
 practical fallback paths today.
 
-To compare backend behavior on a structured workload:
+To compare backend behavior on a structured workload, from a clone of the
+repository:
 
 ```bash
 mix bench.structured_backends
@@ -232,7 +233,7 @@ dispatch input.
 
 ## Documentation
 
-- `docs/roadmap.md` for the complete product vision, architecture, and staged roadmap
+- [`docs/roadmap.md`](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md) for the complete product vision, architecture, and staged roadmap
 - `docs/overview.md` for a map of modules and workflows
 - `docs/getting-started.md` for an end-to-end starter walkthrough
 - `docs/core-modeling.md` for Kalman/smoother/Gibbs/model composition details
@@ -266,4 +267,8 @@ reference.
 
 The complete direction—including pluggable forecast providers, hybrid foundation-model
 forecasting, scenario-aware sports and specials, hierarchical panels, and decision risk—is
-specified in `docs/roadmap.md`.
+specified in the [roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
+
+## Licence
+
+LGPL-2.1-only. See `LICENSE`.
