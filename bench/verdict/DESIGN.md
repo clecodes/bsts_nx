@@ -18,8 +18,8 @@ result = EffectVerdict.evaluate(plan, series)
 Options: `:change_date`, `:smallest_effect` (`m`, a fraction), `:good` (`:up` or
 `:down`), `:ignore` (dates named in advance). Percent effects over 28 days only.
 `check/2` reads nothing on or after the change date and returns a frozen plan:
-settings, fitted variances, interval inflation. The fit seed is derived from the
-history, so there is nothing to reroll.
+settings, fitted variances, interval inflation. The fit seed is fixed, so there
+is nothing to reroll.
 
 Verdicts: `:worked`, `:no_material_effect`, `:harmed`, `:cant_tell` (with a
 reason and what would settle it). `:harmed` is a fourth value, not a kind of
@@ -47,7 +47,8 @@ reasons are `:too_early`, `:missing_outcomes` (more than 2 of 28 days) and
 ## Gate (history only)
 
 The history is the 454 days before the change (364 + 90 training days). In order:
-`:short_history`, `:missing_history` (over 10%, or more than 7 in a row),
+`:short_history`, `:too_early` (data stops more than 7 days before the change),
+`:missing_history` (over 10%, or more than 7 in a row),
 `:non_positive_history`, `:no_variation`; then, after fitting, with eight
 back-to-back 28-day blocks each forecast from the 90 days before it
 (`z_k = e_k / s_k`, `c = max(1, rms z)`):

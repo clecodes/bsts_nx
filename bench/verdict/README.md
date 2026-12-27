@@ -16,6 +16,11 @@ This is mostly the data, not the code. To detect 10% the model's sd of the
 error it actually made on past blocks has a median of 6.4%. One daily series
 without a control rarely resolves 10% in 28 days.
 
+The development results below were made with a fit seed derived from the raw
+history. Review found that this let a change of units, or integers against
+floats, change the answer, so the seed is now fixed. The runs were not repeated:
+expect the same picture with different windows near the limits.
+
 Decide these before freezing:
 
 1. **The deciding smallest effect.** At 20% there are 152 eligible windows, but
@@ -73,7 +78,7 @@ By margin `U / detectable`: below 1.25, 3 of 67; to 1.5, 3 of 40; to 2, 7 of 29;
 above, 1 of 16. Misses concentrate where the backtests looked calm and the floor
 did nothing to widen the range.
 
-**Seed.** The 21 series with windows eligible at 20% were refitted with every
+**Seed.** The series with windows eligible at 20%, and one more, were refitted with every
 seed shifted by one (461 windows, nine arms each). Of 1,539 window-arms eligible
 in either run at 20%, eligibility differed in 432 and the verdict in 225; 41
 verdicts differed where both runs were eligible. At 10%: 126 and 60 of 216. A
@@ -100,6 +105,17 @@ The bad method is caught at 20%. A good one passes only 22% of the time, only
 because of the rule that the gate passes 20% of windows. In the toy the gate
 passes about that share. The rules need another look before they are frozen.
 The toy is kinder than real data: its backtests describe the future exactly.
+
+## Fix in the scripts before a final run
+
+Found in review and still open:
+
+- windows declined after the outcomes leave the coverage denominator, which
+  `DESIGN.md` does not say;
+- nothing enforces the minimum of 30 usable series, the hash of `final.csv`, the
+  backend, or that no `VD_` variable is set;
+- `run.exs` resumes a file without checking that its settings match;
+- no rule caps wrong answers as a share of the answers given on the hard arms.
 
 ## Not tried
 

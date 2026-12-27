@@ -111,6 +111,28 @@ defmodule BstsNx.EffectVerdictTest do
       assert run(series()) == run(series())
     end
 
+    test "units and number types do not change the answer" do
+      rounded = Map.new(series(), fn {day, value} -> {day, round(value * 100)} end)
+
+      record = fn values, spec, opts ->
+        send(self(), {:seed, opts[:seed]})
+        fit(values, spec, opts)
+      end
+
+      plans =
+        for change <- [& &1, &(&1 * 1.0), &(&1 / 1000)] do
+          rounded
+          |> Map.new(fn {day, value} -> {day, change.(value)} end)
+          |> plan_for([], calibrate: record)
+        end
+
+      assert [detectable | others] = Enum.map(plans, & &1.detectable)
+      for other <- others, do: assert_in_delta(other, detectable, 1.0e-9)
+
+      {:messages, messages} = Process.info(self(), :messages)
+      assert [_] = Enum.uniq(for {:seed, seed} <- messages, do: seed)
+    end
+
     test "accepts a list of date and value pairs" do
       data = series()
       assert run(Enum.to_list(data)) == run(data)
@@ -176,6 +198,42 @@ defmodule BstsNx.EffectVerdictTest do
     test "short history says how many more days are needed" do
       result = declined(series(from: 400), :short_history)
       assert result.settle =~ "54 more days"
+    end
+
+    test "history that stops well before the change says to come back later" do
+      stop = fn n -> Map.filter(series(), fn {day, _} -> Date.diff(day, @change) < -n end) end
+
+      assert declined(stop.(8), :too_early).settle =~ "8 days short"
+      assert plan_for(stop.(7)).reason == nil
+    end
+
+    test "an absent day and a nil day are the same at both ends of the history" do
+      data = series()
+
+      for days <- [1..7, 1..8, 448..454, 447..454] do
+        dates = Enum.map(days, &Date.add(@change, -&1))
+        absent = Map.drop(data, dates)
+        blank = Map.merge(data, Map.new(dates, &{&1, nil}))
+        assert plan_for(absent) == plan_for(blank)
+      end
+    end
+
+    test "values that differ but have equal logs count as constant" do
+      e = :math.exp(1.0)
+
+      data =
+        Map.new(series(), fn {day, _} ->
+          {day, if(rem(Date.to_gregorian_days(day), 2) == 0, do: e, else: e + 4.0e-16)}
+        end)
+
+      declined(data, :no_variation)
+    end
+
+    test "an absurd backtest error is declined, not raised" do
+      plan = plan_for(series())
+      stats = %{plan.stats | scores: List.duplicate(1000.0, 4) ++ List.duplicate(-1000.0, 4)}
+      judged = EffectVerdict.judge(%{plan | stats: %{stats | sd: 0.5}}, [])
+      assert judged.reason == :unstable_history
     end
 
     test "too many missing or ignored days" do
@@ -269,6 +327,15 @@ defmodule BstsNx.EffectVerdictTest do
       assert {result.verdict, result.reason} == {:cant_tell, :too_early}
       assert result.settle =~ Date.to_iso8601(Date.add(@change, 27))
       assert result.gate.passed
+    end
+
+    test "empty rows for days still to come do not end the wait" do
+      padded =
+        Map.new(series(), fn {day, v} -> {day, if(Date.diff(day, @change) < 26, do: v)} end)
+
+      assert run(padded).reason == :too_early
+      # A later value shows that the missing days are gaps.
+      assert run(Map.put(padded, Date.add(@change, 28), 100.0)).verdict == :no_material_effect
     end
 
     test "two missing days are tolerated and three are not" do

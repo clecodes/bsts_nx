@@ -31,8 +31,9 @@ defmodule BstsNx.EffectVerdict do
       result = BstsNx.EffectVerdict.evaluate(plan, series)
       result.verdict
 
-  `check/2` reads only values before the change date, so run it before the
-  change if you can. It decides whether the history is good enough and freezes
+  `check/2` reads only values before the change date, so you can run it on the
+  eve of the change. Its data must reach to within a week of that date, and best
+  to the day before: days in between count as missing. It decides whether the history is good enough and freezes
   the settings; `evaluate/2` then judges the 28 days once.
 
   This is one analysis of a window fixed in advance. The code cannot tell
@@ -45,8 +46,9 @@ defmodule BstsNx.EffectVerdict do
 
   `plan.reason` is one of the following.
 
-    * `:short_history` — under 454 days, so the same weeks a year earlier cannot
-      be checked
+    * `:too_early` — the data stops more than 7 days before the change date
+    * `:short_history` — starts more than 7 days short of the 454 needed, so the
+      same weeks a year earlier cannot be checked
     * `:missing_history` — over 10% of those days missing or ignored, or more
       than 7 in a row
     * `:non_positive_history` — a value of zero or less
@@ -63,7 +65,7 @@ defmodule BstsNx.EffectVerdict do
   every window tried.
 
   The fit is a Monte Carlo estimate. The same history always gets the same
-  answer, but near a boundary that answer is partly chance: in development,
+  answer, in any units, but near a boundary that answer is partly chance: in development,
   another seed changed many of the decisions made near the limit.
 
   The ranges are widened by what the model got wrong on eight past 28-day
@@ -166,7 +168,11 @@ defmodule BstsNx.EffectVerdict do
     days = @year + settings.train
     start = Date.add(plan.change_date, -days)
 
-    history = Map.filter(values!(series), fn {day, _} -> before?(day, plan.change_date) end)
+    history =
+      Map.filter(values!(series), fn {day, value} ->
+        value && before?(day, plan.change_date)
+      end)
+
     values = observed(history, plan.ignore, start, days)
 
     case history_problem(history, values, start, settings) do
@@ -178,7 +184,8 @@ defmodule BstsNx.EffectVerdict do
   @doc """
   Judges the 28 days from the change date against the plan from `check/2`.
 
-  `series` must reach day 28. Later days are not used.
+  `series` must have a value on day 28 or later, which shows that the 28 days
+  are over. Values after day 28 are not used.
   """
   @spec evaluate(Plan.t(), series()) :: t()
   def evaluate(%Plan{} = plan, series) do
@@ -220,10 +227,12 @@ defmodule BstsNx.EffectVerdict do
     values = values!(series)
     last = Date.add(plan.change_date, @horizon - 1)
 
-    if Enum.any?(Map.keys(values), &(not before?(&1, last))) do
+    if Enum.any?(values, fn {day, value} -> value && not before?(day, last) end) do
       measure_outcomes(plan, values)
     else
-      {:error, :too_early, "Day #{@horizon} of the change is #{Date.to_iso8601(last)}."}
+      {:error, :too_early,
+       "Day #{@horizon} of the change is #{Date.to_iso8601(last)}, " <>
+         "and there is no value on or after it yet."}
     end
   end
 
@@ -319,11 +328,18 @@ defmodule BstsNx.EffectVerdict do
     gap = list |> Enum.chunk_by(&is_nil/1) |> Enum.filter(&match?([nil | _], &1))
     longest = gap |> Enum.map(&length/1) |> Enum.max(fn -> 0 end)
     first = history |> Map.keys() |> Enum.min(Date, fn -> nil end)
+    last = history |> Map.keys() |> Enum.max(Date, fn -> nil end)
+    unseen = if last, do: Date.diff(start, last) + days - 1, else: 0
 
     cond do
-      is_nil(first) or Date.compare(first, start) == :gt ->
+      is_nil(first) or Date.diff(first, start) > @max_gap ->
         short = if first, do: Date.diff(first, start), else: days
         {:short_history, "#{short} more days of history are needed before the change date."}
+
+      unseen > @max_gap ->
+        {:too_early,
+         "The data stops #{unseen} days short of the change. Run this again when it " <>
+           "reaches the day before."}
 
       missing * 10 > days or longest > @max_gap ->
         {:missing_history,
@@ -350,8 +366,9 @@ defmodule BstsNx.EffectVerdict do
   end
 
   defp constant?(values) do
-    values = Enum.reject(values, &is_nil/1)
-    Enum.min(values) == Enum.max(values)
+    # Compared as logs, which is what the model sees.
+    logs = for value <- values, value, do: :math.log(value)
+    Enum.min(logs) == Enum.max(logs)
   end
 
   defp backtest(plan, values, settings) do
@@ -421,8 +438,9 @@ defmodule BstsNx.EffectVerdict do
 
         needed > top ->
           {:too_noisy,
-           "This history could reliably detect a change of about #{percent(needed)}; you " <>
-             "said #{percent(:math.log(1.0 + plan.smallest_effect))} matters. Use a less " <>
+           "This history could reliably detect a rise of about #{percent(needed)} or a " <>
+             "fall of about #{percent(-needed)}; you said " <>
+             "#{percent(:math.log(1.0 + plan.smallest_effect))} either way matters. Use a less " <>
              "noisy series, a concurrent holdout, or a separately planned longer test."}
 
         # After the noise test: on a noisy history a large average miss is noise.
@@ -451,8 +469,9 @@ defmodule BstsNx.EffectVerdict do
     spec =
       settings.calibrate.(standard, model(standard),
         num_samples: settings.num_samples,
-        # The same history always gets the same answer.
-        seed: :erlang.phash2(train),
+        # Fixed, so that neither units nor integers against floats change the
+        # answer.
+        seed: 0,
         ignore: missing_positions(standard, 0)
       )
 
@@ -502,7 +521,8 @@ defmodule BstsNx.EffectVerdict do
   defp band(smallest), do: {:math.log(1.0 - smallest), :math.log(1.0 + smallest)}
   defp material(:good), do: :worked
   defp material(:harmful), do: :harmed
-  defp ratio(log), do: :math.exp(log) - 1.0
+  # Capped, because an absurd backtest error would overflow.
+  defp ratio(log), do: :math.exp(min(log, 50.0)) - 1.0
   defp percent(log), do: "#{Float.round(100.0 * ratio(log), 1)}%"
   defp before?(day, other), do: Date.compare(day, other) == :lt
 
