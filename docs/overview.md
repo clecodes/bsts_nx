@@ -5,7 +5,7 @@ building production workflows, or prompting an LLM to generate code.
 
 For the complete product thesis, target architecture, TimesFM integration,
 sports and specials strategy, and staged delivery plan, start with the
-[Complete Vision and Roadmap](roadmap.md).
+[Complete Vision and Roadmap](https://github.com/clecodes/bsts_nx/blob/main/docs/roadmap.md).
 
 ## What `BstsNx` Is
 
@@ -83,21 +83,21 @@ result =
   BstsNx.Applications.TVAttribution.attribute(observations, spots,
     pre_period: {1, 1000},
     post_period: {1001, 1100},
-    seasonality: 96,
-    num_samples: 200,
-    seed: 42
+    seasonality: 96
   )
 
 result.spots
 ```
 
+The default mode is a fast filter with no MCMC, so sampling options do nothing
+there. Pass `mode: :bayesian` with `:num_samples` and `:seed` for posterior draws.
+
 ## Recommended Reading Order
 
-1. [Complete Vision and Roadmap](roadmap.md)
-2. [Getting Started](getting-started.md)
-3. [Core Modeling](core-modeling.md)
-4. [Causal Inference and Attribution](causal-inference-and-attribution.md)
-5. [Forecasting and Applications](forecasting-and-applications.md)
-6. [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.md)
-7. [Synthetic Data and Validation](synthetic-data-and-validation.md)
-8. [Module Reference](module-reference.md)
+1. [Getting Started](getting-started.md)
+2. [Core Modeling](core-modeling.md)
+3. [Causal Inference and Attribution](causal-inference-and-attribution.md)
+4. [Forecasting and Applications](forecasting-and-applications.md)
+5. [Audience Forecasting and Delivery Risk](audience-forecasting-workflow.md)
+6. [Synthetic Data and Validation](synthetic-data-and-validation.md)
+7. [Module Reference](module-reference.md)

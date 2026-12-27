@@ -207,10 +207,10 @@ computation, never hardcoded. Sentence case everywhere. Errors instruct, don't
 apologize. Do not use em dashes in UI copy or in this contract.
 
 Accuracy guardrails (site-wide law):
-1. The library is early-stage (v0.1.0), validated against the R bsts /
+1. The library is early-stage (pre-1.0), validated against the R bsts /
    CausalImpact reference stack. Never claim parity with or superiority to them.
-2. License is LGPL-2.1-only. Not on Hex yet. `/start` handles install copy;
-   other pages never show `{:bsts_nx, "~> 0.1"}` as a working install.
+2. License is LGPL-2.1-only. Published on Hex. `/start` handles install copy;
+   the version shown comes from the library itself, never hardcoded.
 3. No fabricated benchmark numbers: performance claims either come from the
    page's own live `execution` metadata or say "measured on this server".
 4. Spike-and-slab regression EXISTS (`Components.regression_spec(mode: :spike_and_slab)`,

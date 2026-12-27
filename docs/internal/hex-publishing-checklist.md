@@ -86,7 +86,7 @@ mix test --include external
 Example:
 
 ```bash
-git tag v0.1.0
+git tag vX.Y.Z
 git push origin main --tags
 ```
 
@@ -112,6 +112,8 @@ mix hex.build
 
 ## 8. Publish
 
+The owner has approved publishing to Hex. It is done by hand, after review.
+
 Publish to Hex:
 
 ```bash
@@ -123,7 +125,7 @@ First release for a package name may prompt confirmation.
 If publishing docs separately:
 
 ```bash
-mix hex.docs
+mix hex.publish docs
 ```
 
 ## 9. Post-Release Verification

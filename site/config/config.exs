@@ -15,7 +15,7 @@ config :bsts_site,
 # the package is actually published.
 config :bsts_site,
   github_url: "https://github.com/clecodes/bsts_nx",
-  hex_published: false
+  hex_published: true
 
 # Configure the endpoint
 config :bsts_site, BstsSiteWeb.Endpoint,

@@ -314,7 +314,8 @@ error is on the proportion scale. These are descriptive results for one
 synthetic holdout window. They do not establish calibration, convergence, or
 accuracy for a real audience dataset.
 
-To inspect the same results programmatically from an `iex -S mix` session:
+To inspect the same results programmatically from an `iex -S mix` session in
+a clone of the repository:
 
 ```elixir
 Code.require_file("examples/support/audience_workflow.exs")

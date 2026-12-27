@@ -1,6 +1,6 @@
 # Runnable examples
 
-Run these commands from the repository root after `mix deps.get`:
+Run these commands from a clone of the repository after `mix deps.get`:
 
 ```sh
 mix run examples/audience_forecasting.exs

@@ -72,7 +72,8 @@ BstsNx.Components.compose_specs(trend, season)
 Use case: typed model container for structured samplers and structured causal/forecast APIs.
 
 ```elixir
-%BstsNx.ModelSpec{}
+%BstsNx.ModelSpec{} = spec = BstsNx.Components.local_level_spec(initial_state: 50.0)
+spec.obs_var
 ```
 
 ### `BstsNx.Distributions`
@@ -132,7 +133,13 @@ study = %BstsNx.CounterfactualStudy{
 Use case: compatibility API for operational or Bayesian counterfactual attribution.
 
 ```elixir
-BstsNx.Pipeline.run(observations, {1, 90}, {91, 110}, spots, spec, num_samples: 200)
+BstsNx.Pipeline.run(observations, {1, 90}, {91, 110}, spots, spec)
+
+# Posterior draws instead of the default filter
+BstsNx.Pipeline.run(observations, {1, 90}, {91, 110}, spots, spec,
+  mode: :bayesian,
+  num_samples: 200
+)
 ```
 
 ### `BstsNx.RollingBaseline`
@@ -143,6 +150,9 @@ Use case: rolling-window baseline fitting/counterfactual generation with warm st
 spec = BstsNx.RollingBaseline.build_spec(length(pre_obs), num_seasons: 96)
 BstsNx.RollingBaseline.fit(pre_obs, spec)
 ```
+
+With 96 seasons, fitting is very slow on the default backend. Use EXLA for a state
+this large.
 
 ### `BstsNx.SpotAttributor`
 

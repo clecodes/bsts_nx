@@ -1,6 +1,8 @@
 defmodule BstsNx.MixProject do
   use Mix.Project
 
+  @version "0.6.0"
+
   @moduledoc """
   Mix project for the **BstsNx** library.  This project provides
   foundational components for building Bayesian Structural Time
@@ -12,7 +14,7 @@ defmodule BstsNx.MixProject do
   def project do
     [
       app: :bsts_nx,
-      version: "0.1.0",
+      version: @version,
       elixir: "~> 1.19",
       name: "BstsNx",
       description: description(),
@@ -60,7 +62,6 @@ defmodule BstsNx.MixProject do
       },
       files: [
         "lib",
-        "docs/roadmap.md",
         "docs/overview.md",
         "docs/getting-started.md",
         "docs/core-modeling.md",
@@ -95,10 +96,10 @@ defmodule BstsNx.MixProject do
   defp docs do
     [
       main: "readme",
+      source_ref: "v#{@version}",
       extras: [
         "README.md",
         "CHANGELOG.md",
-        "docs/roadmap.md",
         "docs/overview.md",
         "docs/getting-started.md",
         "docs/core-modeling.md",
@@ -113,7 +114,6 @@ defmodule BstsNx.MixProject do
       groups_for_extras: [
         Guides: [
           "CHANGELOG.md",
-          "docs/roadmap.md",
           "docs/overview.md",
           "docs/getting-started.md",
           "docs/core-modeling.md",
