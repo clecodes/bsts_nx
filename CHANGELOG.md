@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a study in `bench/verdict` of whether one analysis can say yes or no about a change. At a smallest effect of 10%, a 28-day window could rarely be judged: 1.9% of windows for one series, 12.2% with comparison places and 23.1% with five places changed together. No library code changed.
+
 ## 0.6.0 - 2026-12-26
 
 The first release on Hex. Until now `bsts_nx` could only be installed from Git; replace that dependency with `{:bsts_nx, "~> 0.6"}`.
