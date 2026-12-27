@@ -148,6 +148,7 @@ defmodule BstsNx.MixProject do
           BstsNx.InterventionAnalysis,
           BstsNx.Operational,
           BstsNx.Pipeline,
+          BstsNx.PlaceStudy,
           BstsNx.RollingBaseline,
           BstsNx.SpotAttributor,
           BstsNx.ShapleyAllocator,

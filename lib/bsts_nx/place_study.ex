@@ -42,6 +42,14 @@ defmodule BstsNx.PlaceStudy do
   places are treated the same way, and their typical error is blended in, because
   a group that happens to have been calm is usually less calm later.
 
+  ## How well it holds up
+
+  Tested once, under rules fixed in advance, on data it had not seen and where
+  nothing was changed: Melbourne street counters and New York subway stations. The
+  95% ranges held 97.6% and 96.3% of the time, and an effect of the size `plan/2`
+  promises would have been detected 82% of the time in both. The median promise was
+  22% and 9%. Other kinds of data may behave differently.
+
   ## What it assumes
 
     * The change does not affect the comparison places.

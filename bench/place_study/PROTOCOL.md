@@ -1,5 +1,8 @@
 # One final test of `BstsNx.PlaceStudy`
 
+**Result: passed.** See [the results](../results/2026-12-26-place-study.md). Everything below
+is as it was before the run.
+
 Written and committed before any value of the final data was downloaded. It is run
 once. Whatever comes out is reported, and nothing is tuned afterwards.
 
