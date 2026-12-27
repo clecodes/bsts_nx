@@ -58,6 +58,14 @@ defmodule BstsNx.EffectVerdict do
       range allows
     * `:too_noisy` — the smallest effect could not be detected
 
+  One series without a control often cannot resolve a small effect. On public
+  daily series, a smallest effect of 10% was declined as unanswerable for nearly
+  every window tried.
+
+  The fit is a Monte Carlo estimate. The same history always gets the same
+  answer, but near a boundary that answer is partly chance: in development,
+  another seed changed many of the decisions made near the limit.
+
   The ranges are widened by what the model got wrong on eight past 28-day
   blocks. They still rest on the model, and on the change being the only unusual
   thing in those 28 days. See `bench/verdict` in the source repository for how
