@@ -104,6 +104,39 @@ Weighted method, random draws of comparisons. Cells as above.
 | 3 | 51.3% (91.6%) | 7.6% (81.7%) | 22.1% (82.1%) | 31.1% (89.5%) |
 | 1 | 30.6% (90.8%) | 0.6% (88.9%) | 10.0% (79.8%) | 16.6% (89.6%) |
 
+## Several places changed at once
+
+**Still no.** The same go rule was applied to 5 places changed together, with the
+rest of the panel as comparisons (`several.py`, committed as 0326f62 before it
+was run on these panels). Only cta passes; two panels were needed.
+
+Weighted method. Cells as above.
+
+| Places changed | cta | nyc_bikes | bdg2 | pooled |
+|---|---|---|---|---|
+| **10%** | | | | |
+| 1 | 18.6% (87.8%) | 6.5% (65.0%) | 6.1% (90.9%) | 12.2% (84.1%) |
+| 3 | 46.8% (90.8%) | 4.3% (84.2%) | 2.2% (3 of 3) | 21.6% (90.4%) |
+| **5, decides** | 52.7% (94.0%) | 1.8% (6 of 8) | 2.8% (5 of 5) | 23.1% (93.5%) |
+| 8 | 58.2% (96.5%) | 4.8% (71.4%) | 10.6% (93.8%) | 27.9% (94.5%) |
+| **20%** | | | | |
+| 1 | 71.4% (94.6%) | 29.9% (85.6%) | 30.0% (90.4%) | 49.6% (92.3%) |
+| 5 | 85.0% (94.4%) | 19.8% (77.6%) | 33.9% (94.9%) | 49.2% (91.7%) |
+| 8 | 87.0% (96.9%) | 32.5% (87.4%) | 51.7% (96.6%) | 58.4% (94.7%) |
+
+- Averaging 5 places does cut the noise to about half of one place (0.47 to
+  0.52; 0.45 if the places were unrelated). But a group averages quiet and noisy
+  places, so it can end up noisier than its quietest member. In the bicycle and
+  building panels that left too much noise for 10%.
+- **Over all windows, answerable or not, the 95% range held 95.1% of the time**
+  with 5 places (cta 95.2%, nyc_bikes 93.8%, bdg2 98.2%). The range is about
+  right; it is keeping only the calm windows that costs coverage.
+- Groups overlap, the panels had been examined before, and more changed places
+  leaves fewer comparisons (6 of 14 bicycle counters at 8), so read the
+  differences between rows loosely.
+
+Full output: `bench/results/2026-12-26-verdict-several-places.md`.
+
 ## What a next design would need to know
 
 - **Choosing calm windows costs coverage.** On a synthetic panel where
@@ -122,6 +155,7 @@ Weighted method, random draws of comparisons. Cells as above.
 python3 -I bench/verdict/comparison/fetch.py TMPDIR
 python3 -I bench/verdict/comparison/measure.py --check
 python3 -I bench/verdict/comparison/measure.py TMPDIR   # about 2 minutes, needs numpy
+python3 -I bench/verdict/comparison/several.py TMPDIR 5 # places changed together
 ```
 
 The full output is in `bench/results/2026-12-26-verdict-comparison.md`. The
