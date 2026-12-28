@@ -23,16 +23,15 @@ are the case it handles best.
 
 ## Now
 
-1. **Release `PlaceStudy`** as 0.7.0.
-2. **Add a `PlaceStudy` page to the showcase site**, live at <https://bsts-nx.fly.dev>
-   since 2026-12-27.
-3. **Run one real case.** It needs:
-   - daily counts from about 10 or more similar places, with at least 15 months of history
-   - a change at only some of them, with at least three more unchanged places than changed
-   - someone who will use the answer
+**Run one real case.** `PlaceStudy` was released in 0.7.0 on 2026-12-27 and has a
+[demo page](https://bsts-nx.fly.dev/demos/places) on the showcase site. The case needs:
 
-   The method and date are agreed before anyone looks at the result, and the result is
-   written up whatever it says.
+- daily counts from about 10 or more similar places, with at least 15 months of history
+- a change at only some of them, with at least three more unchanged places than changed
+- someone who will use the answer
+
+The method and date are agreed before anyone looks at the result, and the result is
+written up whatever it says.
 
 ## Next, depending on what the real case shows
 

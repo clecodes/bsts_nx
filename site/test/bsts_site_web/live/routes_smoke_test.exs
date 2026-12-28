@@ -17,7 +17,8 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
   # page renders: a chart or form id where it has one, otherwise its heading.
   @routes [
     {"/", "#hero-chart"},
-    {"/demos", "h1", "Five questions, answered live"},
+    {"/demos", "h1", "Six questions, answered live"},
+    {"/demos/places", "#places-series"},
     {"/demos/marketing", "#marketing-fast"},
     {"/demos/tv", "#tv-windows"},
     {"/demos/demand", "#demand-fan"},
@@ -56,6 +57,8 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
           {"/", "#hub-controls", %{"lift" => "10", "noise" => "5"}, "#hero-chart"},
           {"/demos/marketing", "#marketing-controls", %{"lift" => "30", "noise" => "12"},
            "#marketing-fast"},
+          {"/demos/places", "#places-controls",
+           %{"effect" => "-20", "changed" => "3", "noise" => "12"}, "#places-series"},
           {"/demos/tv", "#tv-adjust-form", %{"strength" => "18"}, "#tv-attribution"},
           {"/demos/policy", "#policy-controls", %{"reduction" => "-20", "noise" => "10"},
            "#policy-series"},
@@ -122,6 +125,7 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
     end
 
     for {path, key, page} <- [
+          {"/demos/places", :place_study, BstsSiteWeb.Demos.PlaceStudyLive},
           {"/engine/gibbs", :gibbs_run, BstsSiteWeb.Engine.GibbsLive},
           {"/trust/calibration", :calibration_sweep, BstsSiteWeb.Trust.CalibrationLive},
           {"/trust/diagnostics", :diagnostics_result, BstsSiteWeb.Trust.DiagnosticsLive}

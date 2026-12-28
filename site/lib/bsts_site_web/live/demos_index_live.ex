@@ -1,13 +1,13 @@
 defmodule BstsSiteWeb.DemosIndexLive do
   @moduledoc """
-  The Questions track index: five business questions, each answered live by
+  The Questions track index: six business questions, each answered live by
   the same engine on planted-truth data.
   """
   use BstsSiteWeb, :live_view
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "Five questions")}
+    {:ok, assign(socket, page_title: "Six questions")}
   end
 
   @impl true
@@ -18,7 +18,7 @@ defmodule BstsSiteWeb.DemosIndexLive do
         <.section_heading
           level={1}
           eyebrow="Track one · Questions"
-          title="Five questions, answered live"
+          title="Six questions, answered live"
         >
           Every page here is a business question that is secretly the same statistical
           question: the numbers changed. Was it you, or was it noise? Each demo plants a
@@ -27,6 +27,14 @@ defmodule BstsSiteWeb.DemosIndexLive do
         </.section_heading>
 
         <div class="mt-8 grid gap-4 sm:grid-cols-2">
+          <.cross_link
+            navigate={~p"/demos/places"}
+            eyebrow="Store rollout"
+            title="Did the change at those stores work?"
+          >
+            Change a few stores and compare them with the rest. See how small an effect the data
+            could show before you start, and how large it was afterwards.
+          </.cross_link>
           <.cross_link
             navigate={~p"/demos/marketing"}
             eyebrow="Marketing"

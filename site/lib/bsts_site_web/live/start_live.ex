@@ -8,6 +8,8 @@ defmodule BstsSiteWeb.StartLive do
 
   # Every row verified against lib/bsts_nx/: modules and arities exist.
   @decision_table [
+    {"Did a change at some places, and not others, work?", "PlaceStudy",
+     "plan/2 before, estimate/2 after"},
     {"Did this intervention have a causal effect?", "CausalImpact",
      "estimate/4 or estimate_structured/5"},
     {"Just tell me if it was significant", "InterventionAnalysis", "analyze/3"},
