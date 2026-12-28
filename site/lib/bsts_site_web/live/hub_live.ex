@@ -1,7 +1,8 @@
 defmodule BstsSiteWeb.HubLive do
   @moduledoc """
-  The hub. Poses the site's one question and answers it live, then opens
-  three doors: Questions, Engine, Trust.
+  The front page. Explains the one idea behind the library with one everyday
+  example (a coffee shop puts up a new sign), then adds detail for readers who
+  want it, then points to the examples, the explanation and the checks.
   """
   use BstsSiteWeb, :live_view
 
@@ -20,7 +21,7 @@ defmodule BstsSiteWeb.HubLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Was it you, or was it noise?")
+     |> assign(page_title: "Did it work, or was it just luck?")
      |> assign(prepared: prepared, demo: demo, revealed: false)}
   end
 
@@ -44,71 +45,73 @@ defmodule BstsSiteWeb.HubLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <div class="mx-auto max-w-3xl text-center">
-        <p class="font-data text-xs uppercase tracking-[0.2em] text-(--color-lift)">
-          Bayesian structural time series · pure Elixir · built on Nx
-        </p>
-        <h1 class="font-display mt-3 text-4xl font-bold leading-tight sm:text-5xl">
-          The numbers changed.<br />
-          <em>Was it you, or was it noise?</em>
+      <div class="mx-auto max-w-3xl">
+        <h1 class="font-display text-4xl font-bold leading-tight sm:text-5xl">
+          Did it work, or was it just luck?
         </h1>
-        <p class="report-prose mx-auto mt-5 text-(--color-ink-soft)">
-          A campaign launches, a policy lands, a server gets upgraded, and the line moves.
-          BstsNx tells you whether it moved <em>because of you</em>, with honest uncertainty.
-          You're watching it work right now: the figure below is computed by this server
-          on every drag of a slider.
-        </p>
+        <div class="report-prose mt-5 space-y-4 text-lg text-(--color-ink-soft)">
+          <p>
+            A coffee shop puts up a new sign. Over the next four weeks, more customers come in.
+            Was it the sign, or would they have come anyway?
+          </p>
+          <p>
+            Nobody can rewind time and run those four weeks again without the sign. But you can
+            look at the weeks before it, work out what was normal for the shop, and predict what
+            would have happened next. Then compare that prediction with what really happened.
+          </p>
+          <p>
+            <strong>That is what BstsNx does.</strong>
+            It is free software that makes the prediction, measures the difference, and tells you
+            how sure it is. Sometimes the answer is "can't tell", and it says that too.
+          </p>
+        </div>
       </div>
 
-      <section class="mx-auto mt-10 max-w-4xl">
-        <div class="report-prose text-sm text-(--color-ink-soft)">
-          We generated sixteen weeks of daily website traffic that grows slowly and
-          breathes with the week, then <strong>planted</strong>
-          a campaign effect after 84 untreated days, ramping in the way real carry-over
-          effects do.
-          The model is never shown the truth. It learns the trend, the weekly rhythm and
-          the noise from the days before the campaign, projects what <em>should</em>
-          have happened, and measures the gap. Shrink the effect, turn up the noise, and
-          watch the model honestly refuse to be sure when the signal drowns.
-        </div>
+      <section class="mx-auto mt-12 max-w-4xl">
+        <.section_heading eyebrow="Try it" title="The coffee shop's new sign">
+          This shop is slowly getting more popular, and it is always quieter at weekends. The sign
+          goes up on the Monday of week 13. We made up these numbers, so we know exactly what the
+          sign did. BstsNx doesn't. Move the sliders and see whether it works it out.
+        </.section_heading>
 
         <form id="hub-controls" phx-change="adjust" class="mt-5 grid gap-x-10 gap-y-3 sm:grid-cols-2">
           <.param_slider
             name="lift"
-            label="Planted campaign effect"
+            label="What the sign really does"
             min={Hero.lift_range().first}
             max={Hero.lift_range().last}
             value={@demo.lift}
-            display={"+#{@demo.lift} visits/day"}
+            display={sign_effect(@demo.lift)}
           />
           <.param_slider
             name="noise"
-            label="Noise in the world"
+            label="Random ups and downs"
             min={Hero.noise_range().first}
             max={Hero.noise_range().last}
             step={Hero.noise_step()}
             value={@demo.noise_sd}
-            display={"sd #{@demo.noise_sd}"}
+            display={"about ±#{@demo.noise_sd} customers a day"}
           />
         </form>
 
         <.figure
           no="1"
-          caption="Daily traffic against the counterfactual the model projected without seeing a single campaign day. The dashed line carries the trend and the weekly rhythm forward; the magenta gap is the estimated effect."
+          caption="Customers per day for 16 weeks. The black line is what happened. The dashed blue line is what BstsNx predicts would have happened without the sign, using only the 12 weeks before it went up. The blue shading shows how far off that prediction could easily be. The pink shading is the difference."
           execution={@demo.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed" />
-            <.swatch color={:model} label="counterfactual" dash />
-            <.swatch color={:lift} label="estimated lift" />
-            <.swatch :if={@revealed} color={:truth} label="planted no-campaign world" />
+            <.swatch color={:ink} label="what happened" />
+            <.swatch color={:model} label="prediction without the sign" dash />
+            <.swatch color={:lift} label="difference" />
+            <.swatch :if={@revealed} color={:truth} label="real answer without the sign" />
           </:legend>
           <.line_figure
             id="hero-chart"
-            title="Traffic and projected counterfactual"
-            desc="Observed daily traffic is compared with the model's counterfactual for the campaign window; shaded regions show uncertainty and estimated lift."
+            title="Customers per day, with and without the sign"
+            desc="Daily customers for 16 weeks. From week 13, when the sign goes up, a dashed line shows the prediction without the sign, and shading shows the difference."
             height={340}
-            y_label="visits/day"
+            y_label="customers per day"
+            x_ticks={week_ticks()}
             x_domain={{0, 111}}
             series={
               [
@@ -136,25 +139,62 @@ defmodule BstsSiteWeb.HubLive do
                 fill: "var(--color-lift-band)"
               }
             ]}
-            vlines={[%{x: Hero.pre_end(), label: "campaign starts"}]}
+            vlines={[%{x: Hero.pre_end(), label: "new sign goes up"}]}
           />
         </.figure>
 
+        <% {actual, predicted} = daily_averages(@demo) %>
+        <p id="hero-sum" class="report-prose text-(--color-ink)">
+          On an average day after the sign went up, <strong>{actual}</strong>
+          customers came in. BstsNx predicted <strong>{predicted}</strong>
+          without the sign. The difference is <strong>{signed(actual - predicted)} customers a day</strong>.
+        </p>
+
+        <div class="mt-5 grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
+          <.verdict_card
+            verdict={verdict_line(@demo)}
+            tone={if @demo.significant?, do: :lift, else: :neutral}
+          >
+            <:stat
+              label="Extra customers over 4 weeks"
+              value={signed(@demo.cumulative.mean)}
+              hint={"likely between #{signed(@demo.cumulative.lower)} and #{signed(@demo.cumulative.upper)}"}
+            />
+          </.verdict_card>
+
+          <.reveal_truth
+            revealed={@revealed}
+            truth={truth_line(@demo)}
+            grade={grade_line(@demo)}
+          />
+        </div>
+      </section>
+
+      <section class="mx-auto mt-14 max-w-4xl">
+        <.section_heading eyebrow="A bit more detail" title="How sure is it?">
+          Even without a sign, the number of customers goes up and down for no special reason: the
+          weather, a road closure, plain chance. So BstsNx never gives just one number. It gives a <strong>likely range</strong>, built to contain the real answer about 19 times out of 20.
+          If the whole range is above zero, luck alone is an unlikely explanation. If the range
+          includes zero, the sign may have done nothing, and the honest answer is "can't tell".
+          Try it: make the sign's effect small and the random ups and downs large.
+        </.section_heading>
+
         <.figure
           no="2"
-          caption="The gap on its own: observed minus counterfactual for each campaign day, with its 95% interval. Where the band clears the zero line, that day's lift is distinguishable from noise."
+          caption="The difference on its own, day by day. The line is the best estimate and the shaded area is the likely range. On days when the shaded area includes zero, that day alone doesn't show the sign did anything."
           execution={@demo.execution}
         >
           <:legend>
-            <.swatch color={:lift} label="estimated daily effect" />
-            <.swatch :if={@revealed} color={:truth} label="planted effect" />
+            <.swatch color={:lift} label="extra customers (estimate)" />
+            <.swatch :if={@revealed} color={:truth} label="real answer" />
           </:legend>
           <.line_figure
             id="hero-effect"
-            title="Estimated campaign effect per day"
-            desc="The pointwise effect estimate over the campaign window with a 95% interval around it and a reference line at zero."
+            title="Extra customers per day after the sign went up"
+            desc="The estimated number of extra customers on each day after the sign went up, with its likely range and a line at zero."
             height={190}
-            y_label="visits/day above counterfactual"
+            y_label="extra customers per day"
+            x_ticks={week_ticks()}
             x_domain={{0, 111}}
             series={
               [
@@ -179,31 +219,39 @@ defmodule BstsSiteWeb.HubLive do
           />
         </.figure>
 
+        <.section_heading class="mt-12" title="Where does the prediction come from?">
+          BstsNx splits the 12 weeks before the sign into two simple patterns: the shop's slow
+          growth, and the weekly rhythm of busy weekdays and quiet weekends. It carries both
+          patterns forward and adds them together. That sum is the dashed line in Chart 1.
+        </.section_heading>
+
         <.figure
           no="3"
-          caption="What the model learned from the first 84 days, pulled apart: a slow trend and a seven-day rhythm. Solid is estimated from data; dashed is the same structure rolled forward with no data at all. Add the two dashed lines and you get the counterfactual in Fig. 1."
+          caption="The two patterns. Solid lines were learned from the 12 weeks before the sign. Dashed lines carry the same patterns forward."
         >
           <:legend>
             <.swatch color={:model} label="learned" />
-            <.swatch color={:model} label="projected" dash />
-            <.swatch :if={@revealed} color={:truth} label="planted structure" />
+            <.swatch color={:model} label="carried forward" dash />
+            <.swatch :if={@revealed} color={:truth} label="real pattern" />
           </:legend>
           <.line_figure
             id="hero-trend"
-            title="Learned trend"
-            desc="The smoothed trend over the pre-campaign days and its projection across the campaign window."
+            title="Slow growth"
+            desc="The shop's slow growth over the 12 weeks before the sign, carried forward over the 4 weeks after it."
             height={150}
-            y_label="trend · visits/day"
+            y_label="slow growth: customers per day"
+            x_ticks={week_ticks()}
             x_domain={{0, 111}}
             series={component_series(@demo, :trend, @revealed)}
             vlines={[%{x: Hero.pre_end()}]}
           />
           <.line_figure
             id="hero-weekly"
-            title="Learned weekly rhythm"
-            desc="The smoothed seven-day seasonal component over the pre-campaign days and its projection across the campaign window."
+            title="Weekly rhythm"
+            desc="How far each day of the week is above or below the shop's average, learned before the sign and carried forward after it."
             height={150}
-            y_label="weekly rhythm · visits/day around the trend"
+            y_label="weekly rhythm: customers above or below average"
+            x_ticks={week_ticks()}
             x_domain={{0, 111}}
             series={component_series(@demo, :weekly, @revealed)}
             hlines={[%{y: 0.0, color: :ink}]}
@@ -211,77 +259,72 @@ defmodule BstsSiteWeb.HubLive do
           />
         </.figure>
 
-        <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
-          <.verdict_card
-            verdict={verdict_line(@demo)}
-            tone={if @demo.significant?, do: :lift, else: :neutral}
-          >
-            <:stat
-              label="Cumulative effect"
-              value={"#{signed(@demo.cumulative.mean)} visits"}
-              hint={"95% CI [#{fmt(@demo.cumulative.lower)}, #{fmt(@demo.cumulative.upper)}]"}
-            />
-            <:stat label="Relative lift" value={pct(@demo.relative.mean)} />
-            <:stat label="Campaign window" value={"#{@demo.scenario.truth.post_days} days"} />
-          </.verdict_card>
+        <.section_heading class="mt-12" title="What can fool it?">
+          BstsNx measures how far the numbers moved away from normal. It can't see why. If a rival
+          shop closed on the same Monday the sign went up, the extra customers would look exactly
+          the same. You still have to ask whether anything else changed at the same time.
+        </.section_heading>
 
-          <.reveal_truth
-            revealed={@revealed}
-            truth={"Planted: ramps to +#{trunc(@demo.scenario.truth.lift_per_day)} visits/day, #{signed(@demo.scenario.truth.cumulative_lift)} cumulative."}
-            grade={grade_line(@demo)}
-          />
-        </div>
+        <.expert_terms>
+          <:term name="Counterfactual">
+            What would have happened without the change. Here, the dashed line.
+          </:term>
+          <:term name="95% credible interval">
+            The likely range.
+          </:term>
+          <:term name="Causal impact">
+            The difference between what happened and the counterfactual, when nothing else can
+            explain it.
+          </:term>
+          <:term name="Trend and seasonality">
+            The slow growth, and any pattern that repeats, such as the weekly rhythm.
+          </:term>
+          <:term name="Bayesian structural time series (BSTS)">
+            The name of the whole method: describe a series of numbers over time as a sum of simple
+            patterns, and keep track of how unsure you are about each one. It is the "Bsts" in
+            BstsNx. "Nx" is the number library it is built on.
+          </:term>
+        </.expert_terms>
 
         <.under_the_hood code={Hero.code_snippet()} />
       </section>
 
-      <section class="mt-16">
-        <div class="text-center">
-          <.mantra class="justify-center" />
-          <p class="report-prose mx-auto mt-3 text-sm text-(--color-ink-soft)">
-            One method underneath everything here: <strong>decompose</strong>
-            the series into
-            structure and noise, <strong>project</strong>
-            the structure forward, <strong>compare</strong>
-            the projection with what actually happened.
-            Every page on this site is that sentence, asked a different way.
-          </p>
-        </div>
-
-        <div class="mt-8 grid gap-4 md:grid-cols-3">
+      <section class="mx-auto mt-16 max-w-4xl">
+        <.section_heading title="Where to go next" />
+        <div class="grid gap-4 md:grid-cols-3">
           <.door
             navigate={~p"/demos"}
-            eyebrow="I have a question"
-            title="Six questions, answered live"
+            eyebrow="Examples"
+            title="Six questions it can answer"
           >
-            Did the change at those stores work? Did the campaign? Which TV spot earns credit?
-            How much stock do we need? Is this spike real? Did the policy do anything?
+            Did the new store layout sell more? Did the ads work? How much coffee should we order?
+            Is the website slowing down? Did a lower speed limit prevent crashes?
           </.door>
-          <.door navigate={~p"/engine"} eyebrow="How does it work?" title="Open the engine">
-            Six short chapters from "noise lies to you" to the world that didn't happen, with a Gibbs sampler you can watch converge along the way. Every figure is alive.
+          <.door navigate={~p"/engine"} eyebrow="How it works" title="The method in six steps">
+            How to tell a real change from luck, one idea per page. You can play with every one.
           </.door>
-          <.door navigate={~p"/trust"} eyebrow="Should I trust it?" title="Grade the homework">
-            We plant truths and grade the model against them, run placebo tests, and say
-            plainly what this library doesn't do yet.
+          <.door navigate={~p"/trust"} eyebrow="Can I trust it?" title="We check its answers">
+            We give it problems where we already know the answer and show how often it is right. We
+            also list what it can't do.
           </.door>
         </div>
       </section>
 
       <section class="mx-auto mt-16 max-w-3xl">
-        <.section_heading eyebrow="For Elixir engineers" title="It's a library, not a service.">
-          Everything on this site is <code>BstsNx</code>
-          running inside a Phoenix app, the same calls you'd make from your own code.
+        <.section_heading eyebrow="For programmers" title="Use it in your own project">
+          BstsNx is a library for the Elixir programming language. There is no account and no
+          service. You add it to your own code and call it, the way this website does.
         </.section_heading>
         <.under_the_hood
           code={quick_start_code()}
-          title="The sixty-second version"
+          title="Asking “did it work?” in one function call"
         />
         <div class="mt-2">
           <.link
             navigate={~p"/start"}
             class="font-data text-sm text-(--color-model) hover:text-(--color-ink) underline underline-offset-4"
           >
-            Install &amp; full quick start →
+            Install it and try the first example →
           </.link>
         </div>
       </section>
@@ -313,12 +356,34 @@ defmodule BstsSiteWeb.HubLive do
     """
   end
 
+  # Week n starts at x = 7 * (n - 1); the sign goes up at the start of week 13.
+  defp week_ticks, do: for(week <- 1..15//2, do: {7 * (week - 1), "week #{week}"})
+
+  defp sign_effect(0), do: "nothing at all"
+  defp sign_effect(lift), do: "+#{lift} customers a day"
+
+  # Average customers per day after the sign went up: what happened, and what
+  # was predicted without it.
+  defp daily_averages(demo) do
+    actual = Enum.drop(demo.observations, Hero.pre_end())
+    {average(actual), average(demo.counterfactual_mean)}
+  end
+
+  defp average(values), do: round(Enum.sum(values) / length(values))
+
   defp verdict_line(%{significant?: true, cumulative: cum}) do
-    "Yes. The campaign added about #{fmt(cum.mean)} visits."
+    "Yes, the sign probably worked. It brought in about #{fmt(cum.mean)} extra customers."
   end
 
   defp verdict_line(%{significant?: false}) do
-    "Honestly? Can't tell. The interval straddles zero."
+    "Can't tell. This could easily be luck."
+  end
+
+  defp truth_line(%{lift: 0}), do: "The sign did nothing. Any difference you see is luck."
+
+  defp truth_line(%{lift: lift, scenario: %{truth: truth}}) do
+    "The sign brought in #{fmt(truth.cumulative_lift)} extra customers over the 4 weeks. " <>
+      "The effect built up over the first few days, to #{lift} a day."
   end
 
   defp grade_line(demo) do
@@ -326,13 +391,13 @@ defmodule BstsSiteWeb.HubLive do
     %{lower: lo, upper: hi} = demo.cumulative
 
     if truth >= lo and truth <= hi do
-      "The planted truth sits inside the model's 95% interval. Recovered. The green lines now on the figures are the structure and effect we planted."
+      "BstsNx got it right: the real answer is inside its likely range. The green lines on the charts show what we built into the data."
     else
-      "The planted truth fell outside the 95% interval this time; that should be rare. Intervals are promises about the long run, not every draw; see the calibration page."
+      "BstsNx missed this time: the real answer is outside its likely range. That should happen about 1 time in 20."
     end
   end
 
-  # Planted ground truth is drawn only after the reveal, and only in green.
+  # The real answer is drawn only after the reveal, and only in green.
   defp truth_baseline_series(_demo, false), do: []
 
   defp truth_baseline_series(demo, true) do

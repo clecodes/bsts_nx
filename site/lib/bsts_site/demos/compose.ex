@@ -101,16 +101,16 @@ defmodule BstsSite.Demos.Compose do
           %{
             spec: Components.local_level_spec(process_var: 0.5),
             dim: 1,
-            label: "local level",
-            variances: ["level noise"]
+            label: "steady level",
+            variances: ["the level"]
           }
 
         :local_linear_trend ->
           %{
             spec: Components.local_linear_trend_spec(var_level: 0.5, var_slope: 0.05),
             dim: 2,
-            label: "local linear trend",
-            variances: ["level noise", "slope noise"]
+            label: "slow growth",
+            variances: ["the level", "the speed of growth"]
           }
       end
 
@@ -124,8 +124,8 @@ defmodule BstsSite.Demos.Compose do
             %{
               spec: Components.seasonal_spec(s, process_var: 0.1),
               dim: s - 1,
-              label: "seasonal-#{s}",
-              variances: ["seasonal innovation"]
+              label: "a pattern that repeats every #{s} days",
+              variances: ["the repeating pattern"]
             }
           ]
       end
@@ -140,8 +140,8 @@ defmodule BstsSite.Demos.Compose do
             %{
               spec: Components.regression_spec(@regressors, var_beta: 0.01),
               dim: 2,
-              label: "regression (2 controls)",
-              variances: ["β₁ drift", "β₂ drift"]
+              label: "two outside influences",
+              variances: ["the first influence", "the second influence"]
             }
           ]
       end

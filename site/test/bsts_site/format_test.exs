@@ -81,4 +81,16 @@ defmodule BstsSite.FormatTest do
       assert Format.pct_plain(0.12345, 2) == "12.35%"
     end
   end
+
+  describe "day_and_time/2" do
+    test "names the day and the hour" do
+      days = ["Monday", "Tuesday"]
+
+      assert Format.day_and_time(0, days) == "Monday at 12 am"
+      assert Format.day_and_time(8, days) == "Monday at 8 am"
+      assert Format.day_and_time(12, days) == "Monday at noon"
+      assert Format.day_and_time(34, days) == "Tuesday at 10 am"
+      assert Format.day_and_time(47, days) == "Tuesday at 11 pm"
+    end
+  end
 end

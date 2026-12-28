@@ -5,15 +5,30 @@ page on this site. The reference implementation is the hub:
 `lib/bsts_site_web/live/hub_live.ex` + `lib/bsts_site/demos/hero.ex` +
 `lib/bsts_site/demos/scenarios.ex`. Mirror its structure exactly.
 
+## The reader
+
+A curious person who finished high school and has no training in math,
+statistics or programming. Nobody should need a technical word to follow a
+page. Every page starts simple and gets more detailed as you scroll:
+
+1. **Explain it like I'm 5.** The opening says what happened, to whom, in
+   everyday words. "A coffee shop puts up a new sign."
+2. **Explain it like I'm 15.** The chart, the controls and the answer, then a
+   section called "A bit more detail" on how it works.
+3. **Clearly labeled.** `<.expert_terms>` ("What the experts call it") matches
+   each plain phrase to its technical name. The code comes last, under "For
+   programmers".
+
 ## The story (why every page exists)
 
-One question: **"The numbers changed. Was it you, or was it noise?"**
-One method: **decompose → project → compare.**
-One recurring device: **the planted truth.** Every demo runs on synthetic data
-we generated, so the exact answer is known. The demo estimates first, then the
-visitor clicks "Reveal the planted truth" and the model gets graded in public.
-One proof device: **the execution badge.** The library self-reports
-`execution.method_used` and `execution.elapsed_ms`; every figure carries it.
+One question: **"The numbers changed. Did you cause it, or was it luck?"**
+One method: **learn what's normal → predict → compare.**
+One recurring device: **the real answer.** We made up the data in every demo, so
+we know the real answer. The demo estimates first, then the visitor clicks
+"Show the real answer" and sees whether BstsNx got it right.
+One proof device: **the time label** under each figure (`exec_badge`), from the
+library's own `execution.elapsed_ms`: "calculated just now in N ms" or
+"calculated earlier in N ms, saved". The method name is in its tooltip.
 Nothing on this site is a screenshot.
 
 ## Page anatomy (required, in order)
@@ -21,7 +36,8 @@ Nothing on this site is a screenshot.
 1. `<Layouts.app flash={@flash} track={:questions|:engine|:trust|:speed|:start}>`
 2. `<.section_heading level={1} eyebrow="..." title="...">` for the page's
    primary heading; nested sections keep the default `level={2}`. Eyebrow is
-   the question or chapter label; body is 2–4 sentences of scene-setting prose.
+   the section or step label. The body tells the story in 2 to 4 short
+   sentences of everyday words, and says that the data is made up.
 3. Controls (sliders/selects in a `phx-change` form) where interactive.
    A page never opens on an empty chart and a "Run" button. Instant pages
    compute their default in `mount/3` through `DefaultCache.get/2`. Sampling
@@ -31,21 +47,21 @@ Nothing on this site is a screenshot.
    add it to `default_fits/0` in `application.ex` so boot warm-up primes it.
    The "Run" button stays for re-running after a control changes.
 4. `<.figure no="1" caption="..." execution={...}>` wrapping a chart component.
-   Number figures sequentially per page ("1", "2", ...). Caption = one factual
-   sentence about what is drawn. Add `<:legend>` with `<.swatch>` entries.
+   Number figures sequentially per page ("1", "2", ...). It is shown as "Chart 1". The caption
+   says what the lines are, in plain words. Add `<:legend>` with `<.swatch>` entries.
 5. `<.verdict_card>`: the plain-language answer with stats.
-6. `<.reveal_truth>` where a truth was planted. After the reveal, draw the
-   planted structure on the figures themselves in `:truth` green (the planted
-   baseline on the series chart, the planted value on the histogram), not only
-   in the answer-key text.
-7. `<.under_the_hood code={...}>`: the REAL library calls the page runs,
+6. `<.reveal_truth>` where we know the real answer. After the reveal, draw it on
+   the figures themselves in `:truth` green, not only in the answer-key text.
+7. "A bit more detail", then `<.expert_terms>` with one `<:term name="...">` per
+   technical name.
+8. `<.under_the_hood code={...}>`: the REAL library calls the page runs,
    kept as a `code_snippet/0` function in the page's demo module, adjacent to
    the code it mirrors so it cannot drift.
-8. Cross-links: 1-3 `<.cross_link>` cards to related pages
+9. Cross-links: 1-3 `<.cross_link>` cards to related pages
    (demo -> the engine chapter that powers it; engine -> the trust page that
    stress-tests it; everything may link to `/speed` when latency is the point).
-9. `<.mantra active={:decompose|:project|:compare}>` near the heading on engine
-   pages (pick the stage the chapter teaches); optional elsewhere.
+10. `<.mantra active={:decompose|:project|:compare}>` near the heading on engine
+   pages (shown as "1. Learn what's normal", "2. Predict", "3. Compare"); optional elsewhere.
 
 ## Module layout
 
@@ -60,8 +76,8 @@ Nothing on this site is a screenshot.
 
 ## Design system laws
 
-The physical scene is a technical report printed on cool graph paper, read by
-an engineer deciding whether the live computations are honest. The site is
+The physical scene is a clear report printed on cool graph paper, read by
+a curious person deciding whether to believe the answers. The site is
 light-only by design. Do not add dark-mode treatments unless the product
 context changes.
 
@@ -96,12 +112,13 @@ context changes.
 ## Components API (import is automatic via `use BstsSiteWeb, :live_view`)
 
 `BstsSiteWeb.Charts`:
-- `<.line_figure id= title= desc= series=[%{points: [float], x_offset: 0, color: :ink|:model|:lift|:truth, dash: bool, width: float, opacity: float, draw: bool}] bands=[%{lower:, upper:, x_offset:, fill: "var(--color-model-band)"|"var(--color-lift-band)"}] vlines=[%{x:, label:}] hlines=[%{y:, label:, color:}] markers=[%{x:, y:, color:, shape: :dot|:x}] y_label= height=300 width=720 y_domain={min,max}|:auto x_domain={min,max}|:auto />`
+- `<.line_figure id= title= desc= series=[%{points: [float], x_offset: 0, color: :ink|:model|:lift|:truth, dash: bool, width: float, opacity: float, draw: bool}] bands=[%{lower:, upper:, x_offset:, fill: "var(--color-model-band)"|"var(--color-lift-band)"}] vlines=[%{x:, label:}] hlines=[%{y:, label:, color:}] markers=[%{x:, y:, color:, shape: :dot|:x}] y_label= x_label= x_ticks=[{x, "label"}] height=300 width=720 y_domain={min,max}|:auto x_domain={min,max}|:auto />`
+  Label both axes. Use `count_ticks(total, step)` when points are day 1, 2, 3, or pass real day names and times.
   Lower `width` (for example 440) when the chart sits in a half-width column, so axis text stays legible.
 - `<.bar_figure id= title= desc= items=[%{label:, value:, lower:, upper:, color:}] unit="" height=220 />`
-- `<.gantt id= title= desc= rows=[%{id:, start:, stop:, color:}] domain={min,max} height=140 />` (half-open windows)
+- `<.gantt id= title= desc= rows=[%{id:, start:, stop:, color:}] domain={min,max} x_ticks= height=140 />` (half-open windows)
 - `<.matrix_grid id= title= desc= matrix=[[num]] blocks=[%{from:, size:, label:}] />`
-- `<.histogram id= title= desc= values=[float] bins=24 vlines=[%{x:, label:, color:}] height=170 />`
+- `<.histogram id= title= desc= values=[float] bins=24 vlines=[%{x:, label:, color:}] x_label= height=170 />`
 
 Chart `title` and `desc` feed the SVG accessibility tree. Keep them short,
 factual, and aligned with the figure caption. The component fallback is only a
@@ -114,7 +131,7 @@ planted ground truth and ONLY that.
 `BstsSiteWeb.Story`: `figure`, `swatch`, `exec_badge`, `verdict_card` (tone:
 :lift|:truth|:neutral|:warning, `<:stat label= value= hint=>`), `reveal_truth`
 (assigns `revealed` boolean + `event` name, default "reveal_truth"),
-`under_the_hood`, `mantra`, `cross_link`, `section_heading`, `param_slider`.
+`expert_terms` (`<:term name=>`), `under_the_hood`, `mantra`, `cross_link`, `section_heading`, `param_slider`.
 
 ## Latency tiers (measured on BinaryBackend: obey strictly)
 
@@ -140,8 +157,8 @@ BinaryBackend in dev and test. Three consequences:
 - **Short (0.5–3 s)**: scalar MCMC (`GibbsSampler.sample`,
   `CausalImpact.estimate`, scalar `Forecaster.fit_predict`) at ≤100 samples,
   <=150 points. Use `start_async` + spinner, wrapped in
-  `BstsSite.Demos.Limiter.run/1`; on `:busy` show a polite "another visitor is
-  sampling, try again in a moment" note (verdict_card tone: :warning).
+  `BstsSite.Demos.Limiter.run/1`; on `:busy` show a polite "The server is busy with
+  other visitors. Try again in a moment." note (verdict_card tone: :warning).
 - **`PlaceStudy.plan` + `estimate`**: no sampling, but they replay every earlier week.
   With 12 places and 574 days they took about 1.5 s together on two schedulers, so they
   use the same `start_async` + `Limiter` lane. The 400-point cap below is for MCMC.
@@ -186,8 +203,8 @@ end
   `%{id:, window_start:, window_end:}` **indexed within the post-period**.
 - `CausalImpact.estimate_from_filter/3` takes a list of 0-based intervention
   indices (e.g. `Enum.to_list(96..143)`), NOT period tuples. Its baseline is an
-  RTS interpolation that HAS SEEN post data. Label it "fast interpolation",
-  never "counterfactual forecast". The honest fast counterfactual is
+  RTS interpolation that HAS SEEN post data. Say that it "fills the gap",
+  never that it predicts. The honest fast counterfactual is
   `BstsNx.Operational` with its forecast-first baseline.
 - `Operational.run(prepared, obs, spots, return: :lists)` result:
   `summary.baseline` / `summary.actual` are POST-PERIOD-length lists;
@@ -202,12 +219,36 @@ end
 
 ## Copy voice
 
-Plain-spoken, curious, honest. Like the livebooks: "The black line is what
-actually happened." Never "blazingly", "powerful", "seamless", "magic".
-Uncertainty is a feature. Write verdicts that respect it ("Honestly? Can't
-tell; the interval straddles zero."). Numbers in copy must come from the live
-computation, never hardcoded. Sentence case everywhere. Errors instruct, don't
-apologize. Do not use em dashes in UI copy or in this contract.
+Write for the reader above. Short sentences, one idea each.
+
+**Call things what they are.** If something happened on Tuesday at 10 am, write
+"Tuesday at 10 am", not "hour 34". If a website got slow, write "slowdown", not
+"spike" or "planted anomaly". Every demo is about a named thing (a coffee shop,
+a bakery, a town) on named days, with real units (cups, loaves, cm).
+
+| Don't write | Write |
+|---|---|
+| planted effect, ground truth | the real answer; what the sign really did |
+| lift, incremental X | extra customers, extra orders |
+| counterfactual, baseline | the prediction without the sign |
+| noise, sd | random ups and downs, about ±8 a day |
+| 95% interval | likely range (built to hold the real answer about 19 times in 20) |
+| the interval straddles zero | Can't tell. This could easily be luck. |
+| posterior draws, samples | imagined months, tries |
+| fast lane / Bayesian lane | the quick way / the thorough way |
+| alpha, z-score | how easily to raise an alarm, how unusual |
+| service level | how sure you want to be of not running out |
+| spot | Ad A |
+
+The left column is allowed in three places: `<.expert_terms>`, code, and
+sections marked "For programmers" (all of `/start`, the second half of
+`/trust/honesty`).
+
+Say what a result does and doesn't mean: "can't tell" is not "no effect", and
+a clear result is "probably", not "proven". Numbers in copy come from the live
+computation, never hardcoded. Sentence case everywhere, US spelling. Never
+"blazingly", "powerful", "seamless", "magic". Errors say what to do next. Do not
+use em dashes in UI copy or in this contract.
 
 Accuracy guardrails (site-wide law):
 1. The library is early-stage (pre-1.0), validated against the R bsts /

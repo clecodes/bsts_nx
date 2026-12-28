@@ -1,13 +1,13 @@
 defmodule BstsSite.Demos.Anomaly do
   @moduledoc """
-  The ops-monitoring demo: is this spike an anomaly?
+  The website monitoring demo: is the website slowing down?
 
-  120 hours of normal server latency train a streaming Kalman baseline
-  (`AnomalyDetector.fit(method: :filter)`). A 36-hour monitoring window is
-  then scored one observation at a time with one-step-ahead predictions.
-  The visitor plants spikes into the window and picks an alpha; the
-  detector refits and rescores in a few milliseconds, so everything runs
-  inline on every click.
+  120 hours of normal page load times (Wednesday to Sunday) train a streaming
+  Kalman baseline (`AnomalyDetector.fit(method: :filter)`). The next 36 hours
+  (Monday and the first half of Tuesday) are then scored one at a time with
+  one-step-ahead predictions. The visitor adds slowdowns to those hours and
+  picks an alpha; the detector refits and rescores in a few milliseconds, so
+  everything runs inline on every click.
 
   The latency series is a slow random-walk level plus Gaussian noise —
   deliberately inside the scalar filter's model class, so the detection
@@ -32,6 +32,9 @@ defmodule BstsSite.Demos.Anomaly do
   @alphas [0.01, 0.05, 0.10]
   @default_alpha 0.05
   @max_anomalies 6
+
+  @doc "The days being checked, in order. Window hour 0 is midnight at the start of the first."
+  def days, do: ["Monday", "Tuesday"]
 
   def hour_range, do: @hour_range
   def magnitude_range, do: @magnitude_range

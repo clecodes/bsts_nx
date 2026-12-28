@@ -4,22 +4,24 @@ defmodule BstsSiteWeb.Story do
 
   The recurring devices:
 
-    * `figure/1`: every chart is a numbered Figure with a journal-style
-      caption; the caption carries the live execution readout.
-    * `exec_badge/1`: the library's own `execution` metadata as an
-      instrument readout: "method: :scalar_forecast_filter · 6 ms · live".
-    * `reveal_truth/1`: planted ground truth behind a redaction bar.
-    * `under_the_hood/1`: the actual Elixir the demo just ran, highlighted
+    * `figure/1`: every chart is numbered and has a caption that says, in
+      everyday words, what is drawn. The caption carries the timing badge.
+    * `exec_badge/1`: how long the calculation took, and whether it was run
+      just now or saved from an earlier run.
+    * `reveal_truth/1`: the real answer, covered until the visitor asks for it.
+    * `expert_terms/1`: the one place on a page where technical terms go, each
+      paired with the everyday words the page used for it.
+    * `under_the_hood/1`: the actual Elixir the page runs, highlighted
       server-side with Makeup.
-    * `verdict_card/1`: the plain-language answer with its interval.
-    * `mantra/1`: decompose → project → compare, with the current stage lit.
+    * `verdict_card/1`: the plain-language answer with its likely range.
+    * `mantra/1`: learn the usual pattern → predict → compare.
   """
 
   use Phoenix.Component
 
   @doc """
-  A numbered figure. The body slot holds the chart; `caption` is the
-  journal-style caption; optional `execution` renders the live readout.
+  A numbered chart. The body slot holds the chart; `caption` says what is
+  drawn; optional `execution` renders the timing badge.
   """
   attr(:no, :string, required: true, doc: ~s(figure number, e.g. "1" or "3.2"))
   attr(:caption, :string, required: true)
@@ -36,7 +38,7 @@ defmodule BstsSiteWeb.Story do
       </div>
       <figcaption class="figure-caption mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
         <span>
-          <span class="fig-no">Fig. {@no}</span>: {@caption}
+          <span class="fig-no">Chart {@no}</span>: {@caption}
         </span>
         <span :if={@legend != []} class="inline-flex flex-wrap items-center gap-x-3">
           {render_slot(@legend)}
@@ -72,38 +74,32 @@ defmodule BstsSiteWeb.Story do
   end
 
   @doc """
-  Instrument readout of the library's self-reported execution metadata.
-  Nothing on this site is a screenshot: the badge proves the demo ran here.
+  How long the calculation behind a figure took, from the library's own
+  execution metadata. The method name is in the tooltip.
 
-  Some pages serve a cached default result (`BstsSite.Demos.DefaultCache`)
+  Some pages serve a saved default result (`BstsSite.Demos.DefaultCache`)
   to every visitor's first mount; on a cache hit the execution map carries
   `cached: true`, and the badge says so instead of claiming the figure was
-  computed live for this visitor.
+  calculated just now for this visitor.
   """
   attr(:execution, :map, required: true)
   attr(:class, :string, default: nil)
 
   def exec_badge(assigns) do
     ~H"""
-    <span class={["exec-badge", @class]} title="Self-reported by the library's execution metadata">
+    <span class={["exec-badge", @class]} title={"Method: #{@execution.method_used}"}>
       <span class="exec-dot" aria-hidden="true"></span>
-      <span>{@execution.method_used}</span>
-      <span aria-hidden="true">·</span>
-      <span>{@execution.elapsed_ms} ms</span>
-      <span class="hidden sm:inline" aria-hidden="true">·</span>
-      <span class="hidden sm:inline">{live_or_cached_text(@execution)}</span>
-      <span :if={@execution[:cached]} aria-hidden="true">·</span>
-      <span :if={@execution[:cached]}>cached</span>
+      <span>{timing_text(@execution)}</span>
     </span>
     """
   end
 
-  defp live_or_cached_text(%{cached: true}), do: "first computed live on this server"
-  defp live_or_cached_text(_execution), do: "computed live on this server"
+  defp timing_text(%{cached: true, elapsed_ms: ms}), do: "calculated earlier in #{ms} ms, saved"
+  defp timing_text(%{elapsed_ms: ms}), do: "calculated just now in #{ms} ms"
 
   @doc """
   The plain-language answer. `tone` colors the leading verdict word:
-  :lift for effects, :truth for recovered truths, :neutral otherwise.
+  :lift for effects, :truth when the real answer was found, :neutral otherwise.
   """
   attr(:verdict, :string, required: true, doc: ~s(e.g. "Yes, the campaign worked."))
   attr(:tone, :atom, default: :lift, values: [:lift, :truth, :neutral, :warning])
@@ -154,16 +150,16 @@ defmodule BstsSiteWeb.Story do
   defp verdict_class(:neutral), do: "verdict-card-neutral"
 
   @doc """
-  The planted-truth reveal. We generated the data, so we know the answer;
-  the estimate stands on its own before the reveal, and is graded after.
+  The real answer. We made up the data, so we know it. The estimate stands on
+  its own before the reveal, and is checked against the real answer after.
 
   The parent LiveView owns the `revealed` flag and handles the event
   (default: "reveal_truth").
   """
   attr(:revealed, :boolean, required: true)
   attr(:event, :string, default: "reveal_truth")
-  attr(:label, :string, default: "Reveal the planted truth")
-  attr(:truth, :string, required: true, doc: "the ground-truth statement")
+  attr(:label, :string, default: "Show the real answer")
+  attr(:truth, :string, required: true, doc: "the real answer, as a sentence")
   attr(:grade, :string, default: nil, doc: "how the estimate did against it")
   attr(:class, :string, default: nil)
 
@@ -177,7 +173,7 @@ defmodule BstsSiteWeb.Story do
     ]}>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-data text-[0.65rem] uppercase tracking-wider text-(--color-ink-faint)">
-          Answer key: sealed at data generation
+          The real answer (we made up this data, so we know it)
         </span>
         <button
           :if={!@revealed}
@@ -208,7 +204,7 @@ defmodule BstsSiteWeb.Story do
   Highlighted server-side with Makeup, no client JS.
   """
   attr(:code, :string, required: true)
-  attr(:title, :string, default: "Under the hood: the code this demo just ran")
+  attr(:title, :string, default: "For programmers: the code behind this page")
   attr(:class, :string, default: nil)
 
   def under_the_hood(assigns) do
@@ -234,25 +230,53 @@ defmodule BstsSiteWeb.Story do
   end
 
   @doc """
-  The site's conceptual compass: decompose → project → compare.
-  `active` lights the stage the current page teaches.
+  The three steps behind every page: learn the usual pattern, predict what
+  would have happened, compare. `active` lights the step the page is about.
   """
   attr(:active, :atom, default: nil, values: [nil, :decompose, :project, :compare])
   attr(:class, :string, default: nil)
 
   def mantra(assigns) do
     ~H"""
-    <div class={["flex items-center gap-2", @class]} aria-label="Method: decompose, project, compare">
-      <span class={["mantra-step", @active == :decompose && "active"]}>decompose</span>
+    <div class={["flex flex-wrap items-center gap-2", @class]}>
+      <span class={["mantra-step", @active == :decompose && "active"]}>1. Learn what's normal</span>
       <span class="text-(--color-ink-faint)" aria-hidden="true">→</span>
-      <span class={["mantra-step", @active == :project && "active"]}>project</span>
+      <span class={["mantra-step", @active == :project && "active"]}>2. Predict</span>
       <span class="text-(--color-ink-faint)" aria-hidden="true">→</span>
-      <span class={["mantra-step", @active == :compare && "active"]}>compare</span>
+      <span class={["mantra-step", @active == :compare && "active"]}>3. Compare</span>
     </div>
     """
   end
 
-  @doc "Cross-link card: 'this demo ran the same engine as → the Kalman chapter'."
+  @doc """
+  What the experts call it: each technical term next to the everyday words the
+  page used. This is the only place in a page's prose where jargon belongs, so
+  a reader can ignore it and an expert can find their footing.
+  """
+  attr(:class, :string, default: nil)
+
+  slot :term, required: true do
+    attr(:name, :string, required: true)
+  end
+
+  def expert_terms(assigns) do
+    ~H"""
+    <section class={["my-8 rounded-md border border-(--color-grid) p-4 sm:p-5", @class]}>
+      <h2 class="font-display text-lg font-bold">What the experts call it</h2>
+      <p class="mt-1 text-sm text-(--color-ink-soft)">
+        You don't need these words to use this page. They help if you want to read more.
+      </p>
+      <dl class="mt-3 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[minmax(0,14rem)_1fr]">
+        <div :for={term <- @term} class="contents">
+          <dt class="font-semibold">{term.name}</dt>
+          <dd class="report-prose -mt-2 text-(--color-ink-soft) sm:mt-0">{render_slot(term)}</dd>
+        </div>
+      </dl>
+    </section>
+    """
+  end
+
+  @doc "Cross-link card to a related page."
   attr(:navigate, :string, required: true)
   attr(:eyebrow, :string, required: true)
   attr(:title, :string, required: true)

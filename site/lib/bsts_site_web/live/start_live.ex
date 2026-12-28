@@ -8,26 +8,24 @@ defmodule BstsSiteWeb.StartLive do
 
   # Every row verified against lib/bsts_nx/: modules and arities exist.
   @decision_table [
-    {"Did a change at some places, and not others, work?", "PlaceStudy",
+    {"Did a change work at the places that got it?", "PlaceStudy",
      "plan/2 before, estimate/2 after"},
-    {"Did this intervention have a causal effect?", "CausalImpact",
+    {"Did something make a difference, and how much?", "CausalImpact",
      "estimate/4 or estimate_structured/5"},
-    {"Just tell me if it was significant", "InterventionAnalysis", "analyze/3"},
-    {"Which marketing channel drove the most lift?", "Applications.MarketingLift",
-     "measure_lift/3"},
-    {"Did this policy change work?", "Applications.PolicyEvaluator", "evaluate/3"},
-    {"Which TV spots deserve credit?", "Applications.TVAttribution", "attribute/3"},
-    {"How much should we order next week?", "Applications.DemandForecaster",
-     "forecast/2 + safety_stock/2"},
-    {"What will happen in the next N periods?", "Forecaster", "fit_predict/3"},
-    {"Is this data point abnormal?", "Applications.AnomalyDetector", "fit/2 + score/2"},
-    {"Causal impact + attribution in one call", "Pipeline", "run/6"},
+    {"Same question, simpler settings", "InterventionAnalysis", "analyze/3"},
+    {"Did the ads bring in more orders?", "Applications.MarketingLift", "measure_lift/3"},
+    {"Did a new rule or law change anything?", "Applications.PolicyEvaluator", "evaluate/3"},
+    {"Which TV ad brought in the most visitors?", "Applications.TVAttribution", "attribute/3"},
+    {"How much should we order?", "Applications.DemandForecaster", "forecast/2 + safety_stock/2"},
+    {"What will the next few days or weeks look like?", "Forecaster", "fit_predict/3"},
+    {"Is this number unusual?", "Applications.AnomalyDetector", "fit/2 + score/2"},
+    {"How much did all the ads do, and which did what?", "Pipeline", "run/6"},
     {"Can I trust these results?", "Validation", "assess/1"}
   ]
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "Get started")}
+    {:ok, assign(socket, page_title: "For programmers")}
   end
 
   @impl true
@@ -42,11 +40,12 @@ defmodule BstsSiteWeb.StartLive do
     ~H"""
     <Layouts.app flash={@flash} track={:start}>
       <div class="mx-auto max-w-3xl">
-        <.section_heading level={1} eyebrow="Get started" title="From install to a causal claim">
-          BstsNx is a library, not a service. Everything you've watched on this site is a
-          function call you can make from your own code. This page is the practical part:
-          install it, run the sixty-second version, and find the right entry point for your
-          question.
+        <.section_heading level={1} eyebrow="For programmers" title="Install it and try it">
+          BstsNx is a library for Elixir. Everything on this site is a function you can call from
+          your own code. This page is written for programmers. If you want to know what BstsNx does, <.link
+            navigate={~p"/"}
+            class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
+          >start with the coffee shop</.link>.
         </.section_heading>
 
         <section class="mt-8">
@@ -82,22 +81,30 @@ defmodule BstsSiteWeb.StartLive do
             <li>Elixir <code>~> 1.19</code></li>
             <li><code>nx ~> 1.1</code>, the core numerical dependency</li>
             <li>
-              Optional accelerators: <code>exla ~> 1.1</code>
+              Optional, for speed: <code>exla ~> 1.1</code>
               (JIT compilation) and <code>emlx ~> 0.6.0</code> (MLX-backed execution)
             </li>
           </ul>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-            One warning worth repeating from the README: if your app or <code>Mix.install/2</code>
-            script pins <code>nx</code> below 1.1 (a lot of older
-            examples pin 0.6.x), dependency resolution will fail. Upgrade the full graph to
-            Nx 1.1.
+            If your app or <code>Mix.install/2</code>
+            script asks for a version of <code>nx</code> below 1.1, as many older examples do,
+            installing will fail. Move everything to Nx 1.1.
           </p>
         </section>
 
         <section class="mt-10">
-          <h3 class="font-display text-xl font-bold">2 · The sixty-second quick start</h3>
+          <h3 class="font-display text-xl font-bold">2 · Try it</h3>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-            The lowest floor of the library: a Kalman filter over a local-level model.
+            To ask "did it work?", give <code>CausalImpact.estimate/4</code> your numbers and two
+            periods: before the change and after it. Days count from 1 and both ends are included.
+            It learns from the first period, predicts the second, and measures the difference. With
+            a fixed <code>seed</code> you get the same answer every time.
+          </p>
+          <div class="code-block mt-3">
+            <pre><code>{causal_impact_snippet()}</code></pre>
+          </div>
+          <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
+            You can also use the building blocks directly. This is a Kalman filter on a local-level model.
             Seven arguments: observations, then F, H, Q, R, and the initial state and
             covariance. It returns one <code>{"{state, covariance}"}</code> pair per
             observation.
@@ -105,23 +112,12 @@ defmodule BstsSiteWeb.StartLive do
           <div class="code-block mt-3">
             <pre><code>{kalman_snippet()}</code></pre>
           </div>
-          <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-            And the highest floor: hand <code>CausalImpact.estimate/4</code> a series and
-            two 1-based inclusive periods (pre for fitting, post for judging), and it fits
-            the pre-period by Gibbs sampling, projects the counterfactual, and measures the
-            gap. Seed it and the answer is reproducible.
-          </p>
-          <div class="code-block mt-3">
-            <pre><code>{causal_impact_snippet()}</code></pre>
-          </div>
         </section>
 
         <section class="mt-10">
-          <h3 class="font-display text-xl font-bold">3 · Which question → which module</h3>
+          <h3 class="font-display text-xl font-bold">3 · Find the right module</h3>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-            Every high-level API is the same engine (decompose, project, compare) wearing
-            different domain clothes. Start from your question. All modules live under the
-            <code>BstsNx.</code> namespace.
+            Start from your question. All modules are under <code>BstsNx.</code>
           </p>
           <div class="mt-4 overflow-x-auto rounded-md border border-(--color-grid)">
             <table class="w-full text-left text-sm">
@@ -151,19 +147,17 @@ defmodule BstsSiteWeb.StartLive do
             </table>
           </div>
           <p class="report-prose mt-3 text-sm text-(--color-ink-soft)">
-            Two supporting names worth knowing: <code>SpotAttributor</code> splits measured
-            lift across overlapping windows, and <code>ShapleyAllocator</code> is the
-            Shapley engine underneath it (exact for small groups, Monte-Carlo for large
-            ones).
+            <code>SpotAttributor</code>
+            shares out credit when time windows overlap. It uses <code>ShapleyAllocator</code>, which
+            is exact for small groups and approximate (Monte Carlo) for large ones.
           </p>
         </section>
 
         <section class="mt-10">
-          <h3 class="font-display text-xl font-bold">4 · Going deeper</h3>
+          <h3 class="font-display text-xl font-bold">4 · Learn more</h3>
           <div class="report-prose mt-2 space-y-3 text-sm text-(--color-ink-soft)">
             <p>
-              Two Livebooks ship with the repository as companion deep-dives, and every idea
-              on this site appears in them with runnable cells:
+              The repository has two Livebooks, which are documents with code you can run:
             </p>
             <ul class="list-disc space-y-2 pl-4">
               <li>
@@ -173,43 +167,45 @@ defmodule BstsSiteWeb.StartLive do
               </li>
               <li>
                 <strong>BSTS for web engineers</strong>
-                (<code>livebooks/bsts_nx_statistical_journey.livemd</code>) is the same
-                machinery built up from intuition, for readers who think in requests and
-                latencies rather than posteriors.
+                (<code>livebooks/bsts_nx_statistical_journey.livemd</code>) builds up the same
+                method from examples web engineers know, such as requests and response times.
               </li>
             </ul>
             <p>
-              Backend acceleration is optional and orthogonal: the library runs anywhere
-              Elixir runs on the pure-Elixir <code>Nx.BinaryBackend</code> (that's what this
-              site uses), and EXLA can JIT-compile the <code>defn</code> fast paths in your
-              own deployment:
+              The library runs anywhere Elixir runs, using the pure-Elixir <code>Nx.BinaryBackend</code>. To make it faster, install EXLA and set it as the
+              default:
             </p>
           </div>
           <div class="code-block mt-3">
             <pre><code>config :nx, :default_backend, EXLA.Backend</code></pre>
           </div>
           <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-            BstsNx is early-stage (v{BstsSite.library_version()}), validated against the R
+            BstsNx is an early version (v{BstsSite.library_version()}), checked against the R packages
             <code>bsts</code>
-            / <code>CausalImpact</code>
-            reference stack, and licensed under <strong>LGPL-2.1-only</strong>.
+            and <code>CausalImpact</code>. License: <strong>LGPL-2.1-only</strong>. <.link
+              navigate={~p"/trust/honesty"}
+              class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
+            >See what is slow or missing</.link>.
           </p>
         </section>
 
         <div class="mt-10 grid gap-4 md:grid-cols-3">
-          <.cross_link navigate={~p"/"} eyebrow="Start at the question" title="The hub">
-            The one question this library answers, computed live on a slider.
+          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Six questions it can answer">
+            Each page shows the code behind it.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine"}
-            eyebrow="Understand the machinery"
-            title="Open the engine"
+            eyebrow="How it works"
+            title="The method in six steps"
           >
-            Six chapters from "noise lies to you" to the world that didn't happen.
+            In everyday words, with the technical terms listed on each page.
           </.cross_link>
-          <.cross_link navigate={~p"/speed"} eyebrow="Plan your deployment" title="The two lanes">
-            Which calls are request-path safe and which belong in a background job, timed
-            live.
+          <.cross_link
+            navigate={~p"/speed"}
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
+          >
+            Which calls are fast enough for a web request, and which belong in a background job.
           </.cross_link>
         </div>
       </div>

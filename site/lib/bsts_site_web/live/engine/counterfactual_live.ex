@@ -1,7 +1,7 @@
 defmodule BstsSiteWeb.Engine.CounterfactualLive do
   @moduledoc """
-  Engine chapter: the counterfactual. One MCMC fit, all posterior draws kept,
-  drawn as spaghetti: the spread IS the uncertainty. An alpha slider
+  How it works, step 6: the counterfactual. One MCMC fit, all posterior draws
+  kept and drawn: their spread is the uncertainty. An alpha slider
   recomputes intervals from the stored draws without refitting.
   """
   use BstsSiteWeb, :live_view
@@ -19,7 +19,7 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
 
     {:ok,
      socket
-     |> assign(page_title: "The counterfactual")
+     |> assign(page_title: "Predicting what would have happened")
      |> assign(
        effect: effect,
        alpha: 0.05,
@@ -104,15 +104,13 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         <.mantra active={:compare} class="mb-4" />
         <.section_heading
           level={1}
-          eyebrow="Engine · chapter 6"
-          title="The world that didn't happen"
+          eyebrow="How it works, step 6"
+          title="Predicting what would have happened"
         >
-          A causal effect is a comparison against a world we never observed. The model can't
-          show us that world, but it can show us its honest guesses: fit on the pre-period
-          only, then forward-simulate what should have happened, once per posterior draw.
-          Below, {Demo.n_post()} days follow a planted step. Fit the model and every thin
-          blue line is one complete answer to "what if we had done nothing?" The spread of
-          the spaghetti is the uncertainty. No band is drawn because none is needed.
+          A bakery sells about 50 loaves a day. On day 91 it starts delivering, and sales go up. How
+          many would it have sold without delivery? Nobody can know for sure, because that month
+          never happened. But BstsNx can look at the first {Demo.pre_end()} days and imagine {Demo.n_post()} ordinary days that could have followed. Then it does that again and
+          again, a little differently each time.
         </.section_heading>
 
         <form
@@ -122,11 +120,11 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         >
           <.param_slider
             name="effect"
-            label="Planted step at day 91"
+            label="What delivery really does"
             min={Demo.effect_range().first}
             max={Demo.effect_range().last}
             value={@effect}
-            display={"+#{@effect} units/day"}
+            display={if @effect == 0, do: "nothing at all", else: "+#{@effect} loaves a day"}
           />
           <div class="flex items-end">
             <button
@@ -143,23 +141,25 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
 
         <.figure no="1" caption={figure_caption(@fit)} execution={@fit && @fit.execution}>
           <:legend>
-            <.swatch color={:ink} label="observed" />
-            <.swatch :if={@fit} color={:model} label="counterfactual draws" />
-            <.swatch :if={@fit} color={:model} label="posterior mean" dash />
-            <.swatch :if={@fit && @revealed} color={:truth} label="planted no-step world" />
+            <.swatch color={:ink} label="what happened" />
+            <.swatch :if={@fit} color={:model} label="imagined months without delivery" />
+            <.swatch :if={@fit} color={:model} label="their average" dash />
+            <.swatch :if={@fit && @revealed} color={:truth} label="real answer without delivery" />
           </:legend>
           <.line_figure
             id="cf-spaghetti"
-            title="Counterfactual trajectory draws"
-            desc="Observed data is shown with posterior counterfactual trajectories and the posterior mean after fitting."
+            title="Loaves sold per day, with and without delivery"
+            desc="Daily sales for 120 days. From day 91, thin lines show imagined months without delivery and a dashed line shows their average."
             height={320}
-            y_label="units/day"
+            y_label="loaves sold per day"
+            x_label="day"
+            x_ticks={count_ticks(120, 10)}
             series={
               spaghetti_series(@fit) ++
                 [%{points: @scenario.observations, color: :ink, width: 1.5}] ++
                 truth_baseline(@scenario, @fit && @revealed)
             }
-            vlines={[%{x: Demo.pre_end(), label: "step planted"}]}
+            vlines={[%{x: Demo.pre_end(), label: "delivery starts"}]}
           />
         </.figure>
 
@@ -167,10 +167,10 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
           <.verdict_card
             role="status"
             aria-live="polite"
-            verdict="Another visitor is sampling, try again in a moment."
+            verdict="The server is busy with other visitors. Try again in a moment."
             tone={:warning}
           >
-            MCMC slots on this server are limited so everyone's demo stays responsive.
+            We only run a few long calculations at a time, so the site stays quick for everyone.
           </.verdict_card>
         </div>
 
@@ -180,38 +180,42 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <div :if={@fit} class="mt-8">
+          <.section_heading eyebrow="The answer" title="How many extra loaves?">
+            Compare what really happened with each imagined month, and each one gives an answer.
+            Most of the answers are close together. The likely range is where most of them land.
+          </.section_heading>
           <form phx-change="adjust_alpha" class="max-w-sm">
             <.param_slider
               name="alpha"
-              label="Interval width (no refit)"
+              label="How many answers should the range cover?"
               min={Demo.alpha_min()}
               max={Demo.alpha_max()}
               step={0.05}
               value={@alpha}
-              display={"#{@stats.coverage_pct}% interval (α = #{@alpha})"}
+              display={"#{@stats.coverage_pct}% of them"}
             />
           </form>
           <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-            Drag it: nothing refits. The {@fit.num_draws} draws are already stored, so a new
-            interval is just new percentiles, recomputed in about a millisecond.
+            A narrower range sounds more exact, but it is wrong more often. Most people use 95%.
           </p>
 
           <.figure
             no="2"
-            caption={"The #{@fit.num_draws} cumulative-effect draws, one per counterfactual trajectory. The dashed lines mark the #{@stats.coverage_pct}% interval. They move with the slider above."}
+            caption={"The #{@fit.num_draws} answers, one from each imagined month. The two dashed lines mark the range that covers #{@stats.coverage_pct}% of them."}
           >
             <:legend>
-              <.swatch color={:model} label="posterior draws" />
-              <.swatch :if={@revealed} color={:truth} label="planted truth" dash />
+              <.swatch color={:model} label="number of imagined months" />
+              <.swatch :if={@revealed} color={:truth} label="real answer" dash />
             </:legend>
             <.histogram
               id="cf-cumulative-hist"
-              title="Cumulative-effect draw distribution"
-              desc="Posterior cumulative-effect draws are shown with interval markers and planted truth when revealed."
+              title="Extra loaves, according to each imagined month"
+              desc="A bar chart of how many imagined months gave each number of extra loaves, with the likely range marked and, once shown, the real answer."
+              x_label={"extra loaves over #{Demo.n_post()} days"}
               values={@fit.cumulative_draws}
               bins={18}
               vlines={hist_vlines(@stats, @scenario, @revealed)}
@@ -224,53 +228,66 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
               tone={if @stats.significant?, do: :lift, else: :neutral}
             >
               <:stat
-                label="Cumulative effect"
-                value={"#{signed(@stats.cumulative.mean)} units"}
-                hint={"#{@stats.coverage_pct}% CI [#{fmt(@stats.cumulative.lower)}, #{fmt(@stats.cumulative.upper)}]"}
+                label={"Extra loaves over #{Demo.n_post()} days"}
+                value={signed(@stats.cumulative.mean)}
+                hint={"#{@stats.coverage_pct}% range: #{signed(@stats.cumulative.lower)} to #{signed(@stats.cumulative.upper)}"}
               />
-              <:stat label="Relative lift" value={pct(@stats.relative.mean)} />
-              <:stat label="Posterior draws" value={"#{@fit.num_draws}"} />
+              <:stat label="Compared with no delivery" value={pct(@stats.relative.mean)} />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: a +#{@scenario.effect}/day step from day 91, #{signed(@scenario.truth.cumulative)} cumulative over #{@scenario.truth.post_days} days."}
+              truth={truth_line(@scenario)}
               grade={grade_line(@stats, @scenario)}
             />
           </div>
         </div>
 
         <div :if={is_nil(@fit) and not @busy} class="my-4">
-          <.verdict_card verdict="No verdict yet. The model hasn't looked." tone={:neutral}>
-            Press "Fit the model" above. The sampler sees only days 1–{Demo.pre_end()}. The
-            planted step stays hidden from it.
+          <.verdict_card verdict="No answer yet." tone={:neutral}>
+            Press "Imagine the month without delivery" above. BstsNx makes its prediction from days
+            1 to {Demo.pre_end()} only. It doesn't peek at what happened next.
           </.verdict_card>
         </div>
+
+        <.expert_terms>
+          <:term name="Counterfactual">
+            What would have happened without the change. Each thin line is one possible version.
+          </:term>
+          <:term name="Posterior predictive simulation">
+            Imagining many months that would fit what was learned from the first {Demo.pre_end()} days.
+          </:term>
+          <:term name="Credible interval">
+            The likely range.
+          </:term>
+          <:term name="Alpha">
+            The share of answers left outside the range. It is {@alpha} now.
+          </:term>
+        </.expert_terms>
 
         <.under_the_hood code={Demo.code_snippet()} />
 
         <div class="mt-8 grid gap-4 sm:grid-cols-3">
           <.cross_link
             navigate={~p"/demos/marketing"}
-            eyebrow="Same engine, real question"
-            title="Did the campaign work?"
+            eyebrow="Example: an online shop"
+            title="Did the ads bring in more orders?"
           >
-            The marketing demo asks this page's question with money on the line.
+            The same idea on a new question.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/calibration"}
-            eyebrow="Grade the intervals"
-            title="Are 95% intervals honest?"
+            eyebrow="Can I trust it?"
+            title="Five tests where we know the answer"
           >
-            Intervals are promises about the long run. The calibration page checks whether
-            they're kept.
+            How often is the real answer inside the likely range?
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Engine · chapter 4"
-            title="Where the draws come from"
+            eyebrow="How it works, step 4"
+            title="Working out how random the data is"
           >
-            Each spaghetti strand starts as one Gibbs draw of states and variances.
+            Each imagined month uses one of the guesses made there.
           </.cross_link>
         </div>
       </div>
@@ -278,12 +295,12 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
     """
   end
 
-  defp run_label(true, _fit), do: "Sampling…"
-  defp run_label(false, nil), do: "Fit the model (~1–2 s)"
-  defp run_label(false, _fit), do: "Refit"
+  defp run_label(true, _fit), do: "Imagining…"
+  defp run_label(false, nil), do: "Imagine the month without delivery"
+  defp run_label(false, _fit), do: "Imagine it again"
 
-  # The world without the step, as we generated it. Drawn only after the
-  # reveal, in the planted-truth color.
+  # Sales without delivery, as we made them up. Drawn only after the reveal,
+  # in the real-answer color.
   defp truth_baseline(scenario, true) do
     [
       %{
@@ -325,12 +342,12 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
   end
 
   defp figure_caption(nil) do
-    "120 days of observations, with a step planted at day 91. Fit the model to overlay its counterfactual draws."
+    "Loaves sold per day. Delivery starts on day 91. Press the button to add the imagined months without it."
   end
 
   defp figure_caption(fit) do
-    "#{length(fit.spaghetti)} of the #{fit.num_draws} posterior counterfactual trajectories over days 91–120. " <>
-      "Each thin line is one possible what-would-have-happened. The dashed line is their mean."
+    "Loaves sold per day. The black line is what happened. Each thin blue line is one imagined month without delivery (#{length(fit.spaghetti)} of the #{fit.num_draws} are drawn). " <>
+      "The dashed line is their average. Where the thin lines spread out, BstsNx is less sure."
   end
 
   defp hist_vlines(stats, scenario, revealed) do
@@ -340,18 +357,24 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
     ]
 
     if revealed do
-      interval ++ [%{x: scenario.truth.cumulative, label: "truth", color: :truth}]
+      interval ++ [%{x: scenario.truth.cumulative, label: "real answer", color: :truth}]
     else
       interval
     end
   end
 
   defp verdict_line(%{significant?: true} = stats) do
-    "An effect shows: #{signed(stats.cumulative.mean)} units, and the #{stats.coverage_pct}% interval clears zero."
+    "Yes, delivery probably made a difference: about #{signed(stats.cumulative.mean)} loaves."
   end
 
-  defp verdict_line(%{significant?: false} = stats) do
-    "Honestly? Can't tell. The #{stats.coverage_pct}% interval straddles zero."
+  defp verdict_line(%{significant?: false}) do
+    "Can't tell. This could easily be luck."
+  end
+
+  defp truth_line(%{effect: 0}), do: "Delivery did nothing. Any difference you see is luck."
+
+  defp truth_line(%{effect: effect, truth: truth}) do
+    "Delivery added #{effect} loaves a day. Over #{truth.post_days} days, that is #{fmt(truth.cumulative)} loaves."
   end
 
   defp grade_line(stats, scenario) do
@@ -363,10 +386,10 @@ defmodule BstsSiteWeb.Engine.CounterfactualLive do
         nil
 
       truth >= lo and truth <= hi ->
-        "The planted truth sits inside the #{stats.coverage_pct}% interval. Recovered."
+        "BstsNx got it right: the real answer is inside the #{stats.coverage_pct}% range."
 
       true ->
-        "The planted truth fell outside the #{stats.coverage_pct}% interval. Narrow intervals miss more often. That's the trade the slider is making (see the calibration page)."
+        "BstsNx missed: the real answer is outside the #{stats.coverage_pct}% range. That should happen about #{100 - stats.coverage_pct} times in 100."
     end
   end
 end

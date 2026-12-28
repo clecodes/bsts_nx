@@ -1,7 +1,7 @@
 defmodule BstsSiteWeb.SpeedLive do
   @moduledoc """
-  The performance argument, made honestly: race the millisecond lane against
-  the MCMC lane on identical planted-lift data, timed live on this server.
+  The quick way and the thorough way: the same question answered by three
+  methods, timed live on this server.
   """
   use BstsSiteWeb, :live_view
 
@@ -17,7 +17,7 @@ defmodule BstsSiteWeb.SpeedLive do
 
     {:ok,
      socket
-     |> assign(page_title: "The two lanes")
+     |> assign(page_title: "The quick way and the thorough way")
      |> assign(
        demo: demo,
        race: nil,
@@ -54,83 +54,54 @@ defmodule BstsSiteWeb.SpeedLive do
     ~H"""
     <Layouts.app flash={@flash} track={:speed}>
       <div class="mx-auto max-w-4xl">
-        <.section_heading level={1} eyebrow="The performance argument" title="The two lanes">
-          Everything on this site runs in one of two lanes. The <strong>milliseconds lane</strong>
-          is Kalman filtering with fixed variances, fast enough to run per event, per request, per slider drag. The
-          <strong>MCMC lane</strong> is Gibbs sampling: it learns the variances instead
-          of assuming them and hands you a full posterior, at a price measured in seconds.
-          This page makes the trade concrete: same data, three estimators, one wall clock.
+        <.section_heading level={1} eyebrow="Speed" title="The quick way and the thorough way">
+          BstsNx can answer the same question in two ways. The quick way takes a fraction of a
+          second, but you have to tell it how much the numbers usually jump around. The thorough way
+          works that out by itself, and that takes longer. Here you can time both on the same
+          question.
         </.section_heading>
 
         <div class="mt-6 grid gap-4 sm:grid-cols-2">
           <div class="rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-5">
-            <div class="font-data text-[0.65rem] uppercase tracking-widest text-(--color-ink-faint)">
-              Lane one · milliseconds
-            </div>
-            <div class="font-display mt-1 text-lg font-bold">Per-event safe</div>
-            <ul class="report-prose mt-2 list-disc space-y-1 pl-4 text-sm text-(--color-ink-soft)">
-              <li>
-                <code>Operational.prepare</code> + <code>run</code>: the forecast-first
-                counterfactual behind the hub, the TV demo, and the marketing fast pass
-              </li>
-              <li>
-                <code>CausalImpact.estimate_from_filter</code>: one compiled filter +
-                smoother pass over the whole series
-              </li>
-              <li>
-                <code>AnomalyDetector</code> fit and score: a filter pass per window
-              </li>
-            </ul>
+            <div class="font-display text-lg font-bold">The quick way</div>
             <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-              Variances are fixed up front, so a run is a handful of matrix recursions.
-              Safe inside a request path.
+              Goes through the data once. It is fast enough to start again every time you move a
+              slider, so most charts on this site use it. Good for watching something all the time,
+              such as a website.
             </p>
           </div>
           <div class="rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-5">
-            <div class="font-data text-[0.65rem] uppercase tracking-widest text-(--color-ink-faint)">
-              Lane two · seconds and up
-            </div>
-            <div class="font-display mt-1 text-lg font-bold">The full posterior</div>
-            <ul class="report-prose mt-2 list-disc space-y-1 pl-4 text-sm text-(--color-ink-soft)">
-              <li>
-                Scalar <code>CausalImpact.estimate</code>
-                and <code>GibbsSampler.sample</code>: under a second at the {Speed.mcmc_samples()} samples raced here, seconds at
-                the hundreds you'd use for real work
-              </li>
-              <li>
-                Structured or seasonal <code>ModelSpec</code>s through MCMC: <em>minutes</em>
-                on CPU. Bluntly: precompute or background-job territory, never a request path
-              </li>
-            </ul>
+            <div class="font-display text-lg font-bold">The thorough way</div>
             <p class="report-prose mt-2 text-sm text-(--color-ink-soft)">
-              What the time buys: the sampler learns the variances from the data and reports
-              parameter uncertainty the fast lane simply assumes away.
+              Tries many explanations of the data and sees which ones fit. Its likely range also
+              covers what it had to work out for itself. Good for a decision you only make once,
+              when a few seconds or minutes don't matter.
             </p>
           </div>
         </div>
 
-        <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-          The racetrack: {Speed.total()} days of orders around a level of 100, with a lift
-          planted at day {Speed.pre_end() + 1} and left on. The figure below is the
-          milliseconds lane's opening move, computed on page load: a counterfactual
-          projected from the pre-period alone.
-        </p>
+        <.section_heading class="mt-12" eyebrow="Try it" title="A race between the two">
+          An online shop gets about 100 orders a day. On day {Speed.pre_end() + 1} it starts offering
+          free shipping. How many extra orders did that bring in over the next {@demo.scenario.truth.post_days} days?
+        </.section_heading>
 
         <.figure
           no="1"
-          caption={"The #{Speed.total()}-day series and the Operational forecast-first counterfactual, projected from days 1–#{Speed.pre_end()} without seeing a single post-period observation."}
+          caption="Orders per day. The dashed line is the quick way's prediction without free shipping, made only from the days before it started. The shading is the likely range."
           execution={@demo.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed orders" />
-            <.swatch color={:model} label="counterfactual" dash />
+            <.swatch color={:ink} label="what happened" />
+            <.swatch color={:model} label="prediction without free shipping" dash />
           </:legend>
           <.line_figure
             id="speed-scenario"
-            title="Speed benchmark scenario"
-            desc="Observed order volume is compared with the Operational forecast-first counterfactual over the post-period."
+            title="Orders per day, with and without free shipping"
+            desc={"Daily orders for #{Speed.total()} days, with the prediction without free shipping from day #{Speed.pre_end() + 1} and its likely range."}
             height={300}
-            y_label="orders/day"
+            y_label="orders per day"
+            x_label="day"
+            x_ticks={count_ticks(Speed.total(), 10)}
             series={[
               %{points: @demo.scenario.observations, color: :ink, width: 1.5},
               %{
@@ -149,7 +120,7 @@ defmodule BstsSiteWeb.SpeedLive do
                 fill: "var(--color-model-band)"
               }
             ]}
-            vlines={[%{x: Speed.pre_end(), label: "lift switches on"}]}
+            vlines={[%{x: Speed.pre_end(), label: "free shipping starts"}]}
           />
         </.figure>
 
@@ -164,7 +135,7 @@ defmodule BstsSiteWeb.SpeedLive do
             {race_button_label(@racing, @race)}
           </button>
           <span class="font-data text-xs text-(--color-ink-faint)">
-            times all three estimators on this server, right now
+            runs three methods on this data and times each one
           </span>
         </div>
 
@@ -172,18 +143,18 @@ defmodule BstsSiteWeb.SpeedLive do
           :if={@busy}
           role="status"
           aria-live="polite"
-          verdict="Another visitor is sampling, try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
           tone={:warning}
           class="mt-4"
         >
-          The MCMC lane is real work, so we cap how many races run at once.
+          We only run a few long calculations at a time, so the site stays quick for everyone.
         </.verdict_card>
 
         <.verdict_card
           :if={@error}
           role="alert"
           aria-live="polite"
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
           tone={:warning}
           class="mt-4"
         />
@@ -191,15 +162,15 @@ defmodule BstsSiteWeb.SpeedLive do
         <%= if @race do %>
           <.figure
             no="2"
-            caption={"Wall-clock time for each estimator on the identical #{Speed.total()}-point series, measured with :timer.tc during this race. The fast lanes are the barely-visible bars. That is the argument."}
+            caption="How long each method took, in milliseconds (thousandths of a second). There are two quick methods: one predicts ahead, the other fills in a gap in the data."
           >
             <:legend>
-              <.swatch color={:ink} label="measured on this server" />
+              <.swatch color={:ink} label="time taken" />
             </:legend>
             <.bar_figure
               id="race-latency"
-              title="Estimator latency race"
-              desc="Wall-clock runtime for each estimator lane on the same series, measured on this server in milliseconds."
+              title="Time taken by each method"
+              desc="One bar for each method showing how many milliseconds it took on this server."
               unit=" ms"
               height={180}
               items={
@@ -212,16 +183,16 @@ defmodule BstsSiteWeb.SpeedLive do
 
           <.figure
             no="3"
-            caption={"The answers, side by side: each lane's cumulative-effect estimate over the #{@demo.scenario.truth.post_days}-day post period, with 95% intervals#{if @revealed, do: ", and the planted truth in green"}."}
+            caption={"What each method answered: extra orders from free shipping over #{@demo.scenario.truth.post_days} days. The thin black lines are the likely ranges."}
           >
             <:legend>
-              <.swatch color={:lift} label="estimated cumulative effect" />
-              <.swatch :if={@revealed} color={:truth} label="planted truth" />
+              <.swatch color={:lift} label="extra orders (estimate)" />
+              <.swatch :if={@revealed} color={:truth} label="real answer" />
             </:legend>
             <.bar_figure
               id="race-answers"
-              title="Estimator answer comparison"
-              desc="Each estimator lane's cumulative-effect estimate is shown with interval bounds and the planted answer when revealed."
+              title="Each method's answer"
+              desc="One bar for each method with its estimated extra orders and likely range, and the real answer once shown."
               unit=" orders"
               height={200}
               items={answer_items(@race, @demo, @revealed)}
@@ -229,83 +200,89 @@ defmodule BstsSiteWeb.SpeedLive do
           </.figure>
 
           <p class="report-prose text-sm text-(--color-ink-soft)">
-            The honest footnotes. <code>estimate_from_filter</code> masks the effect window
-            and smooths, so its baseline may use observations from <em>after</em> the window,
-            which makes it an interpolation, not a forecast. In this race the window runs to
-            the end of the series, so there was nothing later to peek at. That's why its
-            mean lands within {fmt1(fast_lane_gap(@race))} orders of the forecast-first lane.
-            Point the window at the middle of a series and the two part ways. <code>Operational</code>'s forecast-first baseline never sees post-period data,
-            by construction. And the MCMC lane isn't just a slower way to the same number:
-            its interval carries parameter uncertainty, because the sampler learned the variances
-            the fast lanes were handed for free.
+            The two quick answers are within {fmt1(fast_lane_gap(@race))} orders of each other. They
+            agree this closely because the free shipping never ended. The method that fills gaps can use data
+            from after the gap as well as before it, and here there is none after. If the free
+            shipping had stopped halfway, the two could give quite different answers.
           </p>
 
           <div class="mt-4 grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
             <.verdict_card verdict={verdict_line(@race)} tone={:lift}>
               <:stat
-                label="Fastest lane"
+                label="Fastest"
                 value={"#{fmt_ms(fastest(@race).ms)} ms"}
                 hint={"#{fastest(@race).label}"}
               />
-              <:stat label="MCMC lane" value={"#{fmt_ms(mcmc_lane(@race).ms)} ms"} />
+              <:stat label="Thorough" value={"#{fmt_ms(mcmc_lane(@race).ms)} ms"} />
               <:stat
-                label="Speedup"
-                value={"#{fmt(@race.speedup)}×"}
-                hint="operational vs MCMC"
-              />
-              <:stat
-                label="Spread of the three means"
-                value={"#{fmt(@race.mean_spread)} orders"}
+                label="How much longer"
+                value={"#{fmt(@race.speedup)} times"}
+                hint="thorough compared with predicting ahead"
               />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: +#{fmt(@demo.scenario.truth.lift_per_day)} orders/day for #{@demo.scenario.truth.post_days} days, +#{fmt(@demo.scenario.truth.cumulative_lift)} cumulative."}
+              truth={"Free shipping brought in #{fmt(@demo.scenario.truth.lift_per_day)} extra orders a day. Over #{@demo.scenario.truth.post_days} days, that is #{fmt(@demo.scenario.truth.cumulative_lift)}."}
               grade={grade_line(@race, @demo.scenario.truth)}
             />
           </div>
         <% end %>
 
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-          A note on the machine: this server runs Nx's <code>{backend_name(@demo.execution)}</code>.
-          <%= if backend_name(@demo.execution) =~ "EXLA" do %>
-            That is the JIT-compiled lane: the <code>defn</code>
-            kernels the fast lanes are built on run as native code here.
-          <% else %>
-            That is pure Elixir with no native acceleration. In your own deployment, EXLA can
-            JIT-compile the <code>defn</code> paths the fast lanes are built on.
-          <% end %>
-          Every number on this page is measured live when you click, so it depends on the
-          machine. That is the point of measuring it here.
+          The times are measured when you press the button, so they depend on how busy this server is.
         </p>
+
+        <.expert_terms>
+          <:term name="Kalman filter">
+            The quick way. <code>BstsNx.Operational</code>
+            predicts ahead. <code>CausalImpact.estimate_from_filter</code>
+            fills the gap. You give both of them the variances, the sizes of the random movement.
+          </:term>
+          <:term name="Gibbs sampling, a kind of MCMC">
+            The thorough way. <code>CausalImpact.estimate</code> learns the variances from the data.
+          </:term>
+          <:term name="Posterior samples">
+            The tries. This race uses {Speed.mcmc_samples()} to keep it short. Real work uses
+            hundreds.
+          </:term>
+          <:term name="Structured or seasonal models">
+            Models with a repeating pattern. With the thorough way they take minutes, so run them in
+            the background, not while someone is waiting.
+          </:term>
+          <:term name="Nx backend">
+            What does the arithmetic. This server uses <code>{backend_name(@demo.execution)}</code>.
+            <%= if backend_name(@demo.execution) =~ "EXLA" do %>
+              It compiles the calculations to fast machine code.
+            <% else %>
+              That is plain Elixir. Installing EXLA makes the quick methods faster.
+            <% end %>
+          </:term>
+        </.expert_terms>
 
         <.under_the_hood code={Speed.code_snippet()} />
 
         <div class="mt-8 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/engine/kalman"}
-            eyebrow="The fast lane's engine"
-            title="The Kalman filter chapter"
+            eyebrow="How it works, step 2"
+            title="Finding the real value behind shaky measurements"
           >
-            Both millisecond lanes are this one algorithm: a handful of predict-update
-            recursions per observation.
+            The simple method behind the quick way.
           </.cross_link>
           <.cross_link
-            navigate={~p"/engine/counterfactual"}
-            eyebrow="What the slow lane buys"
-            title="The world that didn't happen"
+            navigate={~p"/engine/gibbs"}
+            eyebrow="How it works, step 4"
+            title="Working out how random the data is"
           >
-            Watch what {Speed.mcmc_samples()} posterior draws actually look like: the
-            spaghetti the fast lanes summarize away.
+            What the thorough way does with its extra time.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/anomaly"}
-            eyebrow="The fast lane at work"
-            title="Anomaly detection, per event"
+            eyebrow="Example: a website"
+            title="Is the website slowing down?"
           >
-            A production-shaped use of the milliseconds lane: fit and score on every
-            interaction, no queue, no spinner.
+            A job that needs the quick way.
           </.cross_link>
         </div>
       </div>
@@ -329,7 +306,7 @@ defmodule BstsSiteWeb.SpeedLive do
 
     if revealed do
       lanes ++
-        [%{label: "planted truth", value: demo.scenario.truth.cumulative_lift, color: :truth}]
+        [%{label: "real answer", value: demo.scenario.truth.cumulative_lift, color: :truth}]
     else
       lanes
     end
@@ -346,7 +323,7 @@ defmodule BstsSiteWeb.SpeedLive do
   end
 
   defp verdict_line(race) do
-    "Three lanes, roughly one answer: means within #{fmt(race.mean_spread)} orders of each other."
+    "All three methods land within #{fmt(race.mean_spread)} orders of each other."
   end
 
   defp grade_line(race, truth) do
@@ -354,18 +331,18 @@ defmodule BstsSiteWeb.SpeedLive do
 
     case n do
       ^of_n ->
-        "The planted truth sits inside all #{of_n} intervals. The lanes disagree on cost, not on the answer."
+        "All #{of_n} methods got it right: the real answer is inside each likely range."
 
       0 ->
-        "The planted truth fell outside every interval this race. That is rare, and worth a visit to the calibration page."
+        "All of them missed this time: the real answer is outside every likely range. That should be rare."
 
       _ ->
-        "The planted truth sits inside #{n} of #{of_n} intervals. Interval widths differ by lane, and the MCMC interval also carries parameter uncertainty."
+        "#{n} of the #{of_n} methods got it right, with the real answer inside their likely range."
     end
   end
 
   defp race_button_label(true, _race), do: "Racing…"
-  defp race_button_label(false, nil), do: "Race the lanes"
+  defp race_button_label(false, nil), do: "Start the race"
   defp race_button_label(false, _race), do: "Race again"
 
   # "{Nx.BinaryBackend, []}" -> "Nx.BinaryBackend"

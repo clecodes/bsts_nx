@@ -17,7 +17,7 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Why raw data lies")
+     |> assign(page_title: "Can you tell a real change from luck?")
      |> assign(batch: batch, counter: 0, guess: nil, revealed: false)}
   end
 
@@ -55,14 +55,12 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
         <.section_heading
           level={1}
           class="mt-4"
-          eyebrow="Engine · chapter 1"
-          title="Why raw data lies"
+          eyebrow="How it works, step 1"
+          title="Can you tell a real change from luck?"
         >
-          Each series below is {NoiseQuiz.n()} steps of a random walk: accumulated coin-flip
-          noise with no trend, no seasonality, no cause. Except one: from step {NoiseQuiz.half()},
-          it carries a planted shift ramping to +{fmt(NoiseQuiz.shift())} per step.
-          Your eyes evolved to find patterns, so all four will look like they're going somewhere.
-          Click the one you think is hiding the real effect.
+          Each of these four lines starts at zero and takes {NoiseQuiz.n()} steps. Every step goes
+          up or down by a random amount, like a coin toss. Nothing is behind it. But one line is
+          different: from step {NoiseQuiz.half()} on, we pushed it up by {fmt(NoiseQuiz.shift())}. Click the line you think we pushed.
         </.section_heading>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -71,11 +69,10 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
             phx-click="regenerate"
             class="btn btn-sm btn-outline font-data text-xs"
           >
-            Deal four fresh walks
+            Give me four new lines
           </button>
           <span class="font-data text-xs text-(--color-ink-faint)">
-            set #{@counter + 1} (the counter seeds the generator, so every visitor's set
-            #{@counter + 1} is identical)
+            Round {@counter + 1}
           </span>
         </div>
 
@@ -86,7 +83,7 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
             caption={walk_caption(i, @guess, @batch)}
           >
             <:legend :if={@guess}>
-              <.swatch color={:model} label="filter's baseline" dash />
+              <.swatch color={:model} label="prediction from the first half" dash />
             </:legend>
             <button
               type="button"
@@ -94,7 +91,7 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
               phx-click="guess"
               phx-value-walk={i}
               disabled={@guess != nil}
-              aria-label={"Guess walk #{Enum.at(@batch.labels, i)}"}
+              aria-label={"Choose line #{Enum.at(@batch.labels, i)}"}
               class={[
                 "block w-full rounded-sm transition-shadow disabled:opacity-100",
                 @guess == nil && "cursor-pointer hover:ring-2 hover:ring-(--color-model)",
@@ -105,8 +102,9 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
             >
               <.line_figure
                 id={"walk-chart-#{i}"}
-                title={"Random walk #{Enum.at(@batch.labels, i)}"}
-                desc="One random walk candidate in the noise quiz, with the filter baseline and uncertainty band shown after a guess."
+                title={"Line #{Enum.at(@batch.labels, i)}"}
+                desc="One of the four lines in the quiz. After you choose, it also shows the prediction made from the first half and its likely range."
+                x_label="step"
                 height={210}
                 width={440}
                 series={walk_series(walk, Enum.at(@batch.verdicts, i), @guess)}
@@ -118,99 +116,103 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
         </div>
 
         <p :if={@guess == nil} class="report-prose mt-1 text-sm text-(--color-ink-soft)">
-          One honest warning before you click: each chart is scaled to fill its own frame, exactly how dashboards do it. The axes tell the truth; the shapes exaggerate.
+          A hint: check the numbers on the left. Each chart is stretched to fill its box, so a small wobble can look like a big climb.
         </p>
 
         <section :if={@guess != nil}>
           <.figure
             no="5"
-            caption="Cumulative second-half effect estimated for each walk, with 95% intervals. A walk is flagged only if its interval excludes zero."
+            caption="How far each line ended up above or below its prediction, added up over the second half. The thin black line is the likely range. If the range includes zero, the wandering could just be luck."
             execution={@batch.execution}
           >
             <:legend>
-              <.swatch color={:lift} label="estimated cumulative effect" />
+              <.swatch color={:lift} label="total difference from the prediction" />
             </:legend>
             <.bar_figure
               id="quiz-verdict-bars"
-              title="Noise quiz effect intervals"
-              desc="Cumulative second-half effects for the four walks are shown with 95% intervals."
+              title="Difference from the prediction for each line"
+              desc="One bar for each of the four lines, showing its total difference from the prediction over the second half and its likely range."
               height={220}
               items={verdict_items(@batch)}
             />
           </.figure>
 
           <p class="report-prose -mt-3 mb-4 px-1 text-xs text-(--color-ink-faint)">
-            Footnote: <code>estimate_from_filter</code>
-            is the library's fast lane, a
-            filter-and-smooth interpolation that gets to see every point it isn't told to mask.
-            Here we masked the whole second half, so it behaves like a forecast. In general its
-            baseline is not a causal counterfactual. It also gets handed the true step size; learning that from data is the Gibbs chapter's job. And because a 95% interval clears the
-            bar on pure noise about one time in twenty, we deal only vetted sets. The
-            calibration page shows what happens when nobody vets.
-            <.link navigate={~p"/speed"} class="underline underline-offset-2">
-              More on the fast lane →
-            </.link>
+            Two things made this easier for BstsNx. We told it how big the random steps usually are,
+            which in real life it has to work out (that is step 4). And about 1 time in 20, a line
+            that is pure luck would fool it, so we picked rounds where that didn't happen.
+            <.link
+              navigate={~p"/trust/calibration"}
+              class="underline underline-offset-2"
+            >See how it does when nobody picks.</.link>
           </p>
 
           <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
             <.verdict_card verdict={verdict_line(@guess, @batch)} tone={verdict_tone(@guess, @batch)}>
-              Your eyes had one look. The filter had a model: it projected each walk's
-              second half from its first, then asked whether the gap was bigger than
-              the walk's own step noise could explain.
+              BstsNx looked at the first half of each line and predicted the second half. Then it
+              asked: did the line move further from the prediction than random steps usually would?
               <:stat
-                label={"Walk #{Enum.at(@batch.labels, @batch.planted)} (planted)"}
+                label={"Line #{Enum.at(@batch.labels, @batch.planted)} (the one we pushed)"}
                 value={signed(planted_verdict(@batch).mean)}
                 hint={ci_hint(planted_verdict(@batch))}
               />
               <:stat
                 :if={@guess != @batch.planted}
-                label={"Walk #{Enum.at(@batch.labels, @guess)} (your pick)"}
+                label={"Line #{Enum.at(@batch.labels, @guess)} (your choice)"}
                 value={signed(guess_verdict(@guess, @batch).mean)}
                 hint={ci_hint(guess_verdict(@guess, @batch))}
               />
-              <:stat label="Second half" value={"#{NoiseQuiz.n() - NoiseQuiz.half()} steps"} />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: a shift ramping to +#{fmt(@batch.truth.shift)} per step from step #{@batch.truth.start} of walk #{Enum.at(@batch.labels, @batch.planted)} (#{signed(@batch.truth.cumulative)} cumulative)."}
+              truth={"We pushed line #{Enum.at(@batch.labels, @batch.planted)}. From step #{@batch.truth.start} the push grew quickly to +#{fmt(@batch.truth.shift)}. Added up over the second half, that is #{signed(@batch.truth.cumulative)}."}
               grade={grade_line(@batch)}
             />
           </div>
         </section>
 
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-          This is the whole reason the site exists. A random walk grows "trends" out of
-          nothing. It has to end up somewhere, and wherever it ends up looks like a story.
-          Your eyes find the pattern; the filter quantifies the doubt. Three of those
-          intervals straddle zero, which is the model saying, plainly, "a walk like this
-          wanders that much on its own."
+          This is why BstsNx exists. Pure luck makes lines that climb, fall and turn, and people see
+          a story in every one of them. Sales, visitors and prices wander in the same way. So
+          before you ask "what caused this?", ask "would it have wandered this far anyway?"
         </p>
+
+        <.expert_terms>
+          <:term name="Noise">Random ups and downs with no cause behind them.</:term>
+          <:term name="Random walk">
+            A line where each step goes up or down by a random amount from wherever it was.
+          </:term>
+          <:term name="Statistically significant">
+            Further from the prediction than luck would usually take it: the likely range doesn't
+            include zero.
+          </:term>
+          <:term name="False positive">Luck that gets mistaken for a real change.</:term>
+        </.expert_terms>
 
         <.under_the_hood code={NoiseQuiz.code_snippet()} />
 
         <div class="mt-8 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/engine/kalman"}
-            eyebrow="Engine · chapter 2"
-            title="Tracking a signal through noise"
+            eyebrow="Next: step 2"
+            title="Finding the real value behind shaky measurements"
           >
-            The machine that drew those baselines: a Kalman filter you can detune yourself.
+            How BstsNx keeps track of a value it can't see clearly.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Engine · chapter 4"
-            title="Learning the noise"
+            eyebrow="How it works, step 4"
+            title="Working out how random the data is"
           >
-            We told the filter the true step size. The Gibbs sampler has to learn it from data.
+            Here we told BstsNx how big the random steps are. This is how it finds out by itself.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/calibration"}
-            eyebrow="Trust"
-            title="Are the intervals honest?"
+            eyebrow="Can I trust it?"
+            title="Five tests where we know the answer"
           >
-            Five planted truths, every interval graded in public: a spot-check of the
-            one-in-twenty promise.
+            How often is the real answer inside the likely range?
           </.cross_link>
         </div>
       </div>
@@ -218,8 +220,8 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
     """
   end
 
-  # Before the guess the charts show only raw walks; afterwards each gets the
-  # filter's projected baseline and 95% band overlaid.
+  # Before the guess the charts show only the lines; afterwards each gets the
+  # prediction and its likely range overlaid.
   defp walk_series(walk, _verdict, nil), do: [%{points: walk, color: :ink, width: 1.3}]
 
   defp walk_series(walk, verdict, _guess) do
@@ -259,25 +261,25 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
   defp parse_walk(_), do: nil
 
   defp walk_caption(i, nil, batch) do
-    "Walk #{Enum.at(batch.labels, i)}: #{NoiseQuiz.n()} steps, axes scaled to fill the frame."
+    "Line #{Enum.at(batch.labels, i)}."
   end
 
   defp walk_caption(i, guess, batch) do
     label = Enum.at(batch.labels, i)
 
     cond do
-      i == batch.planted -> "Walk #{label}: the planted shift lived here."
-      i == guess -> "Walk #{label}: your pick. Pure noise."
-      true -> "Walk #{label}: pure noise."
+      i == batch.planted -> "Line #{label}: this is the one we pushed."
+      i == guess -> "Line #{label}: your choice. Pure luck."
+      true -> "Line #{label}: pure luck."
     end
   end
 
   defp verdict_items(batch) do
     Enum.with_index(batch.verdicts, fn v, i ->
-      suffix = if i == batch.planted, do: " (planted)", else: ""
+      suffix = if i == batch.planted, do: " (pushed)", else: ""
 
       %{
-        label: "#{Enum.at(batch.labels, i)}#{suffix}",
+        label: "Line #{Enum.at(batch.labels, i)}#{suffix}",
         value: v.mean,
         lower: v.lower,
         upper: v.upper,
@@ -292,22 +294,22 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
   @doc """
   The verdict headline. Honest about a batch that exhausted its vetting
   attempts (`clean?: false`, see `BstsSite.Demos.NoiseQuiz.batch/1`):
-  neither guess branch's claim ("the filter agrees", "the only interval
-  that excludes zero") is guaranteed true off a non-clean set, so neither
+  neither guess branch's claim ("BstsNx agrees", "the only one that luck
+  can't easily explain") is guaranteed true off a non-clean set, so neither
   is rendered. Public so its behavior on a non-clean batch is unit-tested
   directly (see `shapes_test.exs`).
   """
   def verdict_line(_guess, %{clean?: false}) do
-    "This deal was ambiguous. Regenerate for a cleaner one."
+    "This round was too close to call. Try four new lines."
   end
 
   def verdict_line(guess, batch) do
     planted_label = Enum.at(batch.labels, batch.planted)
 
     if guess == batch.planted do
-      "Your eyes got it, and the filter agrees: walk #{planted_label}."
+      "You got it, and BstsNx agrees: line #{planted_label}."
     else
-      "Your eyes said #{Enum.at(batch.labels, guess)}. The filter says #{planted_label}, the only interval that excludes zero."
+      "You chose line #{Enum.at(batch.labels, guess)}. BstsNx says line #{planted_label}, the only one that luck can't easily explain."
     end
   end
 
@@ -320,11 +322,11 @@ defmodule BstsSiteWeb.Engine.NoiseLive do
     v = planted_verdict(batch)
 
     if truth >= v.lower and truth <= v.upper do
-      "The planted #{signed(truth)} sits inside the filter's 95% interval [#{fmt(v.lower)}, #{fmt(v.upper)}]. Recovered."
+      "BstsNx got it right: #{signed(truth)} is inside its likely range of #{signed(v.lower)} to #{signed(v.upper)}."
     else
-      "The planted #{signed(truth)} fell outside the filter's interval [#{fmt(v.lower)}, #{fmt(v.upper)}]. That is rare, and exactly what the calibration page keeps score on."
+      "BstsNx found the right line but not the right amount: #{signed(truth)} is outside its likely range of #{signed(v.lower)} to #{signed(v.upper)}."
     end
   end
 
-  defp ci_hint(v), do: "95% CI [#{fmt(v.lower)}, #{fmt(v.upper)}]"
+  defp ci_hint(v), do: "likely between #{signed(v.lower)} and #{signed(v.upper)}"
 end

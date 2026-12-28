@@ -1,9 +1,8 @@
 defmodule BstsSiteWeb.Demos.AnomalyLive do
   @moduledoc """
-  The ops-monitoring demo: plant latency spikes in a 36-hour monitoring
-  window and watch `BstsNx.Applications.AnomalyDetector` grade them
-  against a streaming Kalman baseline, refit and rescored inline on
-  every interaction.
+  The website monitoring demo: add slowdowns to Monday and Tuesday and watch
+  `BstsNx.Applications.AnomalyDetector` decide which hours were unusual,
+  refit and rescored inline on every interaction.
   """
   use BstsSiteWeb, :live_view
 
@@ -23,7 +22,7 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Is this spike an anomaly?")
+     |> assign(page_title: "Is the website slowing down?")
      |> assign(anomalies: anomalies, alpha: alpha, hour: 15, magnitude: 20, revealed: false)
      |> assign(demo: demo)}
   end
@@ -67,20 +66,23 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
     ~H"""
     <Layouts.app flash={@flash} track={:questions}>
       <div class="mx-auto max-w-4xl">
-        <.section_heading level={1} eyebrow="Ops monitoring" title="Is this spike an anomaly?">
-          A service hums along at roughly {fmt(hd(@demo.predicted))} ms.
-          Lines like this one never hold still. The question is never "did it move?"
-          but "did it move more than its own noise says it should?". Below are {Anomaly.history_hours()} hours of normal latency the detector trained on, then a {Anomaly.window_hours()}-hour monitoring window it scores one hour at a time.
-          You plant the spikes. The model decides which ones deserve a page.
+        <.section_heading
+          level={1}
+          eyebrow="Example: a website"
+          title="Is the website slowing down, or is this normal?"
+        >
+          Pages on this website usually load in about {fmt(hd(@demo.predicted))} milliseconds, or
+          thousandths of a second. It is never exactly the same: some hours are a little faster and some a
+          little slower. That is normal, and nobody should be woken up for it. BstsNx learns what
+          normal looks like from Wednesday to Sunday. Then it checks each hour of Monday and
+          Tuesday morning, and raises an alarm when an hour is too unusual.
         </.section_heading>
-        <.mantra active={:compare} />
 
         <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-          Two spikes are planted to start: an obvious +{obvious_default().magnitude}&nbsp;ms
-          and a subtle +{subtle_default().magnitude}&nbsp;ms.
-          Every slider drag and click refits the baseline and rescores the window. The whole round trip is a single Kalman filter pass, measured live in the
-          figure captions. Alpha is the false-alarm budget: the fraction of quiet
-          hours you're willing to page someone for.
+          We made up this website, and we have slowed it down twice: by {obvious_default().magnitude}&nbsp;ms
+          on {time(obvious_default().hour)}, which is easy to see, and by {subtle_default().magnitude}&nbsp;ms on {time(
+            subtle_default().hour
+          )}, which is not. (ms is short for milliseconds.) Add your own slowdowns below.
         </p>
 
         <form
@@ -90,15 +92,15 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
         >
           <.param_slider
             name="hour"
-            label="Plant at hour"
+            label="When"
             min={Anomaly.hour_range().first}
             max={Anomaly.hour_range().last}
             value={@hour}
-            display={"hour #{@hour} of the window"}
+            display={time(@hour)}
           />
           <.param_slider
             name="magnitude"
-            label="Spike magnitude"
+            label="How much slower"
             min={Anomaly.magnitude_range().first}
             max={Anomaly.magnitude_range().last}
             value={@magnitude}
@@ -107,16 +109,22 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
           <label class="block">
             <div class="flex items-baseline justify-between gap-2">
               <span class="font-data text-[0.7rem] uppercase tracking-wider text-(--color-ink-soft)">
-                Alpha: false-alarm budget
+                How easily to raise an alarm
               </span>
               <span class="font-data text-xs tabular-nums text-(--color-ink)">
-                |z| &gt; {fmt2(@demo.threshold)}
+                beyond ±{fmt1(@demo.tolerance_ms)} ms
               </span>
             </div>
             <select name="alpha" class="select select-sm mt-1 w-full font-data text-sm">
-              <option value="0.01" selected={@alpha == 0.01}>0.01 (strict, 99% band)</option>
-              <option value="0.05" selected={@alpha == 0.05}>0.05 (standard, 95% band)</option>
-              <option value="0.10" selected={@alpha == 0.10}>0.10 (loose, 90% band)</option>
+              <option value="0.01" selected={@alpha == 0.01}>
+                Rarely
+              </option>
+              <option value="0.05" selected={@alpha == 0.05}>
+                Normally
+              </option>
+              <option value="0.10" selected={@alpha == 0.10}>
+                Easily
+              </option>
             </select>
           </label>
         </form>
@@ -127,19 +135,19 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
             phx-click="add_anomaly"
             class="btn btn-sm btn-outline font-data text-xs"
           >
-            Plant +{@magnitude} ms at hour {@hour}
+            Add a {@magnitude} ms slowdown on {time(@hour)}
           </button>
           <span
             :for={a <- @demo.anomalies}
             class="inline-flex items-center gap-1.5 rounded-full border border-(--color-grid) bg-(--color-paper-raised) px-3 py-1 font-data text-xs tabular-nums"
           >
-            +{a.magnitude} ms @ hour {a.hour}
+            {time(a.hour)}: {a.magnitude} ms slower
             <button
               type="button"
               phx-click="remove_anomaly"
               phx-value-hour={a.hour}
               class="touch-target rounded-full text-(--color-ink-faint) hover:text-(--color-lift)"
-              aria-label={"remove the spike at hour #{a.hour}"}
+              aria-label={"Remove the slowdown on #{time(a.hour)}"}
             >
               ×
             </button>
@@ -150,27 +158,28 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
             phx-click="clear_anomalies"
             class="btn btn-sm btn-ghost font-data text-xs text-(--color-ink-faint)"
           >
-            clear all
+            Remove all
           </button>
         </div>
 
         <.figure
           no="1"
-          caption={"#{Anomaly.history_hours() + Anomaly.window_hours()} hours of server latency. The detector trains on the first #{Anomaly.history_hours()}, then checks each monitoring hour against a one-step-ahead prediction. The shaded band is its ±#{fmt1(@demo.tolerance_ms)} ms tolerance at alpha #{fmt_alpha(@alpha)}."}
+          caption="How long pages took to load, hour by hour. The dashed blue line is what BstsNx expects for the next hour, and the blue shading is the normal range around it. A pink cross marks each hour outside the normal range: an alarm."
           execution={@demo.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed latency" />
-            <.swatch color={:model} label="one-step prediction" dash />
-            <.swatch color={:lift} label="flagged" />
-            <.swatch :if={@revealed} color={:truth} label="planted spike" />
+            <.swatch color={:ink} label="load time" />
+            <.swatch color={:model} label="expected load time" dash />
+            <.swatch color={:lift} label="alarm" />
+            <.swatch :if={@revealed} color={:truth} label="real slowdown" />
           </:legend>
           <.line_figure
             id="anomaly-stream"
-            title="Latency stream with anomaly flags"
-            desc="Observed latency is compared with the detector's one-step predictions. Flagged and planted spike markers appear in the monitoring window."
+            title="Page load time, hour by hour"
+            desc="Load times from Wednesday to Tuesday noon. From Monday, a dashed line shows the expected load time with its normal range, and markers show the alarms."
             height={320}
-            y_label="latency (ms)"
+            y_label="page load time in milliseconds"
+            x_ticks={Enum.with_index(~w(Wed Thu Fri Sat Sun Mon Tue), &{24 * &2, &1})}
             series={[
               %{points: @demo.observations, color: :ink, width: 1.5},
               %{
@@ -189,28 +198,32 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
                 fill: "var(--color-model-band)"
               }
             ]}
-            vlines={[%{x: @demo.window_start, label: "monitoring starts"}]}
+            vlines={[%{x: @demo.window_start, label: "checking starts"}]}
             markers={stream_markers(@demo, @revealed)}
           />
         </.figure>
 
         <.figure
           no="2"
-          caption={"The anomaly score for each monitoring hour: the one-step prediction error divided by the sd the filter reports for it. Hours beyond the dashed ±#{fmt2(@demo.threshold)} lines are flagged."}
+          caption="How unusual each hour was. 0 means pages loaded exactly as fast as expected. Any hour above the top dotted line or below the bottom one raises an alarm. Changing how easily it raises an alarm moves those lines."
           execution={@demo.execution}
         >
           <:legend>
-            <.swatch color={:model} label="z-score" />
-            <.swatch color={:ink} label={"±#{fmt2(@demo.threshold)} threshold"} dash />
-            <.swatch color={:lift} label="flagged" />
-            <.swatch :if={@revealed} color={:truth} label="planted spike" />
+            <.swatch color={:model} label="how unusual" />
+            <.swatch color={:ink} label="alarm lines" dash />
+            <.swatch color={:lift} label="alarm" />
+            <.swatch :if={@revealed} color={:truth} label="real slowdown" />
           </:legend>
           <.line_figure
             id="anomaly-zscores"
-            title="Anomaly z-scores"
-            desc="Monitoring-hour z-scores are plotted against positive and negative threshold lines. Flagged and planted spike markers appear when present."
+            title="How unusual each hour was"
+            desc="A score for each hour of Monday and Tuesday morning, with alarm lines above and below zero. Markers show the alarms and, once shown, the real slowdowns."
             height={240}
-            y_label="z-score"
+            y_label="how unusual (0 = exactly as expected)"
+            x_ticks={
+              for h <- [0, 6, 12, 18, 24, 30],
+                  do: {h, String.replace(time(h), ~r/^(...)\w* at/, "\\1")}
+            }
             series={[%{points: @demo.z_scores, color: :model, width: 1.75}]}
             hlines={[%{y: @demo.threshold}, %{y: -@demo.threshold}]}
             markers={z_markers(@demo, @revealed)}
@@ -218,62 +231,66 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
         </.figure>
 
         <p class="report-prose text-sm text-(--color-ink-soft)">
-          This is the sensitivity dial, laid bare. At alpha {fmt_alpha(@alpha)} the tolerance
-          band is ±{fmt1(@demo.tolerance_ms)}&nbsp;ms, and pure noise is expected to cross it about {fmt1(
+          There is no perfect setting. If alarms are rare, small slowdowns slip through. If alarms
+          come easily, normal hours set them off. With the current setting, expect about {fmt1(
             @demo.expected_false_alarms
-          )} times per clean {Anomaly.window_hours()}-hour window.
-          Tighten alpha and small spikes slip inside the band. Loosen it and quiet hours start
-          paging you. One more honest detail: the detector is streaming, so each observation it
-          scores gets absorbed into its level estimate. Plant a big spike and watch the
-          prediction get dragged upward for the next few hours.
+          )} false alarms in {Anomaly.window_hours()} perfectly normal hours. BstsNx also keeps
+          learning as it goes. After a big slowdown it expects slower pages for the next few hours,
+          and you can see the dashed line rise.
         </p>
 
         <div class="mt-4 grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
           <.verdict_card verdict={verdict_line(@demo)} tone={verdict_tone(@demo)}>
             <:stat
-              label="Flagged"
-              value={"#{length(@demo.flagged_hours)} of #{Anomaly.window_hours()} hours"}
+              label="Alarms"
+              value={"#{length(@demo.flagged_hours)} in #{Anomaly.window_hours()} hours"}
             />
             <:stat
-              label="Tolerance band"
+              label="Normal range"
               value={"±#{fmt1(@demo.tolerance_ms)} ms"}
-              hint={"|z| > #{fmt2(@demo.threshold)}"}
+              hint="around the expected load time"
             />
-            <:stat
-              label="Expected false alarms"
-              value={fmt1(@demo.expected_false_alarms)}
-              hint="per clean window"
-            />
-            <:stat label="Max |z| seen" value={fmt1(@demo.summary.max_abs_z_score)} />
           </.verdict_card>
 
           <.reveal_truth
             revealed={@revealed}
-            label="Reveal & grade the detector"
             truth={truth_line(@demo)}
             grade={grade_line(@demo)}
           />
         </div>
+
+        <.expert_terms>
+          <:term name="Latency">How long something takes to respond. Here, page load time.</:term>
+          <:term name="Anomaly">An hour outside the normal range.</:term>
+          <:term name="z-score">
+            The "how unusual" number: how far off the expected value was, divided by how far off it
+            usually is. The current alarm lines are at ±{fmt2(@demo.threshold)}.
+          </:term>
+          <:term name="Alpha, or significance level">
+            How easily to raise an alarm, written as the share of normal hours that set one off.
+            It is {fmt_alpha(@alpha)} right now.
+          </:term>
+          <:term name="Kalman filter">
+            The method that updates the expected load time after every hour.
+          </:term>
+        </.expert_terms>
 
         <.under_the_hood code={Anomaly.code_snippet()} />
 
         <div class="mt-8 grid gap-4 sm:grid-cols-2">
           <.cross_link
             navigate={~p"/engine/kalman"}
-            eyebrow="The engine underneath"
-            title="The Kalman filter chapter"
+            eyebrow="How it works, step 2"
+            title="Finding the real value behind shaky measurements"
           >
-            The anomaly score is nothing exotic: it's the filter's one-step prediction
-            error, divided by the sd the filter itself reports. That chapter shows the
-            same machinery in slow motion.
+            How BstsNx keeps its idea of "normal" up to date, one measurement at a time.
           </.cross_link>
           <.cross_link
             navigate={~p"/speed"}
-            eyebrow="Why this page never spins"
-            title="The speed lane"
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
           >
-            Fit and score is a single filter pass: {@demo.execution.elapsed_ms} ms on this
-            server just now, no MCMC anywhere. That's why it reruns on every slider drag.
+            Checking a website has to be fast. This page uses the quick way.
           </.cross_link>
         </div>
       </div>
@@ -324,23 +341,23 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
   # -- Verdict ---------------------------------------------------------------
 
   defp verdict_line(%{anomalies: [], flagged_hours: []}) do
-    "All quiet: nothing flagged in the monitoring window."
+    "All quiet. No alarms."
   end
 
   defp verdict_line(%{anomalies: [], flagged_hours: flagged}) do
-    "#{length(flagged)} #{plural(length(flagged), "false alarm", "false alarms")}: noise alone crossed the threshold."
+    "#{length(flagged)} #{plural(length(flagged), "false alarm", "false alarms")}. Nothing was wrong, but #{plural(length(flagged), "an hour", "some hours")} looked unusual by chance."
   end
 
   defp verdict_line(%{anomalies: planted, hits: hits, misses: [], false_alarms: []}) do
-    "Caught #{length(hits)} of #{length(planted)} planted spikes, with zero false alarms."
+    "Caught #{length(hits)} of #{length(planted)} slowdowns, with no false alarms."
   end
 
   defp verdict_line(%{anomalies: planted, hits: hits, misses: misses}) when misses != [] do
-    "Caught #{length(hits)} of #{length(planted)}, and #{length(misses)} slipped inside the tolerance band."
+    "Caught #{length(hits)} of #{length(planted)} slowdowns. #{length(misses)} looked too much like a normal hour."
   end
 
   defp verdict_line(%{anomalies: planted, hits: hits, false_alarms: fa}) do
-    "Caught all #{length(hits)} of #{length(planted)}, but cried wolf on #{length(fa)} quiet #{plural(length(fa), "hour", "hours")}."
+    "Caught #{length(hits)} of #{length(planted)} slowdowns, but also raised #{length(fa)} #{plural(length(fa), "false alarm", "false alarms")}."
   end
 
   defp verdict_tone(%{anomalies: [], flagged_hours: []}), do: :neutral
@@ -353,17 +370,16 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
   # -- Reveal ----------------------------------------------------------------
 
   defp truth_line(%{anomalies: []}) do
-    "Nothing planted, so every flag in this window is a false alarm."
+    "There were no slowdowns, so every alarm is a false one."
   end
 
   defp truth_line(%{anomalies: anomalies}) do
-    "Planted: " <>
-      Enum.map_join(anomalies, ", ", fn a -> "+#{a.magnitude} ms at hour #{a.hour}" end) <>
-      " (hours into the monitoring window)."
+    "The website really slowed down on " <>
+      Enum.map_join(anomalies, ", ", fn a -> "#{time(a.hour)} (by #{a.magnitude} ms)" end) <> "."
   end
 
   defp grade_line(%{anomalies: [], flagged_hours: []}) do
-    "The detector agreed: a quiet window, zero flags."
+    "BstsNx agreed: no alarms."
   end
 
   defp grade_line(demo) do
@@ -378,33 +394,29 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
     detail =
       Enum.map_join(demo.misses, "; ", fn h ->
         a = Enum.find(demo.anomalies, &(&1.hour == h))
-        z = Enum.at(demo.z_scores, h)
-
-        "+#{a.magnitude} ms at hour #{h} scored |z| = #{fmt2(abs(z))}, under the #{fmt2(demo.threshold)} bar"
+        "#{time(h)}, #{a.magnitude} ms slower"
       end)
 
-    "Missed: #{detail}. A spike smaller than the tolerance band is, to this model, indistinguishable from noise. Loosen alpha and the bar drops."
+    "Missed: #{detail}. A slowdown that small looks just like a normal hour. Raising alarms more easily might catch it."
   end
 
   defp false_alarm_sentence(%{false_alarms: []}), do: nil
 
   defp false_alarm_sentence(%{anomalies: []} = demo) do
-    hours = Enum.map_join(demo.false_alarms, ", ", &"#{&1}")
-
-    "False #{plural(length(demo.false_alarms), "alarm", "alarms")} at #{plural(length(demo.false_alarms), "hour", "hours")} #{hours}: quiet #{plural(length(demo.false_alarms), "hour", "hours")} whose noise crossed the bar. Expect about #{fmt1(demo.expected_false_alarms)} per clean window at alpha #{fmt_alpha(demo.alpha)}."
+    "False #{plural(length(demo.false_alarms), "alarm", "alarms")}: #{alarm_times(demo)}. #{plural(length(demo.false_alarms), "That was a normal hour", "Those were normal hours")} that looked unusual by chance."
   end
 
   defp false_alarm_sentence(demo) do
-    hours = Enum.map_join(demo.false_alarms, ", ", &"#{&1}")
-
-    "Also flagged: #{plural(length(demo.false_alarms), "hour", "hours")} #{hours} (#{plural(length(demo.false_alarms), "an hour", "hours")} we didn't plant). Either noise, or the aftershock of a real spike being absorbed into the level estimate."
+    "It also raised an alarm for #{alarm_times(demo)}, when we added nothing. That is either chance, or BstsNx still adjusting after a real slowdown."
   end
 
   defp clean_sentence(%{misses: [], false_alarms: [], hits: hits}) when hits != [] do
-    "Every planted spike crossed the threshold and nothing else did: a clean scorecard at this alpha."
+    "Every real slowdown set off an alarm, and nothing else did."
   end
 
   defp clean_sentence(_demo), do: nil
+
+  defp alarm_times(demo), do: Enum.map_join(demo.false_alarms, ", ", &time/1)
 
   # -- Defaults for copy -------------------------------------------------------
 
@@ -412,6 +424,8 @@ defmodule BstsSiteWeb.Demos.AnomalyLive do
   defp subtle_default, do: Enum.min_by(Anomaly.default_anomalies(), & &1.magnitude)
 
   # -- Formatting ------------------------------------------------------------
+
+  defp time(hour), do: day_and_time(hour, Anomaly.days())
 
   defp fmt_alpha(alpha), do: :erlang.float_to_binary(alpha * 1.0, decimals: 2)
 
