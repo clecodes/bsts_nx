@@ -455,6 +455,28 @@ defmodule BstsSite.Demos.ShapesTest do
       assert finite?(elapsed)
     end
 
+    test "the sample count follows the engine, and the shown code matches it" do
+      assert Speed.mcmc_samples() == 30
+      assert Speed.code_snippet() =~ "num_samples: 30,"
+
+      previous = Nx.Defn.default_options(compiler: Nx.Defn.Evaluator)
+
+      try do
+        assert Speed.mcmc_samples() == 2000
+        assert Speed.code_snippet() =~ "num_samples: 2000,"
+        assert Speed.code_snippet() =~ "burn_in: 1000,"
+      after
+        Nx.Defn.default_options(previous)
+      end
+    end
+
+    test "how_much_longer/1 never claims a slowdown the clock did not show" do
+      assert Speed.how_much_longer(41.6) == "42 times"
+      assert Speed.how_much_longer(2.34) == "2.3 times"
+      assert Speed.how_much_longer(1.1) == "about the same"
+      assert Speed.how_much_longer(0.6) == "not longer this time"
+    end
+
     @tag :slow
     test "race/0 returns three comparable, gradeable lanes" do
       race = Speed.race()

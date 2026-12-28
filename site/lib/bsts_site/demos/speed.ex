@@ -5,8 +5,8 @@ defmodule BstsSite.Demos.Speed do
   `prepare/0` runs the instant Operational lane once for the opening figure.
   `race/0` times three paths on the same 120-point series with `:timer.tc`:
   Operational prepare+run, `CausalImpact.estimate_from_filter`, and scalar
-  MCMC `CausalImpact.estimate` at 30 samples. Data is seeded, so the
-  estimates are identical on every race — only the clock changes.
+  MCMC `CausalImpact.estimate` at `mcmc_samples/0` samples. Data is seeded, so
+  the estimates are identical on every race — only the clock changes.
   """
 
   alias BstsNx.{CausalImpact, Components, Operational}
@@ -20,11 +20,18 @@ defmodule BstsSite.Demos.Speed do
   @process_var 0.5
   @initial_cov 25.0
   @seed 2024
-  @mcmc_samples 30
+  # A compiled chain draws thousands of samples in a fraction of a second. The
+  # interpreting evaluator needs seconds for a few hundred, too long to wait for.
+  @compiled_samples 2000
+  @interpreted_samples 30
 
   def total, do: @total
   def pre_end, do: @pre_end
-  def mcmc_samples, do: @mcmc_samples
+
+  @doc "Samples the thorough lane draws: many with a defn compiler, few without."
+  def mcmc_samples do
+    if Nx.Defn.default_options()[:compiler], do: @compiled_samples, else: @interpreted_samples
+  end
 
   @doc """
   120 days of orders around a level of #{@baseline}: a step of +#{@lift}
@@ -99,6 +106,7 @@ defmodule BstsSite.Demos.Speed do
   def race do
     scenario = scenario()
     obs = scenario.observations
+    samples = mcmc_samples()
 
     {op_us, op} =
       :timer.tc(fn ->
@@ -122,8 +130,8 @@ defmodule BstsSite.Demos.Speed do
       :timer.tc(fn ->
         obs
         |> CausalImpact.estimate(scenario.pre_period, scenario.post_period,
-          num_samples: @mcmc_samples,
-          burn_in: div(@mcmc_samples, 2),
+          num_samples: samples,
+          burn_in: div(samples, 2),
           seed: @seed
         )
         |> CausalImpact.summary()
@@ -146,7 +154,7 @@ defmodule BstsSite.Demos.Speed do
       },
       %{
         id: :mcmc,
-        label: "thorough, #{@mcmc_samples} tries",
+        label: "thorough, #{samples} tries",
         ms: mcmc_us / 1000.0,
         cumulative: mcmc.cumulative_effect,
         method: :elixir_mcmc
@@ -162,6 +170,15 @@ defmodule BstsSite.Demos.Speed do
       speedup: mcmc_us / max(op_us, 1)
     }
   end
+
+  @doc """
+  Plain words for `race.speedup`, the thorough time over the predict-ahead time.
+  A stall on a busy server can make the two close, or even swap them.
+  """
+  def how_much_longer(ratio) when ratio >= 10, do: "#{round(ratio)} times"
+  def how_much_longer(ratio) when ratio >= 1.5, do: "#{Float.round(ratio * 1.0, 1)} times"
+  def how_much_longer(ratio) when ratio > 0.67, do: "about the same"
+  def how_much_longer(_ratio), do: "not longer this time"
 
   @doc "How many of the methods' 95% intervals contain the real total effect."
   def coverage(race, truth_cumulative) do
@@ -187,7 +204,9 @@ defmodule BstsSite.Demos.Speed do
 
   @doc "The code the race button runs, shown verbatim in the under-the-hood panel."
   def code_snippet do
-    ~S"""
+    samples = mcmc_samples()
+
+    """
     # One series, three estimators, one wall clock. 120 points,
     # planted +12/day step at day 81. :timer.tc returns microseconds.
 
@@ -223,8 +242,8 @@ defmodule BstsSite.Demos.Speed do
       :timer.tc(fn ->
         observations
         |> BstsNx.CausalImpact.estimate({1, 80}, {81, 120},
-          num_samples: 30,
-          burn_in: 15,
+          num_samples: #{samples},
+          burn_in: #{div(samples, 2)},
           seed: 2024
         )
         |> BstsNx.CausalImpact.summary()

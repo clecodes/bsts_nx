@@ -216,7 +216,7 @@ defmodule BstsSiteWeb.SpeedLive do
               <:stat label="Thorough" value={"#{fmt_ms(mcmc_lane(@race).ms)} ms"} />
               <:stat
                 label="How much longer"
-                value={"#{fmt(@race.speedup)} times"}
+                value={Speed.how_much_longer(@race.speedup)}
                 hint="thorough compared with predicting ahead"
               />
             </.verdict_card>
@@ -243,8 +243,7 @@ defmodule BstsSiteWeb.SpeedLive do
             The thorough way. <code>CausalImpact.estimate</code> learns the variances from the data.
           </:term>
           <:term name="Posterior samples">
-            The tries. This race uses {Speed.mcmc_samples()} to keep it short. Real work uses
-            hundreds.
+            The tries. This race uses {Speed.mcmc_samples()}. Real work uses hundreds or thousands.
           </:term>
           <:term name="Structured or seasonal models">
             Models with a repeating pattern. With the thorough way they take minutes, so run them in
@@ -255,7 +254,7 @@ defmodule BstsSiteWeb.SpeedLive do
             <%= if backend_name(@demo.execution) =~ "EXLA" do %>
               It compiles the calculations to fast machine code.
             <% else %>
-              That is plain Elixir. Installing EXLA makes the quick methods faster.
+              That is plain Elixir. Installing EXLA makes the thorough way much faster.
             <% end %>
           </:term>
         </.expert_terms>
@@ -321,6 +320,9 @@ defmodule BstsSiteWeb.SpeedLive do
     filt = Enum.find(race.lanes, &(&1.id == :filter))
     abs(op.cumulative.mean - filt.cumulative.mean) |> max(0.1)
   end
+
+  defp verdict_line(%{mean_spread: spread}) when spread < 1,
+    do: "All three methods land within 1 order of each other."
 
   defp verdict_line(race) do
     "All three methods land within #{fmt(race.mean_spread)} orders of each other."
