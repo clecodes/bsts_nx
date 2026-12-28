@@ -75,7 +75,17 @@ defmodule BstsSiteWeb.DemosIndexLive do
           </.cross_link>
         </div>
 
-        <div class="mt-14 grid gap-4 md:grid-cols-2">
+        <.cross_link
+          navigate={~p"/check"}
+          eyebrow="Your own numbers"
+          title="Could your data show whether a change worked?"
+          class="mt-14"
+        >
+          Upload daily numbers from several places. See how big an effect would have to be for you
+          to notice it, before you spend money on the change.
+        </.cross_link>
+
+        <div class="mt-4 grid gap-4 md:grid-cols-2">
           <.cross_link
             navigate={~p"/engine"}
             eyebrow="How it works"

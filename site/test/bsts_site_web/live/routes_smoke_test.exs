@@ -17,6 +17,7 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
   # page renders: a chart or form id where it has one, otherwise its heading.
   @routes [
     {"/", "#hero-chart"},
+    {"/check", "#check-upload"},
     {"/demos", "h1", "Six questions it can answer"},
     {"/demos/places", "#places-series"},
     {"/demos/marketing", "#marketing-fast"},

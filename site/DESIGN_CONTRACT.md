@@ -162,6 +162,10 @@ BinaryBackend in dev and test. Three consequences:
 - **`PlaceStudy.plan` + `estimate`**: no sampling, but they replay every earlier week.
   With 12 places and 574 days they took about 1.5 s together on two schedulers, so they
   use the same `start_async` + `Limiter` lane. The 400-point cap below is for MCMC.
+- **`/check` (`PlaceStudy.plan` on a visitor file)**: same lane. 30 places over two years took
+  about 9 s on two schedulers, and time grows fast with places, so `PlaceFile` caps both.
+  Nothing from the file may reach the disk or the logs: uploads use `MemoryUpload`, events carry
+  positions instead of names, and `PlanCheck.run/2` never raises.
 - **FORBIDDEN live**: anything with a seasonal/structured ModelSpec through
   MCMC (minutes per run), `seasonality:` options on MCMC paths, num_samples > 100,
   series > 400 points. If a page needs structured-MCMC output, fake nothing:

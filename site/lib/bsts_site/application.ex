@@ -69,6 +69,7 @@ defmodule BstsSite.Application do
   defp default_fits do
     [
       place_study: &BstsSiteWeb.Demos.PlaceStudyLive.default_fit/0,
+      plan_check: &BstsSiteWeb.CheckLive.default_fit/0,
       marketing_mcmc: &BstsSiteWeb.Demos.MarketingLive.default_fit/0,
       policy_mcmc: &BstsSiteWeb.Demos.PolicyLive.default_fit/0,
       demand_fit: &BstsSiteWeb.Demos.DemandLive.default_fit/0,

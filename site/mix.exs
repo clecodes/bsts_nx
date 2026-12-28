@@ -61,6 +61,7 @@ defmodule BstsSite.MixProject do
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
+      {:nimble_csv, "~> 1.3"},
       {:dns_cluster, "~> 0.3.1"},
       {:bandit, "~> 1.5"}
     ]
