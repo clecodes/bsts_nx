@@ -17,14 +17,14 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
   # page renders: a chart or form id where it has one, otherwise its heading.
   @routes [
     {"/", "#hero-chart"},
-    {"/demos", "h1", "Six questions, answered live"},
+    {"/demos", "h1", "Six questions it can answer"},
     {"/demos/places", "#places-series"},
     {"/demos/marketing", "#marketing-fast"},
     {"/demos/tv", "#tv-windows"},
     {"/demos/demand", "#demand-fan"},
     {"/demos/anomaly", "#anomaly-stream"},
     {"/demos/policy", "#policy-series"},
-    {"/engine", "h1", "Open the engine"},
+    {"/engine", "h1", "The method in six steps"},
     {"/engine/noise", "button[phx-click=regenerate]"},
     {"/engine/kalman", "#kalman-chart"},
     {"/engine/smoother", "#smoother-chart"},
@@ -34,7 +34,7 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
     {"/trust", "a[href=\"/trust/calibration\"]"},
     {"/trust/calibration", "#calibration-data"},
     {"/trust/diagnostics", "#diagnostics-fit"},
-    {"/trust/honesty", "h3", "About the figures on this site"},
+    {"/trust/honesty", "h3", "About the charts on this site"},
     {"/speed", "#speed-scenario"},
     {"/start", "h1"}
   ]
@@ -120,8 +120,8 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
 
       view |> form("#service-form", %{"service_level" => "90"}) |> render_change()
 
-      assert has_element?(view, "#service-form", "90% of futures covered")
-      assert has_element?(view, ".verdict-card", "for a 90% service level")
+      assert has_element?(view, "#service-form", "90% sure")
+      assert has_element?(view, ".verdict-card", "to be 90% sure")
     end
 
     for {path, key, page} <- [

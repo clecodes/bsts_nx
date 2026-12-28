@@ -1,13 +1,13 @@
 defmodule BstsSiteWeb.DemosIndexLive do
   @moduledoc """
-  The Questions track index: six business questions, each answered live by
-  the same engine on planted-truth data.
+  The examples index: six everyday questions, each answered on data where we
+  already know the answer.
   """
   use BstsSiteWeb, :live_view
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "Six questions")}
+    {:ok, assign(socket, page_title: "Examples")}
   end
 
   @impl true
@@ -17,80 +17,75 @@ defmodule BstsSiteWeb.DemosIndexLive do
       <div class="mx-auto max-w-4xl">
         <.section_heading
           level={1}
-          eyebrow="Track one · Questions"
-          title="Six questions, answered live"
+          eyebrow="Examples"
+          title="Six questions it can answer"
         >
-          Every page here is a business question that is secretly the same statistical
-          question: the numbers changed. Was it you, or was it noise? Each demo plants a
-          truth in synthetic data, estimates without peeking, and lets you grade the answer.
-          Pick the question that sounds like yours.
+          In each example something happens in the real world and the numbers move. BstsNx works
+          out how much of the movement was unusual. We made up the data, so we know the real
+          answer, and you can check BstsNx against it.
         </.section_heading>
 
         <div class="mt-8 grid gap-4 sm:grid-cols-2">
           <.cross_link
             navigate={~p"/demos/places"}
-            eyebrow="Store rollout"
-            title="Did the change at those stores work?"
+            eyebrow="A chain of 12 stores"
+            title="Did the new store layout sell more?"
           >
-            Change a few stores and compare them with the rest. See how small an effect the data
-            could show before you start, and how large it was afterwards.
+            Two stores get a new layout and ten don't. The ten show what a normal month looked
+            like, so you can compare.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/marketing"}
-            eyebrow="Marketing"
-            title="Did the campaign actually work?"
+            eyebrow="An online shop"
+            title="Did the ads bring in more orders?"
           >
-            A lift planted in daily conversions, the fast lane's instant read, then the full
-            Bayesian run. You watch what the extra second buys.
+            A shop runs ads for 30 days. How many of the orders would have come in without them?
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/tv"}
-            eyebrow="TV attribution"
-            title="Which TV spots earned their airtime?"
+            eyebrow="Three TV ads"
+            title="Which TV ad brought in the most visitors?"
           >
-            Overlapping spot windows on a timeline, a forecast-first counterfactual, and
-            Shapley values splitting the credit, all recomputed as you move the spots.
+            Three ads air on Thursday and Friday, and visits to the website jump. Move the ads
+            around and see how the credit is shared when two of them overlap.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/demand"}
-            eyebrow="Demand planning"
-            title="How much should we stock?"
+            eyebrow="A shop's next order"
+            title="How much coffee should we order?"
           >
-            A forecast fan drawn from posterior samples, and safety stock read off the
-            interval instead of the point estimate.
+            One order has to last three weeks. Order too little and you run out. Order too much and
+            it sits on the shelf.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/anomaly"}
-            eyebrow="Ops monitoring"
-            title="Is this spike an anomaly?"
+            eyebrow="A website"
+            title="Is the website slowing down?"
           >
-            Plant latency spikes yourself and watch a streaming filter decide which ones
-            deserve a page, with a false-alarm budget you control.
+            Pages always load a little faster or slower. Add a slowdown on Monday at 3 pm and see
+            whether BstsNx notices it.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/policy"}
-            eyebrow="Policy evaluation"
-            title="Did the policy change anything?"
+            eyebrow="A town's roads"
+            title="Did the lower speed limit prevent crashes?"
           >
-            An interrupted time series verdict on a planted policy break, including the
-            honest "can't tell" when the signal drowns.
+            A town lowers its speed limit in January. Were there fewer crashes that year than there
+            would have been?
           </.cross_link>
         </div>
 
-        <div class="mt-14 text-center">
-          <p class="font-data text-xs uppercase tracking-widest text-(--color-ink-faint)">
-            Non-linear by design: start anywhere
-          </p>
-          <div class="mt-4 grid gap-4 md:grid-cols-2">
-            <.cross_link navigate={~p"/engine"} eyebrow="How does it work?" title="Open the engine">
-              Six short chapters from "noise lies to you" to the world that didn't
-              happen: the machinery behind every demo above.
-            </.cross_link>
-            <.cross_link navigate={~p"/trust"} eyebrow="Should I trust it?" title="Grade the homework">
-              Planted truths graded systematically, placebo tests, and a plain list of what
-              this library doesn't do yet.
-            </.cross_link>
-          </div>
+        <div class="mt-14 grid gap-4 md:grid-cols-2">
+          <.cross_link
+            navigate={~p"/engine"}
+            eyebrow="How it works"
+            title="The method in six steps"
+          >
+            One idea per page, starting with why it is so easy to be fooled by luck.
+          </.cross_link>
+          <.cross_link navigate={~p"/trust"} eyebrow="Can I trust it?" title="We check its answers">
+            How often it is right, how to catch a bad result, and what it can't do.
+          </.cross_link>
         </div>
       </div>
     </Layouts.app>

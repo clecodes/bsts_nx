@@ -5,10 +5,10 @@ defmodule BstsSiteWeb.Charts do
   Every chart on the site is drawn here, in pure Elixir, from plain lists of
   numbers; no JS chart library. Semantic colors are fixed site-wide:
 
-    * ink       ; observed data
-    * model blue; model estimates / counterfactuals (bands at low alpha)
-    * lift      ; effects, and nothing else
-    * truth     ; planted ground truth, and nothing else
+    * ink       ; what really happened
+    * model blue; predictions (bands at low alpha)
+    * lift      ; differences and effects, and nothing else
+    * truth     ; the real answer we built into the data, and nothing else
 
   Series and bands accept an `:x_offset` so post-period overlays (e.g. a
   counterfactual that only exists after the intervention) line up with the
@@ -29,6 +29,14 @@ defmodule BstsSiteWeb.Charts do
   def color(:truth), do: @truth
   def color(other) when is_binary(other), do: other
 
+  @doc """
+  X-axis ticks for a series whose first point is day (or month, or reading) 1.
+  Points are drawn from x = 0, so the tick for day 21 sits at 20.
+  """
+  def count_ticks(total, step) do
+    [{0, "1"} | for(n <- step..total//step, do: {n - 1, Integer.to_string(n)})]
+  end
+
   attr(:id, :string, required: true)
 
   attr(:series, :list,
@@ -40,6 +48,13 @@ defmodule BstsSiteWeb.Charts do
   attr(:vlines, :list, default: [], doc: "[%{x: num, label: str}]")
   attr(:hlines, :list, default: [], doc: "[%{y: num, label: str, color:}]")
   attr(:y_label, :string, default: nil)
+  attr(:x_label, :string, default: nil)
+
+  attr(:x_ticks, :list,
+    default: nil,
+    doc: "[{x, label}] to name the ticks (\"Mon\", \"week 3\"); numbered automatically if nil"
+  )
+
   attr(:height, :integer, default: 300)
 
   attr(:width, :integer,
@@ -57,7 +72,13 @@ defmodule BstsSiteWeb.Charts do
   def line_figure(assigns) do
     w = assigns.width
     h = assigns.height
-    pad = %{l: 46, r: 12, t: if(assigns.y_label, do: 28, else: 12), b: 24}
+
+    pad = %{
+      l: 46,
+      r: 12,
+      t: if(assigns.y_label, do: 28, else: 12),
+      b: if(assigns.x_label, do: 40, else: 24)
+    }
 
     xs_max =
       case assigns.x_domain do
@@ -93,7 +114,7 @@ defmodule BstsSiteWeb.Charts do
 
     scale = build_scale(xs_min, xs_max, y_min, y_max, w, h, pad)
     y_ticks = nice_ticks(y_min, y_max, 5)
-    x_ticks = nice_ticks(xs_min, xs_max, 6)
+    x_ticks = assigns.x_ticks || Enum.map(nice_ticks(xs_min, xs_max, 6), &{&1, fmt_tick(&1)})
 
     assigns =
       assign(assigns,
@@ -163,7 +184,7 @@ defmodule BstsSiteWeb.Charts do
           {fmt_tick(t)}
         </text>
       </g>
-      <g :for={t <- @x_ticks} class="font-data">
+      <g :for={{t, label} <- @x_ticks} class="font-data">
         <text
           x={sx(@scale, t)}
           y={@h - @pad.b + 16}
@@ -171,7 +192,7 @@ defmodule BstsSiteWeb.Charts do
           font-size="10"
           fill="var(--color-ink-faint)"
         >
-          {fmt_tick(t)}
+          {label}
         </text>
       </g>
 
@@ -267,6 +288,17 @@ defmodule BstsSiteWeb.Charts do
         class="font-data"
       >
         {@y_label}
+      </text>
+      <text
+        :if={@x_label}
+        x={@pad.l + (@w - @pad.l - @pad.r) / 2}
+        y={@h - 6}
+        text-anchor="middle"
+        font-size="10"
+        fill="var(--color-ink-faint)"
+        class="font-data"
+      >
+        {@x_label}
       </text>
     </svg>
     """
@@ -388,6 +420,7 @@ defmodule BstsSiteWeb.Charts do
   attr(:id, :string, required: true)
   attr(:rows, :list, required: true, doc: "[%{id:, start:, stop:, color:}] half-open windows")
   attr(:domain, :any, required: true, doc: "{min, max}")
+  attr(:x_ticks, :list, default: nil, doc: "[{x, label}] to name the ticks")
   attr(:height, :integer, default: 140)
   attr(:class, :string, default: nil)
   attr(:title, :string, default: nil, doc: "accessible SVG title")
@@ -401,7 +434,7 @@ defmodule BstsSiteWeb.Charts do
     n = max(length(assigns.rows), 1)
     row_h = (h - pad.t - pad.b) / n
     xscale = fn v -> pad.l + (v - dmin) / max(dmax - dmin, 1.0e-9) * (w - pad.l - pad.r) end
-    ticks = nice_ticks(dmin, dmax, 6)
+    ticks = assigns.x_ticks || Enum.map(nice_ticks(dmin, dmax, 6), &{&1, fmt_tick(&1)})
 
     assigns = assign(assigns, w: w, h: h, pad: pad, row_h: row_h, xscale: xscale, ticks: ticks)
 
@@ -416,7 +449,7 @@ defmodule BstsSiteWeb.Charts do
     >
       <title id={chart_title_id(@id)}>{chart_title(@id, @title, "Timeline chart")}</title>
       <desc id={chart_desc_id(@id)}>{chart_desc(@desc)}</desc>
-      <g :for={t <- @ticks} class="font-data">
+      <g :for={{t, label} <- @ticks} class="font-data">
         <line
           x1={@xscale.(t)}
           x2={@xscale.(t)}
@@ -432,7 +465,7 @@ defmodule BstsSiteWeb.Charts do
           font-size="10"
           fill="var(--color-ink-faint)"
         >
-          {fmt_tick(t)}
+          {label}
         </text>
       </g>
       <g :for={{row, i} <- Enum.with_index(@rows)}>
@@ -530,6 +563,7 @@ defmodule BstsSiteWeb.Charts do
   attr(:id, :string, required: true)
   attr(:values, :list, required: true)
   attr(:bins, :integer, default: 24)
+  attr(:x_label, :string, default: nil)
   attr(:height, :integer, default: 170)
   attr(:vlines, :list, default: [], doc: "[%{x:, label:, color:}]")
   attr(:class, :string, default: nil)
@@ -539,7 +573,7 @@ defmodule BstsSiteWeb.Charts do
   def histogram(assigns) do
     w = 720
     h = assigns.height
-    pad = %{l: 16, r: 16, t: 10, b: 24}
+    pad = %{l: 16, r: 16, t: 10, b: if(assigns.x_label, do: 40, else: 24)}
 
     {vmin, vmax} = pad_domain(finite_min_max(assigns.values))
     nbins = assigns.bins
@@ -637,6 +671,17 @@ defmodule BstsSiteWeb.Charts do
           {vl.label}
         </text>
       </g>
+      <text
+        :if={@x_label}
+        x={@w / 2}
+        y={@h - 6}
+        text-anchor="middle"
+        font-size="10"
+        fill="var(--color-ink-faint)"
+        class="font-data"
+      >
+        {@x_label}
+      </text>
     </svg>
     """
   end

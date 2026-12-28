@@ -1,10 +1,10 @@
 defmodule BstsSiteWeb.Demos.PlaceStudyLive do
   @moduledoc """
-  /demos/places: "Did the change at those stores work?"
+  /demos/places: "Did the new store layout sell more?"
 
-  A chain changes something at a few of its stores. `BstsNx.PlaceStudy` says
-  beforehand how small an effect the data could detect, and afterwards how large
-  the effect plausibly was. It gives an estimate and a range, never a yes or no.
+  A chain changes the layout at a few of its stores. `BstsNx.PlaceStudy` says
+  beforehand how small an effect the data could show, and afterwards how large
+  the effect probably was. It gives an estimate and a range, never a yes or no.
   """
   use BstsSiteWeb, :live_view
 
@@ -21,7 +21,7 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Did the change at those stores work?")
+     |> assign(page_title: "Did the new store layout sell more?")
      |> assign(results_url: Application.get_env(:bsts_site, :github_url) <> @results_path)
      |> assign(
        scenario: PlaceStudy.scenario(defaults.effect, defaults.changed, defaults.noise),
@@ -90,29 +90,27 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
       <section class="mx-auto max-w-4xl">
         <.section_heading
           level={1}
-          eyebrow="Did the change at those stores work?"
-          title="Change a few stores. Compare them with the rest."
+          eyebrow="Example: a chain of 12 stores"
+          title="Did the new store layout sell more?"
         >
-          A chain of {PlaceStudy.stores()} stores tries something new at a few of them. The other
-          stores live through the same weather, holidays and slow weeks, so they show what
-          would probably have happened anyway. We generated the sales and planted an effect at
-          the changed stores. You choose how large it is, how many stores get it, and how
-          erratic each store is.
+          On Monday 6 July 2026, a few of the chain's {PlaceStudy.stores()} stores open with a new
+          layout. The other stores stay as they were. All of them live through the same weather,
+          holidays and slow weeks, so the unchanged stores show what would probably have happened
+          anyway. We made up the sales, so you decide what the new layout really does.
         </.section_heading>
-        <.mantra active={:compare} class="mb-4" />
 
         <form id="places-controls" phx-change="adjust" class="grid gap-x-10 gap-y-3 sm:grid-cols-3">
           <.param_slider
             name="effect"
-            label="Planted effect"
+            label="What the layout really does"
             min={PlaceStudy.effect_range().first}
             max={PlaceStudy.effect_range().last}
             value={@scenario.effect}
-            display={"#{signed(@scenario.effect)}%"}
+            display={"#{signed(@scenario.effect)}% sales"}
           />
           <.param_slider
             name="changed"
-            label="Stores changed"
+            label="Stores with the new layout"
             min={PlaceStudy.changed_range().first}
             max={PlaceStudy.changed_range().last}
             value={@scenario.changed_count}
@@ -120,47 +118,53 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
           />
           <.param_slider
             name="noise"
-            label="Noise at each store"
+            label="Random ups and downs"
             min={PlaceStudy.noise_range().first}
             max={PlaceStudy.noise_range().last}
             value={@scenario.noise}
-            display={"#{@scenario.noise}% a day"}
+            display={"about ±#{@scenario.noise}% a day"}
           />
         </form>
 
         <.figure
           no="1"
-          caption={"Weekly sales, averaged over the stores in each group. 100 is each store's average over the #{PlaceStudy.chart_weeks()} weeks shown before the change. The dashed rule marks the change."}
+          caption={"Weekly sales, averaged over each group of stores. 100 means a store's usual week, taken from the #{PlaceStudy.chart_weeks()} weeks before the new layout. So 110 is 10% above usual."}
         >
           <:legend>
-            <.swatch color={:ink} label="changed stores" />
+            <.swatch color={:ink} label="stores with the new layout" />
             <.swatch color={:ink} label="other stores" dash />
-            <.swatch :if={@revealed} color={:truth} label="changed stores, had nothing changed" />
+            <.swatch
+              :if={@revealed}
+              color={:truth}
+              label="real answer without the layout"
+            />
           </:legend>
           <.line_figure
             id="places-series"
-            title="Weekly sales at changed and unchanged stores"
-            desc="Two lines of indexed weekly sales, one for the changed stores and one for the others, before and after the change."
+            title="Weekly sales at stores with and without the new layout"
+            desc="Two lines of weekly sales, one for the stores with the new layout and one for the others, before and after the layout changed."
             height={300}
-            y_label="usual week = 100"
+            y_label="weekly sales (usual week = 100)"
+            x_label="week"
+            x_ticks={count_ticks(PlaceStudy.chart_weeks() + PlaceStudy.weeks(), 5)}
             series={series_lines(@scenario, @revealed)}
-            vlines={[%{x: PlaceStudy.chart_weeks(), label: "change"}]}
+            vlines={[%{x: PlaceStudy.chart_weeks(), label: "new layout"}]}
           />
         </.figure>
         <p class="report-prose text-sm text-(--color-ink-soft)">
-          The dashed line is a plain average, drawn for the eye. The study does not use it: it
-          gives each comparison store its own weight, fitted to the half year before the change.
+          The dashed line is a plain average, to make the chart easy to read. BstsNx does something
+          more careful. Some stores move together more than others, so it works out how much each
+          unchanged store should count, using the half year before the new layout.
         </p>
       </section>
 
       <section class="mx-auto mt-12 max-w-4xl">
-        <.section_heading eyebrow="The study" title="Plan first, then estimate">
-          <code>PlaceStudy.plan</code>
-          works from the sales before the change. It pretends the change happened in each
+        <.section_heading eyebrow="The answer" title="Check first, then measure">
+          Before the change, BstsNx asks how big an effect would have to be for this data to show
+          it. It pretends the new layout arrived in each
           earlier week, when nothing did, and sees how far off it would have been.
-          <code>PlaceStudy.estimate</code>
-          then measures the {PlaceStudy.weeks()} weeks after the real change against that same
-          record of past errors.
+          Those misses show how wrong it usually is. After the change, it measures the {PlaceStudy.weeks()} weeks with the new layout, and uses the same misses to say how sure
+          it is.
         </.section_heading>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -171,7 +175,7 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
             phx-click="run_study"
             class="btn btn-primary font-data text-sm"
           >
-            Run the study
+            Work out the answer
           </button>
           <span
             :if={@running}
@@ -180,7 +184,7 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
             aria-busy="true"
             class="font-data motion-safe:animate-pulse text-sm text-(--color-ink-soft)"
           >
-            Replaying every earlier week on this server…
+            Working it out. This takes a few seconds…
           </span>
           <span :if={@study && !@running} class="font-data text-xs text-(--color-ink-faint)">
             Done. Move a slider to start over.
@@ -193,9 +197,9 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
           role="status"
           aria-live="polite"
           tone={:warning}
-          verdict="The server is busy with other visitors' runs. Try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
         >
-          <p>Longer computations are limited to a few at a time so the demo stays responsive.</p>
+          <p>We only run a few long calculations at a time, so the site stays quick for everyone.</p>
         </.verdict_card>
 
         <.verdict_card
@@ -204,50 +208,53 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <div :if={@study}>
-          <h3 class="font-display mt-8 text-xl font-bold">Before: what could this data show?</h3>
+          <h3 class="font-display mt-8 text-xl font-bold">
+            Before: how big would the effect have to be?
+          </h3>
           <.figure
             no="2"
-            caption="The smallest rise each length of study would detect about 80% of the time. It uses no sales from after the change, so the planted effect cannot influence it."
+            caption="The smallest rise in sales that BstsNx would notice about 8 times out of 10, if you waited 2, 4 or 8 weeks. This uses only sales from before the new layout."
             execution={@study.plan_execution}
           >
             <:legend>
-              <.swatch color={:model} label="smallest detectable rise" />
+              <.swatch color={:model} label="smallest rise it would usually notice" />
             </:legend>
             <.bar_figure
               id="places-plan"
-              title="Smallest detectable rise by study length"
-              desc="One bar for each study length of 2, 4 and 8 weeks. Shorter bars mean smaller effects can be detected."
+              title="Smallest rise it would usually notice, by number of weeks"
+              desc="One bar each for waiting 2, 4 and 8 weeks. A shorter bar means a smaller effect can be noticed."
               items={plan_items(@study.plan)}
               unit="%"
               height={150}
             />
           </.figure>
           <p class="report-prose text-sm text-(--color-ink-soft)">
-            This is the time to decide whether the study is worth running. Try changing more
-            stores, or calmer ones, and see what that buys. A longer study does not always help,
-            because stores drift apart.
+            This is worth knowing before you spend money on new layouts. If you expect sales to
+            rise 5% and the data can only show 15%, you would learn nothing. Try changing more
+            stores, or turning down the random ups and downs. Waiting longer doesn't always help,
+            because stores slowly drift apart for their own reasons.
           </p>
 
           <h3 class="font-display mt-8 text-xl font-bold">
-            After {PlaceStudy.weeks()} weeks: how large was the effect?
+            After {PlaceStudy.weeks()} weeks: how big was the effect?
           </h3>
           <.figure
             no="3"
-            caption="The estimated change in sales at the changed stores. The thin black line is the 95% range."
+            caption="How much the new layout changed sales. The bar is the best estimate. The thin black line is the likely range, built to contain the real answer about 19 times out of 20."
             execution={@study.estimate_execution}
           >
             <:legend>
-              <.swatch color={:lift} label="estimated effect" />
-              <.swatch :if={@revealed} color={:truth} label="planted effect" />
+              <.swatch color={:lift} label="estimate" />
+              <.swatch :if={@revealed} color={:truth} label="real answer" />
             </:legend>
             <.bar_figure
               id="places-estimate"
-              title="Estimated effect with its 95% range"
-              desc="The estimated percentage change in sales with its 95% range, and the planted effect once revealed."
+              title="Change in sales from the new layout"
+              desc="The estimated percentage change in sales with its likely range, and the real answer once shown."
               items={estimate_items(@study.estimate, @scenario, @revealed)}
               unit="%"
               height={if @revealed, do: 120, else: 80}
@@ -260,12 +267,12 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
               tone={if clear?(@study.estimate), do: :lift, else: :neutral}
             >
               <:stat
-                label="Estimated effect"
+                label="Change in sales"
                 value={pct(@study.estimate.effect)}
-                hint={"95% range #{pct(@study.estimate.lower)} to #{pct(@study.estimate.upper)}"}
+                hint={"likely between #{pct(@study.estimate.lower)} and #{pct(@study.estimate.upper)}"}
               />
               <:stat
-                label="Detectable, from the plan"
+                label="Smallest change it would usually notice"
                 value={"#{pct(@study.estimate.detectable_rise)} or #{pct(-@study.estimate.detectable_fall)}"}
               />
             </.verdict_card>
@@ -279,54 +286,74 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
         </div>
 
         <p :if={!@study && !@running} class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-          The answer key stays sealed until the study has committed to an estimate.
+          You can see the real answer once BstsNx has given its own.
         </p>
-
-        <.under_the_hood code={PlaceStudy.code_snippet()} />
       </section>
 
       <section class="mx-auto mt-12 max-w-4xl">
-        <.section_heading eyebrow="On real data" title="When to believe the range">
-          The sales above are synthetic. On real data, the method was <.link
+        <.section_heading eyebrow="A bit more detail" title="Does this work on real data?">
+          The sales above are made up. We also <.link
             href={@results_url}
             class="underline underline-offset-4 text-(--color-model) hover:text-(--color-ink)"
-          >tested once, under rules fixed in advance</.link>,
-          on street and subway counts where nothing had been changed. The ranges held about as
-          often as they claim. Sales, sign-ups and other kinds of data have not been tested to
-          that standard.
+          >tested the method once on real data</.link>, with the rules fixed before we looked. We
+          used street and subway counts from places where nothing had changed, so the right answer
+          was zero. The likely ranges were right about as often as they claim to be. We have not
+          tested sales, sign-ups or other kinds of numbers that carefully.
         </.section_heading>
         <div class="report-prose text-(--color-ink-soft)">
-          <p>It also depends on things no calculation can check:</p>
+          <p>The answer is only as good as these three things, which no calculation can check:</p>
           <ul class="my-3 list-disc space-y-1 pl-5">
-            <li>The change does not affect the comparison stores.</li>
+            <li>
+              The new layout doesn't affect the other stores, for example by pulling customers away
+              from them.
+            </li>
             <li>Nothing else happens to the changed stores at the same time.</li>
             <li>
-              The stores, the date and the number of weeks are chosen before anyone looks at the
+              You pick the stores, the date and the number of weeks before anyone looks at the
               results.
             </li>
           </ul>
           <p>
-            It needs at least 455 days of history, and at least three more comparison places than
+            It needs at least 455 days of past data, and at least three more unchanged places than
             changed ones.
           </p>
         </div>
+
+        <.expert_terms>
+          <:term name="Treated and control groups">
+            The stores with the new layout, and the stores without it.
+          </:term>
+          <:term name="Synthetic control">
+            Mixing the unchanged stores, each with its own weight, into a stand-in for the changed
+            ones.
+          </:term>
+          <:term name="Minimum detectable effect (at 80% power)">
+            The smallest effect the data would show about 8 times out of 10.
+          </:term>
+          <:term name="Placebo test">
+            Pretending a change happened when nothing did, to see how wrong the method usually is.
+          </:term>
+          <:term name="95% interval">The likely range.</:term>
+        </.expert_terms>
+
+        <.under_the_hood code={PlaceStudy.code_snippet()} />
       </section>
 
       <section class="mx-auto mt-12 max-w-4xl">
         <div class="grid gap-4 md:grid-cols-2">
           <.cross_link
             navigate={~p"/demos/policy"}
-            eyebrow="No places to compare with?"
-            title="Did the policy change anything?"
+            eyebrow="Nothing to compare with?"
+            title="Did the lower speed limit prevent crashes?"
           >
-            When everything changes at once, all you have is the past of the same series.
+            When the change happens everywhere at once, all you have to go on is the past.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/calibration"}
-            eyebrow="Is a 95% range really 95%?"
-            title="The planted truth, systematically"
+            eyebrow="Can I trust it?"
+            title="Five tests where we know the answer"
           >
-            Several planted effects, and every interval graded in public.
+            How often is the real answer inside the likely range?
           </.cross_link>
         </div>
       </section>
@@ -365,9 +392,9 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
       color: :lift
     }
 
-    planted = %{label: "planted", value: scenario.effect * 1.0, color: :truth}
+    real = %{label: "real answer", value: scenario.effect * 1.0, color: :truth}
 
-    if revealed, do: [estimated, planted], else: [estimated]
+    if revealed, do: [estimated, real], else: [estimated]
   end
 
   defp percent(fraction), do: Float.round(100.0 * fraction, 1)
@@ -379,25 +406,25 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
   def summary_line(%{effect: effect, lower: lower, upper: upper} = estimate) do
     cond do
       not clear?(estimate) ->
-        "Honestly? Can't tell a rise from a fall. Anything from #{pct(lower)} to #{pct(upper)} is plausible."
+        "Can't tell. Sales may have risen or fallen: anything from #{pct(lower)} to #{pct(upper)} is likely."
 
       effect > 0 ->
-        "Sales rose by about #{pct_plain(effect)}, plausibly #{pct_plain(lower)} to #{pct_plain(upper)}."
+        "Sales rose by about #{pct_plain(effect)}, and likely by between #{pct_plain(lower)} and #{pct_plain(upper)}."
 
       true ->
-        "Sales fell by about #{pct_plain(-effect)}, plausibly #{pct_plain(-upper)} to #{pct_plain(-lower)}."
+        "Sales fell by about #{pct_plain(-effect)}, and likely by between #{pct_plain(-upper)} and #{pct_plain(-lower)}."
     end
   end
 
   defp truth_line(%{effect: 0}) do
-    "Planted: nothing. Any effect the study reports is noise."
+    "The new layout did nothing. Any difference you see is luck."
   end
 
   defp truth_line(%{effect: effect}) do
-    "Planted: #{signed(effect)}% at each changed store, from the day of the change."
+    "The new layout changed sales by #{signed(effect)}% at each store that got it, from the first day."
   end
 
-  @doc "How the estimate did against the planted effect, and whether the plan saw it coming."
+  @doc "How the estimate did against the real answer, and whether the effect was big enough to notice."
   def grade_line(estimate, %{effect: effect}) do
     truth = effect / 100
     inside? = truth >= estimate.lower and truth <= estimate.upper
@@ -407,15 +434,15 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
 
     range =
       if inside? do
-        "The planted effect sits inside the 95% range."
+        "BstsNx got it right: the real answer is inside its likely range."
       else
-        "The planted effect fell outside the 95% range this time. That should happen about " <>
-          "one time in twenty, and the study has no way of knowing when it does."
+        "BstsNx missed this time: the real answer is outside its likely range. That should happen " <>
+          "about 1 time in 20, and it has no way of knowing when it does."
       end
 
     if small? do
       range <>
-        " It is also smaller than the plan said this data could reliably detect, so a range that includes zero would be no surprise."
+        " The real effect is also smaller than this data can usually show, so \"can't tell\" would be no surprise."
     else
       range
     end

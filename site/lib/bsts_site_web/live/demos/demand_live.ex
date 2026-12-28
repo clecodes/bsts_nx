@@ -1,7 +1,7 @@
 defmodule BstsSiteWeb.Demos.DemandLive do
   @moduledoc """
-  How much should we stock? Forecasting under uncertainty, then turning the
-  posterior into an order quantity at a chosen service level.
+  How much coffee should we order? Predict three weeks of sales many times
+  over, then pick the order that is big enough in most of them.
   """
   use BstsSiteWeb, :live_view
 
@@ -16,7 +16,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
 
     {:ok,
      socket
-     |> assign(page_title: "How much should we stock?")
+     |> assign(page_title: "How much coffee should we order?")
      |> assign(
        scenario: scenario,
        forecast: nil,
@@ -87,14 +87,15 @@ defmodule BstsSiteWeb.Demos.DemandLive do
       <div class="mx-auto max-w-4xl">
         <.section_heading
           level={1}
-          eyebrow="How much should we stock?"
-          title="A forecast is not a number. It's a distribution."
+          eyebrow="Example: a shop's next order"
+          title="How much coffee should we order?"
         >
-          We generated {Demand.history_days()} days of daily demand for one product (a level
-          that meanders gently around {fmt(@scenario.history_mean)} units a day) and generated {Demand.horizon()} more days the same way, then sealed them. One purchase order has to
-          cover those three weeks. The model fits the history, simulates {Demand.num_samples()} possible three-week futures ({Demand.num_samples() *
-            Demand.horizon()} simulated
-          unit-days), and the order quantity falls out of a quantile.
+          A shop sells around {fmt(@scenario.history_mean)} bags of coffee a day. One order has to
+          last the next {Demand.horizon()} days. Order too little and you run out. Order too much
+          and bags sit on the shelf. BstsNx looks at the last {Demand.history_days()} days and
+          imagines the next three weeks {Demand.num_samples()} times, each a little different. Then
+          you choose how sure you want to be of not running out. We made up the sales, so we also
+          know what really sold in those three weeks.
         </.section_heading>
 
         <.mantra active={:project} />
@@ -106,7 +107,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
             disabled={@running}
             class="btn btn-primary font-data text-sm"
           >
-            {if @forecast, do: "Refit and forecast", else: "Fit and forecast"}
+            {if @forecast, do: "Predict again", else: "Predict the next three weeks"}
           </button>
           <span
             :if={@running}
@@ -115,21 +116,18 @@ defmodule BstsSiteWeb.Demos.DemandLive do
             aria-busy="true"
             class="motion-safe:animate-pulse font-data text-xs text-(--color-ink-soft)"
           >
-            sampling {Demand.num_samples()} posterior draws on this server…
-          </span>
-          <span :if={@forecast && !@running} class="font-data text-xs text-(--color-ink-faint)">
-            fitted in {@forecast.execution.elapsed_ms} ms (the slider below never refits)
+            imagining the next three weeks {Demand.num_samples()} times…
           </span>
         </div>
 
         <form :if={@forecast} id="service-form" phx-change="service" class="mt-5 max-w-md">
           <.param_slider
             name="service_level"
-            label="Target service level"
+            label="How sure do you want to be of not running out?"
             min={Demand.service_range().first}
             max={Demand.service_range().last}
             value={@decision.service_level}
-            display={"#{@decision.service_level}% of futures covered"}
+            display={"#{@decision.service_level}% sure"}
           />
         </form>
 
@@ -138,27 +136,29 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           caption={
             if @forecast,
               do:
-                "Daily demand history and the #{Demand.horizon()}-day forecast fan: nested 50% and 95% bands around the posterior mean, drawn from #{@forecast.n_draws} simulated futures.",
+                "Bags of coffee sold per day. The dashed line is the prediction for the next #{Demand.horizon()} days. Half of the #{@forecast.n_draws} imagined futures fall in the dark band, and 95% fall in the light one.",
               else:
-                "#{Demand.history_days()} days of daily demand history. The blank space right of the line is the question."
+                "Bags of coffee sold per day over the last #{Demand.history_days()} days. The empty space on the right is what we need to predict."
           }
           execution={@forecast && @forecast.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed demand" />
-            <.swatch :if={@forecast} color={:model} label="point forecast" dash />
-            <.swatch :if={@revealed} color={:truth} label="actual (held back)" />
+            <.swatch color={:ink} label="sold so far" />
+            <.swatch :if={@forecast} color={:model} label="prediction" dash />
+            <.swatch :if={@revealed} color={:truth} label="what really sold" />
           </:legend>
           <.line_figure
             id="demand-fan"
-            title="Demand forecast distribution"
-            desc="Historical demand appears before the order point. Forecast and held-back actual demand appear after it when available."
+            title="Bags of coffee sold per day"
+            desc="Daily sales before the order is placed, then the prediction for the next three weeks with its likely ranges, and what really sold once shown."
             height={320}
-            y_label="units/day"
+            y_label="bags per day"
+            x_label="day"
+            x_ticks={count_ticks(Demand.history_days() + Demand.horizon(), 20)}
             x_domain={{0, Demand.history_days() + Demand.horizon() - 1}}
             series={fan_series(@scenario, @forecast, @revealed)}
             bands={fan_bands(@forecast)}
-            vlines={[%{x: Demand.history_days(), label: "order placed"}]}
+            vlines={[%{x: Demand.history_days(), label: "order today"}]}
           />
         </.figure>
 
@@ -166,11 +166,10 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           <.verdict_card
             role="status"
             aria-live="polite"
-            verdict="Another visitor is sampling, try again in a moment."
+            verdict="The server is busy with other visitors. Try again in a moment."
             tone={:warning}
           >
-            The MCMC demos share a small worker pool so this machine stays honest about its
-            latencies. Your click wasn't lost. The button works again right now.
+            We only run a few long calculations at a time, so the site stays quick for everyone.
           </.verdict_card>
         </div>
 
@@ -180,65 +179,74 @@ defmodule BstsSiteWeb.Demos.DemandLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <section :if={@forecast}>
           <.figure
             no="2"
-            caption={"Total demand over the next #{Demand.horizon()} days, once per posterior draw: the distribution the order decision is actually made on."}
+            caption={"Total bags sold over #{Demand.horizon()} days in each imagined future. The dashed line is your order. Futures to the right of it are the ones where you run out."}
             execution={@forecast.execution}
           >
             <:legend>
-              <.swatch color={:model} label="order quantity" dash />
-              <.swatch :if={@revealed} color={:truth} label="actual total" dash />
+              <.swatch color={:model} label="your order" dash />
+              <.swatch :if={@revealed} color={:truth} label="what really sold" dash />
             </:legend>
             <.histogram
               id="demand-totals"
-              title="Posterior total demand"
-              desc="Posterior draws of total demand over the planning horizon, with order quantity and actual total markers when available."
+              title="Total bags sold in each imagined future"
+              desc="A bar chart of how many imagined futures sold each total, with markers for the order and, once shown, what really sold."
+              x_label={"bags sold over #{Demand.horizon()} days"}
               values={@forecast.totals}
               bins={16}
-              height={190}
+              height={200}
               vlines={total_vlines(@decision, @scenario, @revealed)}
             />
           </.figure>
 
           <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
             <.verdict_card
-              verdict={"Order #{fmt(@decision.order_units)} units for a #{@decision.service_level}% service level."}
+              verdict={"Order #{fmt(@decision.order_units)} bags to be #{@decision.service_level}% sure of not running out."}
               tone={verdict_tone(@decision, @scenario, @revealed)}
             >
-              That's expected demand plus {fmt(@decision.safety_stock)} units of safety stock.
-              A textbook formula that treats each day's error as independent would hold only {fmt(
-                @decision.naive_safety_stock
-              )}, but when the level itself wanders, a high day
-              tends to be followed by more high days, so {Demand.horizon()}-day totals spread
-              wider than independent errors suggest. The trajectories carry that correlation.
-              The formula throws it away.
+              That is what we expect to sell, plus {fmt(@decision.safety_stock)} spare bags in case
+              sales are higher.
+              <:stat label="Expected sales" value={"#{fmt(@decision.expected_total)} bags"} />
+              <:stat label="Spare bags" value={"+#{fmt(@decision.safety_stock)}"} />
               <:stat
-                label="Expected demand"
-                value={"#{fmt(@decision.expected_total)} units"}
-                hint={"over #{Demand.horizon()} days"}
-              />
-              <:stat
-                label="Safety stock"
-                value={"+#{fmt(@decision.safety_stock)} units"}
-                hint="above expected"
-              />
-              <:stat
-                label="Stockout risk"
+                label="Futures where you run out"
                 value={"#{@decision.exceed_draws} of #{@decision.n_draws}"}
-                hint="posterior futures exceed the order"
               />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Held back: the actual next #{Demand.horizon()} days totalled #{fmt(@scenario.truth.future_total)} units (#{fmt(@scenario.truth.future_daily_mean)}/day)."}
+              truth={"The shop really sold #{fmt(@scenario.truth.future_total)} bags over the next #{Demand.horizon()} days, about #{fmt(@scenario.truth.future_daily_mean)} a day."}
               grade={grade_line(@decision, @coverage, @scenario)}
             />
           </div>
+
+          <.section_heading
+            class="mt-12"
+            eyebrow="A bit more detail"
+            title="Why not use a simple formula?"
+          >
+            A common textbook formula says {fmt(@decision.naive_safety_stock)} spare bags are
+            enough. It treats every day as a separate roll of the dice, so good days and bad days
+            cancel out. Real sales don't work like that. When coffee gets popular, it tends to stay
+            popular for a while, and several high days arrive in a row. Each imagined future
+            includes those runs of high days. The formula leaves them out.
+          </.section_heading>
+
+          <.expert_terms>
+            <:term name="Forecast">The prediction.</:term>
+            <:term name="Service level">How sure you want to be of not running out.</:term>
+            <:term name="Safety stock">The spare bags.</:term>
+            <:term name="Posterior draws, or trajectories">The imagined futures.</:term>
+            <:term name="Autocorrelation">
+              High days following high days, and low days following low ones.
+            </:term>
+          </.expert_terms>
 
           <.under_the_hood code={Demand.code_snippet()} />
         </section>
@@ -246,21 +254,18 @@ defmodule BstsSiteWeb.Demos.DemandLive do
         <div class="mt-12 grid gap-4 sm:grid-cols-2">
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Where the fan comes from"
-            title="The Gibbs sampler"
+            eyebrow="How it works, step 4"
+            title="Working out how random the data is"
           >
-            Every trajectory in the fan is one posterior draw of the model's variances,
-            projected forward. This is the chapter where those draws are made.
+            Each imagined future starts with a guess at how much sales jump around. This page shows
+            how BstsNx makes those guesses.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/calibration"}
-            eyebrow="Do the bands keep their promise?"
-            title="Calibration, graded"
+            eyebrow="Can I trust it?"
+            title="Five tests where we know the answer"
           >
-            A 95% band should cover about 95% of held-back futures across many worlds, not
-            just this one. That page grades five planted lifts on one seeded series, a live
-            spot-check. The library ships the many-runs version offline
-            (<code>BstsNx.Validation.known_lift_injection/3</code>).
+            How often is the real answer inside the likely range?
           </.cross_link>
         </div>
       </div>
@@ -320,7 +325,7 @@ defmodule BstsSiteWeb.Demos.DemandLive do
         [
           %{
             x: scenario.truth.future_total,
-            label: "actual #{fmt(scenario.truth.future_total)}",
+            label: "really sold #{fmt(scenario.truth.future_total)}",
             color: :truth
           }
         ]
@@ -343,12 +348,13 @@ defmodule BstsSiteWeb.Demos.DemandLive do
 
     outcome =
       if order >= actual do
-        "ordering #{fmt(order)} units would have covered demand with #{fmt(order - actual)} left on the shelf. That spare is the price of a #{decision.service_level}% promise."
+        "Your order of #{fmt(order)} bags would have been enough, with #{fmt(order - actual)} left over."
       else
-        "ordering #{fmt(order)} units would have run out #{fmt(actual - order)} units short, landing inside the #{100 - decision.service_level}% of futures the promise deliberately leaves uncovered."
+        "Your order of #{fmt(order)} bags would have run out, #{fmt(actual - order)} short. " <>
+          "At #{decision.service_level}% sure, you accept that happening about #{100 - decision.service_level} times in 100."
       end
 
-    "The 95% band covered #{coverage} of #{Demand.horizon()} actual days. At your #{decision.service_level}% service level, " <>
-      outcome
+    outcome <>
+      " On #{coverage} of the #{Demand.horizon()} days, daily sales were inside the light band in Chart 1."
   end
 end

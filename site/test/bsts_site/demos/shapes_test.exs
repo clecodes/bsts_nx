@@ -346,10 +346,10 @@ defmodule BstsSite.Demos.ShapesTest do
       non_clean = %{clean?: false, labels: NoiseQuiz.labels(), planted: 0}
 
       assert NoiseLive.verdict_line(0, non_clean) ==
-               "This deal was ambiguous. Regenerate for a cleaner one."
+               "This round was too close to call. Try four new lines."
 
       assert NoiseLive.verdict_line(1, non_clean) ==
-               "This deal was ambiguous. Regenerate for a cleaner one."
+               "This round was too close to call. Try four new lines."
 
       assert NoiseLive.verdict_tone(0, non_clean) == :neutral
     end
@@ -396,20 +396,26 @@ defmodule BstsSite.Demos.ShapesTest do
 
     test "says how large the effect was, or that it can't tell" do
       assert PlaceStudyLive.summary_line(@estimate) ==
-               "Sales rose by about 10.0%, plausibly 4.0% to 16.0%."
+               "Sales rose by about 10.0%, and likely by between 4.0% and 16.0%."
 
       assert PlaceStudyLive.summary_line(%{effect: -0.1, lower: -0.16, upper: -0.04}) ==
-               "Sales fell by about 10.0%, plausibly 4.0% to 16.0%."
+               "Sales fell by about 10.0%, and likely by between 4.0% and 16.0%."
 
       assert PlaceStudyLive.summary_line(%{effect: 0.02, lower: -0.04, upper: 0.08}) =~
-               "Can't tell a rise from a fall"
+               "Can't tell. Sales may have risen or fallen"
     end
 
     test "grades the range and flags effects too small to detect" do
-      refute PlaceStudyLive.grade_line(@estimate, %{effect: 10}) =~ "smaller than the plan"
-      assert PlaceStudyLive.grade_line(@estimate, %{effect: 5}) =~ "smaller than the plan"
-      assert PlaceStudyLive.grade_line(@estimate, %{effect: 30}) =~ "outside the 95% range"
-      refute PlaceStudyLive.grade_line(@estimate, %{effect: 0}) =~ "smaller than the plan"
+      refute PlaceStudyLive.grade_line(@estimate, %{effect: 10}) =~
+               "smaller than this data can usually show"
+
+      assert PlaceStudyLive.grade_line(@estimate, %{effect: 5}) =~
+               "smaller than this data can usually show"
+
+      assert PlaceStudyLive.grade_line(@estimate, %{effect: 30}) =~ "outside its likely range"
+
+      refute PlaceStudyLive.grade_line(@estimate, %{effect: 0}) =~
+               "smaller than this data can usually show"
     end
   end
 

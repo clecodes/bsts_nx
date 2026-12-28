@@ -1,6 +1,6 @@
 defmodule BstsSiteWeb.Engine.ComposeLive do
   @moduledoc """
-  Engine chapter: models as Lego bricks. Toggle components on and off and
+  How it works, step 5: building a model from parts. Toggle components on and off and
   watch `Components.compose_specs/2` assemble the block-diagonal transition
   matrix live. No sampling runs on this page; composition is instant.
   """
@@ -18,7 +18,7 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Models as Lego bricks")
+     |> assign(page_title: "Building a model from simple parts")
      |> assign(demo: demo)}
   end
 
@@ -43,73 +43,69 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
     <Layouts.app flash={@flash} track={:engine}>
       <div class="mx-auto max-w-4xl">
         <.mantra active={:decompose} class="mb-4" />
-        <.section_heading level={1} eyebrow="Engine · chapter 5" title="Snap a model together">
-          Real series are rarely just a level: they trend, they cycle weekly, they lean on
-          control series. BstsNx builds all of that from small bricks. Each component is a
-          tiny state-space model, and <code>compose_specs/2</code> snaps them together by
-          placing their transition matrices on a block diagonal. Toggle the bricks below and
-          watch the composed matrix take shape. The page opens on the model behind the front
-          page demo: a trend plus a weekly rhythm. Nothing is sampled on this page. Composition
-          is pure matrix bookkeeping, re-run live on every click.
+        <.section_heading
+          level={1}
+          eyebrow="How it works, step 5"
+          title="Building a model from simple parts"
+        >
+          The coffee shop on the front page was slowly getting busier, and it was always quiet at
+          weekends. Those are two separate patterns, and BstsNx learned each one on its own. A model
+          is just the list of patterns you tell it to look for. Pick the parts that fit your
+          numbers, and BstsNx adds them together. This page starts with the coffee shop's model.
         </.section_heading>
 
         <div class="mt-6 grid gap-4 sm:grid-cols-3">
-          <.chip_group label="Trend">
+          <.chip_group label="How does it change over time?">
             <.chip
               group="trend"
               choice="local_level"
               active={@demo.trend == :local_level}
-              label="local level"
-              hint="1 state"
+              label="no steady direction"
             />
             <.chip
               group="trend"
               choice="local_linear_trend"
               active={@demo.trend == :local_linear_trend}
-              label="local linear trend"
-              hint="2 states"
+              label="slow growth or decline"
             />
           </.chip_group>
 
-          <.chip_group label="Seasonality">
+          <.chip_group label="Does a pattern repeat?">
             <.chip group="seasonal" choice="none" active={@demo.seasonal == :none} label="none" />
             <.chip
               group="seasonal"
               choice="4"
               active={@demo.seasonal == 4}
-              label="period 4"
-              hint="3 states"
+              label="every 4 days"
             />
             <.chip
               group="seasonal"
               choice="7"
               active={@demo.seasonal == 7}
-              label="period 7"
-              hint="6 states"
+              label="every 7 days (weekly)"
             />
           </.chip_group>
 
-          <.chip_group label="Regression">
+          <.chip_group label="Does anything outside affect it?">
             <.chip group="regression" choice="none" active={@demo.regression == :none} label="none" />
             <.chip
               group="regression"
               choice="two_controls"
               active={@demo.regression == :two_controls}
-              label="2 controls"
-              hint="2 states"
+              label="two things (say, weather and holidays)"
             />
           </.chip_group>
         </div>
 
         <.figure no="1" caption={figure_caption(@demo)} execution={@demo.execution}>
           <:legend>
-            <.swatch color={:model} label="nonzero entry" />
-            <.swatch color={:lift} label="component block" />
+            <.swatch color={:model} label="a rule that is switched on" />
+            <.swatch color={:lift} label="one part of the model" />
           </:legend>
           <.matrix_grid
             id="compose-f"
-            title="Composed transition matrix"
-            desc="Nonzero transition-matrix entries are shown with component blocks outlined."
+            title="The model as a grid of rules"
+            desc="A grid of squares. Colored squares are rules that carry today's values into tomorrow. An outline is drawn around the rules that belong to each part."
             matrix={@demo.f_matrix}
             blocks={@demo.blocks}
           />
@@ -117,86 +113,84 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
 
         <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.9fr)]">
           <.verdict_card verdict={verdict_line(@demo)} tone={:neutral}>
-            The sampler would learn {@demo.q_count + 1} variances for this spec: {Enum.join(
-              @demo.variance_labels,
-              ", "
-            )}, plus one observation noise
-            variance shared by the whole model. Everything else in the matrix is fixed
-            structure. <:stat label="State dimension" value={"#{@demo.state_dim}"} />
-            <:stat label="Process variances" value={"#{@demo.q_count}"} hint="one per q_spec" />
-            <:stat label="Observation variance" value="1" />
+            For each part, BstsNx also has to work out how quickly it can change (step 4 shows
+            how). Here that means: {Enum.join(@demo.variance_labels, ", ")}. It also works out how
+            big the leftover random ups and downs are.
+            <:stat label="Numbers it keeps track of" value={"#{@demo.state_dim}"} />
+            <:stat label="Amounts of randomness to work out" value={"#{@demo.q_count + 1}"} />
           </.verdict_card>
 
           <div class="rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-4 text-sm text-(--color-ink-soft)">
             <div class="font-data text-[0.65rem] uppercase tracking-wider text-(--color-ink-faint)">
-              Observation matrix
+              From the parts to one number
             </div>
             <p class="report-prose mt-2">
               <span :if={!@demo.time_varying_h?}>
-                H stays a single static row: it reads the level{if @demo.seasonal != :none,
-                  do: " and the current seasonal effect"}, and ignores the rest of the state.
+                To predict a day, BstsNx takes the current level{if @demo.seasonal != :none,
+                  do: " and adds today's place in the repeating pattern"}.
               </span>
               <span :if={@demo.time_varying_h?}>
-                With regression on, H becomes time-varying: {@demo.h_steps} rows, one per
-                timestep, each carrying that step's regressor values. The coefficients live
-                in the state; the data lives in H.
+                To predict a day, BstsNx takes the current level{if @demo.seasonal != :none,
+                  do: ", adds today's place in the repeating pattern,"} and adds the effect of the
+                two outside things, using that day's own values for them.
               </span>
             </p>
           </div>
         </div>
 
+        <.section_heading class="mt-12" eyebrow="A bit more detail" title="How to read the grid">
+          BstsNx keeps a short list of numbers about today, such as the level and how fast it is
+          growing. Each row of the grid is a rule for one number tomorrow. The colored squares in
+          that row show which of today's numbers it is made from. The outlined blocks never overlap,
+          because each part follows its own rules and doesn't affect the others.
+        </.section_heading>
+
+        <.expert_terms>
+          <:term name="State-space model">A model built this way.</:term>
+          <:term name="State">The list of numbers BstsNx keeps track of.</:term>
+          <:term name="Transition matrix (F)">The grid in Chart 1.</:term>
+          <:term name="Observation matrix (H)">
+            The rule for turning the state into one predicted number{if @demo.time_varying_h?,
+              do: ". Here it has #{@demo.h_steps} rows, one for each day"}.
+          </:term>
+          <:term name="Local level, local linear trend">
+            "No steady direction" and "slow growth or decline".
+          </:term>
+          <:term name="Seasonality">A pattern that repeats, not only over a year.</:term>
+          <:term name="Regression">The part for outside influences.</:term>
+        </.expert_terms>
+
         <.under_the_hood code={Compose.code_snippet(@demo)} />
 
         <section class="mt-10">
-          <.section_heading eyebrow="How complexity flows" title="One spec, the whole stack">
-            The struct you just composed is the contract for everything above it: each layer
-            hands its output to the next, and every high-level answer on this site bottoms
-            out in a spec like this one.
-          </.section_heading>
-          <div class="rounded-md border border-(--color-grid) bg-(--color-paper-raised) p-4 text-center">
-            <div class="font-data text-sm">
-              Components <span aria-hidden="true">→</span>
-              ModelSpec <span aria-hidden="true">→</span>
-              GibbsSampler <span aria-hidden="true">→</span>
-              CausalImpact <span aria-hidden="true">→</span> Pipeline
-            </div>
-            <div class="font-data mt-1 text-[0.65rem] uppercase tracking-wider text-(--color-ink-faint)">
-              compose · specify · sample · compare · attribute
-            </div>
-          </div>
           <p class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-            One honest caveat before wiring this spec into MCMC: the structured Gibbs sampler
-            resamples every one of those {@demo.q_count + 1} variances each iteration, and on
-            CPU that is minutes-per-fit territory for seasonal specs, which is why this page
-            composes but does not sample. The speed page maps which paths are milliseconds
-            and which are minutes.
+            A note for programmers: putting a model together is instant, but the thorough method can
+            take minutes on a model with a repeating pattern. That is why this page builds the model
+            and stops there.
           </p>
         </section>
 
         <div class="mt-8 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Engine · chapter 4"
-            title="Feed it to the sampler"
+            eyebrow="Back: step 4"
+            title="Working out how random the data is"
           >
-            The Gibbs chapter shows what "learning the variances" actually looks like: a
-            chain you can watch converge.
+            How BstsNx learns how quickly each part can change.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/counterfactual"}
-            eyebrow="Engine · chapter 6"
-            title="The world that didn't happen"
+            eyebrow="Next: step 6"
+            title="Predicting what would have happened"
           >
-            Where a spec like this earns its keep: fit on the pre-period, then simulate
-            the world where nothing happened.
+            Put the model to work.
           </.cross_link>
           <.cross_link
             navigate={~p"/speed"}
-            eyebrow="Latency honesty"
-            title="What runs fast, what doesn't"
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
           >
-            Composition is instant; structured MCMC is not. The speed page measures both on
-            this server.
+            What is instant, what takes seconds and what takes minutes.
           </.cross_link>
         </div>
       </div>
@@ -247,23 +241,19 @@ defmodule BstsSiteWeb.Engine.ComposeLive do
   end
 
   defp figure_caption(demo) do
-    blocks = Enum.map_join(demo.blocks, ", ", fn b -> "#{b.label} (#{b.size}×#{b.size})" end)
+    blocks = Enum.map_join(demo.blocks, ", then ", & &1.label)
 
-    "The composed #{demo.state_dim}×#{demo.state_dim} transition matrix F. " <>
-      "Outlined diagonal blocks, top-left to bottom-right: #{blocks}. " <>
-      "Off-block zeros mean the components evolve independently."
+    "Your model as a grid. Each colored square is a rule for getting from today to tomorrow. " <>
+      "The outlined parts, from top left to bottom right: #{blocks}."
   end
 
   defp verdict_line(demo) do
     case length(demo.blocks) do
       1 ->
-        "One brick, #{demo.state_dim} latent state#{plural(demo.state_dim)}: the simplest honest model."
+        "Your model has one part."
 
       parts ->
-        "#{parts} bricks snap into one spec with #{demo.state_dim} latent states."
+        "Your model has #{parts} parts, added together."
     end
   end
-
-  defp plural(1), do: ""
-  defp plural(_), do: "s"
 end

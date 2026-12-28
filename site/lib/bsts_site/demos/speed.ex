@@ -132,21 +132,21 @@ defmodule BstsSite.Demos.Speed do
     lanes = [
       %{
         id: :operational,
-        label: "Operational prepare+run",
+        label: "quick, predict ahead",
         ms: op_us / 1000.0,
         cumulative: op.summary.cumulative_effect,
         method: op.execution.method_used
       },
       %{
         id: :filter,
-        label: "estimate_from_filter",
+        label: "quick, fill the gap",
         ms: filt_us / 1000.0,
         cumulative: filt.cumulative_effect,
         method: :scalar_smooth_filter
       },
       %{
         id: :mcmc,
-        label: "MCMC estimate, #{@mcmc_samples} samples",
+        label: "thorough, #{@mcmc_samples} tries",
         ms: mcmc_us / 1000.0,
         cumulative: mcmc.cumulative_effect,
         method: :elixir_mcmc
@@ -163,7 +163,7 @@ defmodule BstsSite.Demos.Speed do
     }
   end
 
-  @doc "How many of the lanes' 95% intervals contain the planted cumulative lift."
+  @doc "How many of the methods' 95% intervals contain the real total effect."
   def coverage(race, truth_cumulative) do
     covered =
       Enum.filter(race.lanes, fn lane ->
@@ -191,7 +191,7 @@ defmodule BstsSite.Demos.Speed do
     # One series, three estimators, one wall clock. 120 points,
     # planted +12/day step at day 81. :timer.tc returns microseconds.
 
-    # Lane 1: Operational, timed end-to-end (prepare + run).
+    # Quick, predict ahead: Operational, timed end-to-end (prepare + run).
     # Forecast-first: the baseline never sees post-period outcomes.
     {op_us, op} =
       :timer.tc(fn ->
@@ -207,7 +207,7 @@ defmodule BstsSite.Demos.Speed do
         BstsNx.Operational.run(prepared, observations, [], return: :lists)
       end)
 
-    # Lane 2: compiled filter + RTS smoother. Masks the window as NaN
+    # Quick, fill the gap: compiled filter + RTS smoother. Masks the window as NaN
     # and smooths; the baseline may use data after the window.
     {filt_us, filt} =
       :timer.tc(fn ->
@@ -218,7 +218,7 @@ defmodule BstsSite.Demos.Speed do
         )
       end)
 
-    # Lane 3: scalar Gibbs sampler: the full posterior, at a price.
+    # Thorough: scalar Gibbs sampler, which returns the full posterior.
     {mcmc_us, mcmc} =
       :timer.tc(fn ->
         observations
@@ -230,9 +230,9 @@ defmodule BstsSite.Demos.Speed do
         |> BstsNx.CausalImpact.summary()
       end)
 
-    op.summary.cumulative_effect.mean    # lane 1's answer
-    filt.cumulative_effect.mean          # lane 2's answer
-    mcmc.cumulative_effect.mean          # lane 3's answer
+    op.summary.cumulative_effect.mean    # quick, predict ahead
+    filt.cumulative_effect.mean          # quick, fill the gap
+    mcmc.cumulative_effect.mean          # thorough
     """
   end
 end

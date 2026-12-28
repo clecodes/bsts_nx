@@ -1,8 +1,8 @@
 defmodule BstsSiteWeb.Trust.CalibrationLive do
   @moduledoc """
-  Trust: the planted truth, systematically. Five copies of one series, five
-  sealed planted lifts (one of them zero), five MCMC fits. Then the answer
-  key comes out and every interval gets graded in public.
+  Five tests where we know the answer. Five copies of one series, five hidden
+  effects (one of them zero), five MCMC fits. Then the real answers come out
+  and every range is checked.
   """
   use BstsSiteWeb, :live_view
 
@@ -15,7 +15,7 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "The planted truth, systematically")
+     |> assign(page_title: "Five tests where we know the answer")
      |> assign(
        series: Calibration.series(),
        sweep: nil,
@@ -64,32 +64,33 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
         <.mantra active={:compare} class="mb-4" />
         <.section_heading
           level={1}
-          eyebrow="Trust · does it recover what we hid?"
-          title="The planted truth, systematically"
+          eyebrow="Can I trust it?"
+          title="Five tests where we know the answer"
         >
-          One planted truth recovered could be luck. So here are five: the same 90-point
-          series, five times over, each with a different lift sealed into the last 20
-          points, and one of the five is zero, a placebo hiding among the real effects.
-          The model fits each series knowing nothing about what we planted, and then we
-          grade all five intervals at once.
+          Getting one answer right could be luck, so here are five tests. Each is a made-up café
+          that sells about 100 cakes a day. On day 71 each café changes its menu. The new menu sells
+          a different number of extra cakes in each one, and in one café it does nothing at all.
+          BstsNx isn't told any of this. It has to work out every answer from the sales.
         </.section_heading>
 
         <.figure
           no="1"
-          caption={"The five case series overlaid: identical seeded noise (sd #{@series.noise_sd}), different planted per-day lifts from day 71 onward, ranging up to +#{@series.max_per_step}/day. Per day, even the largest plant barely clears the noise."}
+          caption={"Cakes sold per day in all five cafés, drawn on top of each other. Before day 71 they are exactly the same. Even the best menu adds only #{fmt(@series.max_per_step)} cakes a day, while sales go up and down by about #{fmt1(@series.noise_sd)} for no reason. That makes the test hard."}
         >
           <:legend>
-            <.swatch color={:ink} label="observed (5 cases)" />
-            <.swatch :if={@revealed} color={:truth} label="planted means" dash />
+            <.swatch color={:ink} label="cakes sold (5 cafés)" />
+            <.swatch :if={@revealed} color={:truth} label="real average in each café" dash />
           </:legend>
           <.line_figure
             id="calibration-data"
-            title="Calibration case series"
-            desc="Five seeded case series are overlaid, with planted means shown after the answer key is revealed."
+            title="Cakes sold per day in five cafés"
+            desc="Five lines of daily cake sales that are the same until day 71 and then differ slightly. The real averages are added once shown."
             height={280}
-            y_label="level"
+            y_label="cakes sold per day"
+            x_label="day"
+            x_ticks={count_ticks(90, 10)}
             series={data_series(@series, @revealed)}
-            vlines={[%{x: Calibration.pre_end(), label: "intervention"}]}
+            vlines={[%{x: Calibration.pre_end(), label: "new menu"}]}
           />
         </.figure>
 
@@ -100,7 +101,7 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
             disabled={@running}
             class="btn btn-primary font-data"
           >
-            {if @sweep, do: "Run the sweep again", else: "Run the sweep"}
+            {if @sweep, do: "Run the five tests again", else: "Run the five tests"}
           </button>
           <p
             :if={@running}
@@ -109,7 +110,7 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
             aria-busy="true"
             class="font-data text-sm text-(--color-ink-soft)"
           >
-            Fitting five models, one after another, on this server…
+            Working on the five cafés, one after another…
           </p>
         </div>
 
@@ -118,11 +119,10 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
           class="mt-6"
           role="status"
           aria-live="polite"
-          verdict="Another visitor is sampling, try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
           tone={:warning}
         >
-          This page runs real MCMC on a small shared machine, so concurrent sweeps are
-          limited. The default sweep is cached; every sweep you start runs live.
+          We only run a few long calculations at a time, so the site stays quick for everyone.
         </.verdict_card>
 
         <.verdict_card
@@ -131,23 +131,23 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <div :if={@sweep} class="mt-2">
           <.figure
             no="2"
-            caption="Estimated cumulative effect per case with its 95% credible interval. Each fit saw only its own series, never the planted value."
+            caption="How many extra cakes BstsNx thinks the new menu sold in each café over 20 days. The thin black line is the likely range."
             execution={@sweep.execution}
           >
             <:legend>
-              <.swatch color={:lift} label="estimated effect" />
-              <.swatch :if={@revealed} color={:truth} label="planted truth" />
+              <.swatch color={:lift} label="extra cakes (estimate)" />
+              <.swatch :if={@revealed} color={:truth} label="real answer" />
             </:legend>
             <.bar_figure
               id="calibration-sweep"
-              title="Calibration interval sweep"
-              desc="Estimated cumulative effect and 95% interval are shown for each case, with planted truth when revealed."
+              title="Extra cakes sold in each café"
+              desc="One bar for each café with its estimated extra cakes and likely range, and the real answer once shown."
               items={sweep_items(@sweep, @revealed)}
               height={if @revealed, do: 400, else: 230}
             />
@@ -159,33 +159,43 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
               tone={verdict_tone(@sweep, @revealed)}
             >
               <p :if={!@revealed}>
-                Five intervals, one sealed answer key. Before you look: the estimates
-                below are all the model gets to say.
+                These are BstsNx's five answers. In which café do you think the menu did nothing?
               </p>
               <:stat
                 :for={{c, i} <- Enum.with_index(@sweep.cases)}
-                label={"case #{case_label(i)}"}
-                value={signed1(c.mean)}
-                hint={"CI [#{fmt1(c.lower)}, #{fmt1(c.upper)}]"}
+                label={"Café #{case_label(i)}"}
+                value={signed(c.mean)}
+                hint={"likely between #{signed(c.lower)} and #{signed(c.upper)}"}
               />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth="Planted, in order: +0 (placebo), +5, +10, +20, +40 cumulative, never shown to the model."
+              truth="Extra cakes over 20 days: café A 0, B 5, C 10, D 20, E 40."
               grade={grade_line(@sweep)}
             />
           </div>
 
-          <div class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-            A 95% interval is a promise about the long run: over many studies, it should
-            contain the truth about 19 times in 20, which also means that roughly one
-            miss in twenty is the promise <em>working</em>, not breaking. Five fits are a
-            spot-check of that promise, not its proof. The library ships the systematic
-            version as <code>BstsNx.Validation.known_lift_injection/3</code>: the same
-            plant-and-grade loop, run offline with structured models and hundreds of
-            samples per fit.
-          </div>
+          <.section_heading
+            class="mt-12"
+            eyebrow="A bit more detail"
+            title="What does a likely range promise?"
+          >
+            It promises to contain the real answer about 19 times out of 20. So about 1 miss in 20
+            is what you should expect. If it never missed, the ranges would be wider than they need
+            to be. Five tests are too few to prove the promise, because five out of five can happen
+            by chance. They are a quick check that you can see for yourself.
+          </.section_heading>
+
+          <.expert_terms>
+            <:term name="Calibration">Checking that ranges are right as often as they claim.</:term>
+            <:term name="Coverage">How often the real answer is inside the range.</:term>
+            <:term name="Placebo">A test where nothing really happened, like café A.</:term>
+            <:term name="Known-lift injection">
+              Adding an effect you chose to the data, then checking whether the method finds it.
+              Programmers can run many more of these tests with <code>BstsNx.Validation.known_lift_injection/3</code>.
+            </:term>
+          </.expert_terms>
         </div>
 
         <.under_the_hood code={Calibration.code_snippet()} />
@@ -193,20 +203,24 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
         <div class="mt-10 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="The engine behind it"
-            title="The Gibbs sampler"
+            eyebrow="How it works, step 1"
+            title="Can you tell a real change from luck?"
           >
-            The MCMC machinery this sweep stresses five times over. Watch a chain converge.
+            Try a harder version of this test yourself, by eye.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/diagnostics"}
-            eyebrow="More ways to check"
-            title="Break your own results"
+            eyebrow="With your own data"
+            title="Five ways to catch a bad result"
           >
-            Coverage, placebo, and stability checks on a single fit.
+            What to check when nobody knows the real answer.
           </.cross_link>
-          <.cross_link navigate={~p"/speed"} eyebrow="Why it takes seconds" title="The two lanes">
-            This page uses the honest slow lane. There is a millisecond lane too.
+          <.cross_link
+            navigate={~p"/speed"}
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
+          >
+            This page uses the thorough way, five times over.
           </.cross_link>
         </div>
       </div>
@@ -256,7 +270,7 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
     |> Enum.with_index()
     |> Enum.map(fn {c, i} ->
       %{
-        label: "case #{case_label(i)}",
+        label: "Café #{case_label(i)}",
         value: c.mean,
         lower: c.lower,
         upper: c.upper,
@@ -271,13 +285,13 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
     |> Enum.flat_map(fn {c, i} ->
       [
         %{
-          label: "#{case_label(i)} · estimate",
+          label: "Café #{case_label(i)}, estimate",
           value: c.mean,
           lower: c.lower,
           upper: c.upper,
           color: :lift
         },
-        %{label: "#{case_label(i)} · truth +#{c.lift}", value: c.truth, color: :truth}
+        %{label: "Café #{case_label(i)}, real answer", value: c.truth, color: :truth}
       ]
     end)
   end
@@ -286,10 +300,10 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
 
   # ── verdict helpers ─────────────────────────────────────────────────
 
-  defp verdict_line(_sweep, false), do: "Five estimates, sealed answer key."
+  defp verdict_line(_sweep, false), do: "Five answers. How many are right?"
 
   defp verdict_line(sweep, true) do
-    "#{sweep.covered_count} of 5 planted truths inside their 95% intervals."
+    "The real answer is inside the likely range in #{sweep.covered_count} of 5 cafés."
   end
 
   defp verdict_tone(_sweep, false), do: :neutral
@@ -297,13 +311,26 @@ defmodule BstsSiteWeb.Trust.CalibrationLive do
   defp verdict_tone(_sweep, true), do: :warning
 
   defp grade_line(sweep) do
-    placebo =
+    nothing_happened =
       if sweep.placebo_straddles? do
-        "The placebo case straddles zero: the model declined to invent an effect where none was planted."
+        "In café A, where the menu did nothing, it correctly said it couldn't find an effect."
       else
-        "The placebo case did not straddle zero this run, a false alarm worth noticing."
+        "In café A, where the menu did nothing, it claimed an effect. That is a false alarm."
       end
 
-    "#{sweep.covered_count} of 5 landed inside their intervals. #{placebo}"
+    nothing_happened <> " " <> cant_tell_line(sweep.cases)
+  end
+
+  # A range that holds the real answer can still be too wide to show an effect.
+  defp cant_tell_line(cases) do
+    changed = Enum.reject(cases, &(&1.truth == 0.0))
+    unclear = Enum.count(changed, &(&1.lower <= 0.0 and &1.upper >= 0.0))
+
+    if unclear == 0 do
+      "In the other #{length(changed)}, it could tell the menu made a difference."
+    else
+      "In #{unclear} of the other #{length(changed)}, the menu did sell more, but the range includes zero, so BstsNx " <>
+        "had to say \"can't tell\". Effects this small are hard to see in sales that jump around this much."
+    end
   end
 end

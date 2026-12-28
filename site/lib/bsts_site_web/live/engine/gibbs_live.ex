@@ -21,7 +21,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "Honest about the unknown")
+     |> assign(page_title: "Working out how random the data is")
      |> assign(scenario: Gibbs.scenario())
      |> assign(run: nil, running: false, busy: false, error: false, replaying: false)
      |> assign(shown: 0, r_hat_shown: :nan, revealed: false)
@@ -100,54 +100,55 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
     ~H"""
     <Layouts.app flash={@flash} track={:engine}>
       <div class="mx-auto max-w-4xl">
-        <.section_heading level={1} eyebrow="Engine · chapter 4" title="Honest about the unknown">
-          The filter and smoother chapters assumed we knew how noisy the world is.
-          Real data doesn't come with its variances printed on the label. How much
-          the level truly drifts, and how much is just measurement noise, are exactly
-          the things you don't know. This chapter runs the machinery that learns them:
-          a Gibbs sampler, alternating between two easy questions because it can't
-          answer the hard one directly. And you get to watch it think.
+        <.section_heading
+          level={1}
+          eyebrow="How it works, step 4"
+          title="Working out how random the data is"
+        >
+          A sensor measures how high a river is, but waves keep knocking it about. When the reading
+          jumps, did the river rise, or was it a wave? You could tell if you knew how rough the
+          waves usually are. Nobody has told you, so you have to work that out from the readings
+          themselves.
         </.section_heading>
-        <.mantra active={:compare} class="mb-6" />
+        <.mantra active={:decompose} class="mb-6" />
 
         <.figure
           no="1"
-          caption={"#{@scenario.n} simulated observations: a level that drifts as a random walk, seen through observation noise. The sampler is told neither variance."}
+          caption={"#{@scenario.n} readings of the river's height. Some of the movement is the river. The rest is waves."}
         >
           <:legend>
-            <.swatch color={:ink} label="observed" />
+            <.swatch color={:ink} label="sensor readings" />
           </:legend>
           <.line_figure
             id="gibbs-data"
-            title="Gibbs sampler observations"
-            desc="Simulated observations from a drifting level are shown before the sampler learns the hidden variances."
+            title="River height readings"
+            desc="120 readings of a river's height that wander over time and jump around from reading to reading."
             height={260}
-            y_label="observed value"
+            y_label="river height in cm"
+            x_label="reading"
+            x_ticks={count_ticks(@scenario.n, 20)}
             series={[%{points: @scenario.observations, color: :ink, width: 1.5}]}
           />
         </.figure>
 
         <div class="report-prose text-sm text-(--color-ink-soft)">
           <p>
-            The sampler can't estimate the level path and the variances at once, so it
-            alternates. <strong>Draw states given variances:</strong>
-            hold both variances
-            fixed and draw one plausible level path through the data (the simulation
-            smoother from the previous chapter, hindsight with luck thrown in).
-            <strong>Draw variances given states:</strong>
-            hold that path fixed, and each
-            variance becomes a textbook update. Draw those too. Repeat. The draws never
-            settle on one answer. They wander around it, and after enough round trips
-            that wandering <em>is</em> the posterior distribution.
+            There are two things we don't know: where the river really was, and how rough the waves
+            are. If you knew either one, the other would be easy. So the computer goes back and
+            forth between them:
           </p>
-          <p class="mt-3">
-            One chain could be fooling itself, so we run {Gibbs.num_chains()} from
-            deliberately wrong starting guesses. R-hat compares the spread <em>between</em>
-            chains to the spread <em>within</em> each chain: while the
-            chains disagree about where they live it sits above 1, and when they become
-            indistinguishable it settles to 1.0. Convention says distrust anything above
-            1.05. A healthy trace looks like a hairy caterpillar: rapid wiggle around a
-            stable center, no drift, no chain off on its own.
+          <ol class="my-3 list-decimal space-y-1 pl-5">
+            <li>Guess how rough the waves are.</li>
+            <li>Using that guess, work out where the river could have been.</li>
+            <li>Using that river, make a better guess at how rough the waves are.</li>
+            <li>Go back to 2 and repeat.</li>
+          </ol>
+          <p>
+            It starts with a bad guess on purpose. After enough rounds the guesses stop drifting and
+            settle around one value. They keep wobbling a little, and that is useful: the size of
+            the wobble shows how sure you can be. To make sure it isn't fooling itself, we do the
+            whole thing {Gibbs.num_chains()} times and check that all {Gibbs.num_chains()} runs
+            settle in the same place.
           </p>
         </div>
 
@@ -159,7 +160,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             disabled={@running or @replaying}
             class="btn btn-primary font-data"
           >
-            {if @run || @running, do: "Run it again (same seed, same chains)", else: "Watch it think"}
+            {if @run || @running, do: "Watch it guess", else: "Start guessing"}
           </button>
           <span
             :if={@running}
@@ -168,7 +169,7 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
             aria-busy="true"
             class="font-data text-xs text-(--color-ink-soft) motion-safe:animate-pulse"
           >
-            sampling: {Gibbs.num_chains()} chains x {Gibbs.burn_in() + Gibbs.num_samples()} iterations each…
+            guessing: {Gibbs.num_chains()} runs of {Gibbs.burn_in() + Gibbs.num_samples()} rounds each…
           </span>
         </div>
 
@@ -178,10 +179,9 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           role="status"
           aria-live="polite"
           tone={:warning}
-          verdict="Another visitor is sampling, try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
         >
-          This demo runs real MCMC on a small shared server, so concurrent runs are
-          capped. The button will work again in a few seconds.
+          We only run a few long calculations at a time, so the site stays quick for everyone.
         </.verdict_card>
 
         <.verdict_card
@@ -190,87 +190,90 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <section :if={@run}>
           <div class="mt-6 flex flex-wrap items-center gap-3 font-data text-xs text-(--color-ink-soft)">
-            <span class="tabular-nums">draw {@shown} of {@run.total} per chain</span>
+            <span class="tabular-nums">round {@shown} of {@run.total}</span>
             <span class={[
               "rounded-full border px-2.5 py-0.5 tabular-nums",
               rhat_chip_class(@r_hat_shown)
             ]}>
-              R-hat {fmt_rhat(@r_hat_shown)}
+              agreement score {fmt_rhat(@r_hat_shown)}
             </span>
             <span>{rhat_note(@r_hat_shown, @shown, @run.total)}</span>
           </div>
 
           <.figure
             no="2"
-            caption={"The observation-variance draw per iteration, one line per chain, replaying the #{Gibbs.num_chains()} chains exactly as they were drawn. Total compute: #{@run.elapsed_ms} ms on this server."}
+            caption={"The guess at how rough the waves are, round by round, with one line for each of the #{Gibbs.num_chains()} runs. When the lines sit on top of each other, the runs agree."}
             execution={@run.execution}
           >
             <:legend>
               <.swatch
                 color={:model}
-                label={"σ²_obs draws, one line per chain (#{Gibbs.num_chains()} shades)"}
+                label={"guesses (#{Gibbs.num_chains()} shades for #{Gibbs.num_chains()} runs)"}
               />
             </:legend>
             <.line_figure
               id="gibbs-trace"
-              title="Gibbs observation-variance trace"
-              desc="Retained observation-variance draws are plotted by iteration for each chain."
+              title="Guesses at how rough the waves are, round by round"
+              desc="One line for each run, showing its guess in every round."
               height={280}
-              y_label="sampled observation variance σ²_obs"
+              y_label="guess: how far waves throw a reading off, in cm"
+              x_label="round"
               x_domain={{0, @run.total - 1}}
-              y_domain={@run.trace_domain}
+              x_ticks={count_ticks(@run.total, 10)}
+              y_domain={size_domain(@run.trace_domain)}
               series={trace_series(@run, @shown)}
             />
           </.figure>
 
           <div :if={!@replaying} class="report-prose text-sm text-(--color-ink-soft)">
-            The {Gibbs.burn_in()} burn-in iterations per chain (the walk in from the
-            wrong starting guesses) were discarded before you saw anything, as is
-            standard. What remains is the sampler's actual answer: not two numbers,
-            but two piles of draws.
+            We threw away the first {Gibbs.burn_in()} rounds of each run, when it was still moving
+            away from its bad starting guess. The rounds that are left give the answer: not one
+            number, but a pile of good guesses.
           </div>
 
           <div :if={!@replaying}>
             <.figure
               no="3"
-              caption={"All #{@run.obs_var_summary.n} retained draws of the observation variance σ²_obs, pooled across the #{Gibbs.num_chains()} chains."}
+              caption={"How rough are the waves? All #{@run.obs_var_summary.n} guesses from the #{Gibbs.num_chains()} runs, stacked up."}
               execution={@run.execution}
             >
               <:legend>
-                <.swatch color={:model} label="posterior draws" />
-                <.swatch :if={@revealed} color={:truth} label="planted truth" dash />
+                <.swatch color={:model} label="number of guesses" />
+                <.swatch :if={@revealed} color={:truth} label="real answer" dash />
               </:legend>
               <.histogram
                 id="gibbs-hist-obs"
-                title="Observation-variance posterior"
-                desc="Pooled posterior draws of observation variance are shown with planted-truth markers when revealed."
-                values={List.flatten(@run.obs_var_traces)}
+                title="Guesses at how rough the waves are"
+                desc="A bar chart of how many guesses landed on each value, with the real answer marked once shown."
+                x_label="how far waves throw a reading off, in cm"
+                values={sizes(@run.obs_var_traces)}
                 bins={24}
-                vlines={truth_vlines(@revealed, @scenario.truth.obs_var)}
+                vlines={truth_vlines(@revealed, size(@scenario.truth.obs_var))}
               />
             </.figure>
 
             <.figure
               no="4"
-              caption={"All #{@run.process_var_summary.n} retained draws of the level-drift variance σ²_level, pooled across the #{Gibbs.num_chains()} chains."}
+              caption={"How fast does the river itself change? The same #{@run.process_var_summary.n} rounds also gave guesses for this."}
               execution={@run.execution}
             >
               <:legend>
-                <.swatch color={:model} label="posterior draws" />
-                <.swatch :if={@revealed} color={:truth} label="planted truth" dash />
+                <.swatch color={:model} label="number of guesses" />
+                <.swatch :if={@revealed} color={:truth} label="real answer" dash />
               </:legend>
               <.histogram
                 id="gibbs-hist-process"
-                title="Level-drift variance posterior"
-                desc="Pooled posterior draws of level-drift variance are shown with planted-truth markers when revealed."
-                values={List.flatten(@run.process_var_traces)}
+                title="Guesses at how fast the river changes"
+                desc="A bar chart of how many guesses landed on each value, with the real answer marked once shown."
+                x_label="how much the river changes between readings, in cm"
+                values={sizes(@run.process_var_traces)}
                 bins={24}
-                vlines={truth_vlines(@revealed, @scenario.truth.process_var)}
+                vlines={truth_vlines(@revealed, size(@scenario.truth.process_var))}
               />
             </.figure>
 
@@ -279,58 +282,75 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
                 verdict={verdict_line(@r_hat_shown)}
                 tone={if converged?(@r_hat_shown), do: :truth, else: :warning}
               >
-                The width of those intervals is the honesty: {@scenario.n} points
-                genuinely cannot pin the level drift much tighter, and the sampler
-                says so instead of pretending.
+                With only {@scenario.n} readings, BstsNx can't pin the answers down exactly. The
+                likely ranges say how close it got.
                 <:stat
-                  label="σ²_obs posterior"
-                  value={fmt2(@run.obs_var_summary.mean)}
-                  hint={"95% [#{fmt2(@run.obs_var_summary.lower)}, #{fmt2(@run.obs_var_summary.upper)}]"}
+                  label="Waves throw a reading off by"
+                  value={"about ±#{fmt1(average(sizes(@run.obs_var_traces)))} cm"}
+                  hint={size_range(@run.obs_var_summary)}
                 />
                 <:stat
-                  label="σ²_level posterior"
-                  value={fmt2(@run.process_var_summary.mean)}
-                  hint={"95% [#{fmt2(@run.process_var_summary.lower)}, #{fmt2(@run.process_var_summary.upper)}]"}
-                />
-                <:stat label="R-hat (σ²_obs)" value={fmt_rhat(@r_hat_shown)} />
-                <:stat
-                  label="Effective samples"
-                  value={fmt_ess(@run.ess_obs_var)}
-                  hint={"of #{@run.obs_var_summary.n} draws"}
+                  label="The river changes between readings by"
+                  value={"about ±#{fmt1(average(sizes(@run.process_var_traces)))} cm"}
+                  hint={size_range(@run.process_var_summary)}
                 />
               </.verdict_card>
 
               <.reveal_truth
                 revealed={@revealed}
-                truth={"Planted at generation: observation variance #{fmt1(@scenario.truth.obs_var)}, level-drift variance #{fmt1(@scenario.truth.process_var)}. The sampler never saw either."}
+                truth={"Waves throw each reading off by about ±#{fmt1(size(@scenario.truth.obs_var))} cm, and the river changes by about ±#{fmt1(size(@scenario.truth.process_var))} cm between readings."}
                 grade={grade_line(@run, @scenario.truth)}
               />
             </div>
           </div>
         </section>
 
+        <.expert_terms>
+          <:term name="Gibbs sampling">
+            The back-and-forth method above. It is one kind of Markov chain Monte Carlo (MCMC).
+          </:term>
+          <:term name="Chain">One run.</:term>
+          <:term name="Burn-in">The early rounds that get thrown away.</:term>
+          <:term name="Posterior distribution">The pile of good guesses.</:term>
+          <:term name="Variance">
+            The size of the random movement, squared. The code works with variances. This page shows
+            their square roots, in centimeters, because they are easier to picture.
+          </:term>
+          <:term name="R-hat">
+            The agreement score. 1.0 means the runs agree perfectly. Above 1.05, don't trust the
+            result yet.
+          </:term>
+          <:term :if={@run} name="Effective sample size">
+            Each guess starts from the one before, so {@run.obs_var_summary.n} guesses hold less
+            information than {@run.obs_var_summary.n} separate ones. Here they are worth about {fmt_ess(
+              @run.ess_obs_var
+            )}.
+          </:term>
+        </.expert_terms>
+
         <.under_the_hood code={Gibbs.code_snippet()} />
 
         <div class="mt-10 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/engine/smoother"}
-            eyebrow="The state-draw step"
-            title="The power of hindsight"
+            eyebrow="Back: step 3"
+            title="Looking back makes it more accurate"
           >
-            Each iteration begins by drawing a plausible level path through the data. That's the simulation smoother from the previous chapter.
+            How BstsNx works out where the river could have been.
           </.cross_link>
           <.cross_link
-            navigate={~p"/trust/diagnostics"}
-            eyebrow="When to distrust a result"
-            title="Break your own results"
+            navigate={~p"/engine/compose"}
+            eyebrow="Next: step 5"
+            title="Building a model from simple parts"
           >
-            R-hat and ESS caught this chain converging. The diagnostics page attacks the
-            finished fit five more ways: prediction-error, coverage, residual, placebo,
-            and stability checks.
+            Real numbers often follow patterns, such as busy weekdays. Add those in.
           </.cross_link>
-          <.cross_link navigate={~p"/speed"} eyebrow="What sampling costs" title="The speed ledger">
-            The run you just watched reports its own wall-clock time. The speed page
-            measures every path in the library the same way.
+          <.cross_link
+            navigate={~p"/speed"}
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
+          >
+            All this guessing takes time. See how much, and when it is worth it.
           </.cross_link>
         </div>
       </div>
@@ -348,12 +368,25 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
     |> Enum.map(fn {trace, i} ->
       # Shades from 0.4 up to 1.0, evenly spaced, however many chains there are.
       opacity = 0.4 + 0.6 * i / max(n - 1, 1)
-      %{points: Enum.take(trace, shown), color: :model, width: 1.6, opacity: opacity}
+      points = trace |> Enum.take(shown) |> Enum.map(&size/1)
+      %{points: points, color: :model, width: 1.6, opacity: opacity}
     end)
   end
 
+  # The sampler works with variances (squared cm). The page shows their square
+  # roots: the typical size of the movement, in cm. Square roots keep the
+  # order of the draws, so the 95% range carries over directly.
+  defp size(variance), do: :math.sqrt(max(variance, 0.0))
+  defp sizes(traces), do: traces |> List.flatten() |> Enum.map(&size/1)
+  defp size_domain({low, high}), do: {size(low), size(high)}
+  defp average(values), do: Enum.sum(values) / length(values)
+
+  defp size_range(%{lower: lower, upper: upper}) do
+    "likely between ±#{fmt1(size(lower))} and ±#{fmt1(size(upper))}"
+  end
+
   defp truth_vlines(false, _truth), do: []
-  defp truth_vlines(true, truth), do: [%{x: truth, label: "planted", color: :truth}]
+  defp truth_vlines(true, truth), do: [%{x: truth, label: "real answer", color: :truth}]
 
   defp converged?(r_hat), do: is_number(r_hat) and r_hat < 1.05
 
@@ -365,21 +398,21 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
       else: "border-(--color-warning) text-(--color-warning)"
   end
 
-  defp rhat_note(:nan, _shown, _total), do: "warming up, too few draws to compare chains"
+  defp rhat_note(:nan, _shown, _total), do: "too early to compare the runs"
 
   defp rhat_note(r_hat, shown, total) do
     cond do
-      converged?(r_hat) and shown >= total -> "below 1.05, the chains agree"
-      converged?(r_hat) -> "below 1.05, converging"
-      true -> "above 1.05, the chains still disagree"
+      converged?(r_hat) and shown >= total -> "close to 1, so the runs agree"
+      converged?(r_hat) -> "close to 1, so the runs are starting to agree"
+      true -> "too far above 1, so the runs still disagree"
     end
   end
 
   defp verdict_line(r_hat) do
     if converged?(r_hat) do
-      "The chains agree, and the answer is a distribution, not a number."
+      "All the runs settled in the same place."
     else
-      "The chains haven't fully agreed. Treat these intervals with suspicion."
+      "The runs don't fully agree yet, so don't trust these answers."
     end
   end
 
@@ -389,22 +422,16 @@ defmodule BstsSiteWeb.Engine.GibbsLive do
 
     case {obs_in, process_in} do
       {true, true} ->
-        "Both planted variances sit inside the sampler's 95% intervals. Recovered, " <>
-          "with the level-drift variance the harder of the two."
+        "BstsNx got both right: each real answer is inside its likely range."
 
       {true, false} ->
-        "The observation variance was recovered; the planted level-drift variance " <>
-          "fell outside its 95% interval this run. Separating drift from noise in " <>
-          "#{length(hd(run.obs_var_traces))} draws per chain is genuinely hard."
+        "BstsNx got the waves right but missed the river: that real answer is outside its likely range."
 
       {false, true} ->
-        "The level-drift variance was recovered; the planted observation variance " <>
-          "fell outside its 95% interval this run. Intervals are promises about the " <>
-          "long run, not every draw."
+        "BstsNx got the river right but missed the waves: that real answer is outside its likely range."
 
       {false, false} ->
-        "Neither planted variance landed inside its 95% interval this run. That " <>
-          "should be rare. See the calibration page for how often it happens."
+        "BstsNx missed both this time: the real answers are outside their likely ranges. That should be rare."
     end
   end
 

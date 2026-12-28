@@ -14,7 +14,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "Break your own results")
+     |> assign(page_title: "Five ways to catch a bad result")
      |> assign(
        scenario: Diagnostics.scenario(),
        result: nil,
@@ -63,15 +63,13 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
         <.mantra active={:compare} class="mb-4" />
         <.section_heading
           level={1}
-          eyebrow="Trust · one fit, five attacks"
-          title="Break your own results"
+          eyebrow="Can I trust it?"
+          title="Five ways to catch a bad result"
         >
-          A causal estimate that merely <em>looks</em> plausible is not worth much. The
-          library ships a validation suite that attacks a finished analysis from five
-          directions: does the baseline even track the data, are the intervals honest,
-          is there structure left in the residuals, does the method find effects where
-          nothing happened, and does the answer survive a nudge to the analysis window?
-          Below, one fit on planted data takes all five hits in public.
+          With real data, nobody can tell you the right answer. But you can still catch many wrong
+          ones. BstsNx has five checks for that, and here they are on one example. A small museum
+          gets about 100 visitors a day. On day {Diagnostics.post_start()} it puts up posters around
+          town. BstsNx estimates how many visitors the posters brought in over the next {Diagnostics.n_post()} days, and then we try to prove it wrong.
         </.section_heading>
 
         <.figure
@@ -80,20 +78,22 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           execution={@result && @result.execution_fit}
         >
           <:legend>
-            <.swatch color={:ink} label="observed" />
-            <.swatch :if={@result} color={:model} label="model baseline / counterfactual" dash />
+            <.swatch color={:ink} label="what happened" />
+            <.swatch :if={@result} color={:model} label="prediction without posters" dash />
           </:legend>
           <.line_figure
             id="diagnostics-fit"
-            title="Diagnostic fit check"
-            desc="Observed series is compared with the model baseline or counterfactual and uncertainty band after checks run."
+            title="Museum visitors per day"
+            desc="Daily visitors for 130 days, with the prediction without posters and its likely range over the 30 days being measured."
             height={300}
-            y_label="units/day"
+            y_label="visitors per day"
+            x_label="day"
+            x_ticks={count_ticks(130, 10)}
             series={fit_series(@scenario, @result)}
             bands={fit_bands(@result)}
             vlines={[
-              %{x: Diagnostics.post_start() - 1, label: "campaign on"},
-              %{x: Diagnostics.post_end(), label: "window ends"}
+              %{x: Diagnostics.post_start() - 1, label: "posters go up"},
+              %{x: Diagnostics.post_end(), label: "end of measuring"}
             ]}
           />
         </.figure>
@@ -105,7 +105,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
             disabled={@running}
             class="btn btn-primary font-data"
           >
-            {if @result, do: "Run the fit and its checks again", else: "Run the fit and its checks"}
+            {if @result, do: "Run the five checks again", else: "Run the five checks"}
           </button>
           <p
             :if={@running}
@@ -114,7 +114,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
             aria-busy="true"
             class="font-data text-sm text-(--color-ink-soft)"
           >
-            Fitting, then re-fitting three more times for the placebo and stability checks…
+            Working out the answer, then checking it five ways…
           </p>
         </div>
 
@@ -123,11 +123,10 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           class="mt-6"
           role="status"
           aria-live="polite"
-          verdict="Another visitor is sampling, try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
           tone={:warning}
         >
-          This page runs four MCMC fits back to back, so concurrent runs are limited on
-          this small shared machine.
+          We only run a few long calculations at a time, so the site stays quick for everyone.
         </.verdict_card>
 
         <.verdict_card
@@ -136,7 +135,7 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <div :if={@result} class="mt-2">
@@ -146,36 +145,38 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
               tone={if @result.significant?, do: :lift, else: :neutral}
             >
               <:stat
-                label="Cumulative effect"
-                value={"#{signed1(@result.cumulative.mean)} units"}
-                hint={"95% CI [#{fmt1(@result.cumulative.lower)}, #{fmt1(@result.cumulative.upper)}]"}
+                label={"Extra visitors over #{Diagnostics.n_post()} days"}
+                value={signed(@result.cumulative.mean)}
+                hint={"likely between #{signed(@result.cumulative.lower)} and #{signed(@result.cumulative.upper)}"}
               />
-              <:stat label="Relative lift" value={pct(@result.relative.mean)} />
+              <:stat label="Compared with no posters" value={pct(@result.relative.mean)} />
               <:stat label="Checks passed" value={"#{@result.pass_count} of 5"} />
             </.verdict_card>
 
             <.reveal_truth
               revealed={@revealed}
-              truth={"Planted: +#{fmt1(@scenario.truth.per_step)}/day from day #{Diagnostics.post_start()}, #{signed1(@scenario.truth.cumulative)} cumulative over the #{@scenario.truth.window_days}-day window."}
+              truth={"The posters brought in #{fmt(@scenario.truth.per_step)} extra visitors a day from day #{Diagnostics.post_start()}. Over #{@scenario.truth.window_days} days, that is #{fmt(@scenario.truth.cumulative)}."}
               grade={grade_line(@result, @scenario)}
             />
           </div>
 
           <.figure
             no="2"
-            caption={"Pre-period residuals (observed minus the model's baseline) against the 95% band the coverage check tests. #{cov_pct(@result)}% of the #{Diagnostics.n_pre()} points fall inside."}
+            caption={"How far off BstsNx was on each day before the posters. If its ranges are fair, about 95% of the days should be inside the shaded band. Here #{cov_pct(@result)}% of the #{Diagnostics.n_pre()} days are."}
             execution={@result.execution_checks}
           >
             <:legend>
-              <.swatch color={:ink} label="residuals" />
-              <.swatch color={:model} label="95% band" />
+              <.swatch color={:ink} label="how far off it was" />
+              <.swatch color={:model} label="where 95% of days should be" />
             </:legend>
             <.line_figure
               id="diagnostics-residuals"
-              title="Diagnostic residuals"
-              desc="Residuals from the fitted model are shown against a 95% band."
+              title="How far off BstsNx was on each day before the posters"
+              desc="A line around zero showing the miss on each day, with a band where about 95% of the days should fall."
               height={220}
-              y_label="residual"
+              y_label="visitors above or below what BstsNx expected"
+              x_label="day"
+              x_ticks={count_ticks(Diagnostics.n_pre(), 10)}
               series={[%{points: @result.residuals, color: :ink, width: 1.3}]}
               bands={[
                 %{lower: @result.resid_lower, upper: @result.resid_upper, x_offset: 0}
@@ -187,85 +188,107 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
           <h3 class="font-display mt-8 text-xl font-bold">The five checks</h3>
           <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <.verdict_card
-              verdict={check_verdict(@result.verdicts.prediction_error, "Prediction error")}
+              verdict={
+                check_verdict(@result.verdicts.prediction_error, "is it close on normal days?")
+              }
               tone={check_tone(@result.verdicts.prediction_error)}
             >
-              Would catch a baseline that cannot even track the pre-period. Everything
-              downstream inherits that failure.
-              <:stat label="MAPE" value={pct_plain(@result.details.prediction_error.mape)} />
-              <:stat label="RMSE" value={fmt1(@result.details.prediction_error.rmse)} />
+              Before the posters, its numbers should be close to the real ones. If it can't even
+              describe normal days, its prediction is worth nothing.
+              <:stat
+                label="Usual miss"
+                value={pct_plain(@result.details.prediction_error.mape)}
+                hint="of the day's visitors"
+              />
             </.verdict_card>
 
             <.verdict_card
-              verdict={check_verdict(@result.verdicts.coverage, "CI coverage")}
+              verdict={check_verdict(@result.verdicts.coverage, "are its ranges fair?")}
               tone={check_tone(@result.verdicts.coverage)}
             >
-              Would catch dishonest intervals: too narrow means overconfident, too wide
-              means the uncertainty is theater. Target: 85–99% of points inside.
+              About 95% of normal days should fall inside the range. Far fewer means it is too sure
+              of itself. All of them means the range is too wide to be useful. Anything from 85% to
+              99% passes.
               <:stat
-                label="Coverage"
+                label="Days inside the range"
                 value={"#{cov_pct(@result)}%"}
-                hint={"#{@result.details.coverage.n_covered}/#{@result.details.coverage.n_total} points"}
+                hint={"#{@result.details.coverage.n_covered} of #{@result.details.coverage.n_total}"}
               />
             </.verdict_card>
 
             <.verdict_card
-              verdict={check_verdict(@result.verdicts.durbin_watson, "Durbin-Watson")}
+              verdict={check_verdict(@result.verdicts.durbin_watson, "did it miss a pattern?")}
               tone={check_tone(@result.verdicts.durbin_watson)}
             >
-              Would catch structure left in the residuals, such as a trend or cycle the model
-              never absorbed. 2.0 means uncorrelated, and 1.5–2.5 passes.
-              <:stat label="Statistic" value={fmt2(@result.details.durbin_watson.statistic)} />
+              Its misses should look random. If it is too low for several days in a row, then too
+              high for several, there is a pattern it hasn't learned. A score of 2 means random, and
+              1.5 to 2.5 passes.
+              <:stat label="Score" value={fmt2(@result.details.durbin_watson.statistic)} />
             </.verdict_card>
 
             <.verdict_card
-              verdict={check_verdict(@result.verdicts.placebo, "Placebo test")}
+              verdict={
+                check_verdict(@result.verdicts.placebo, "does it see things that aren't there?")
+              }
               tone={check_tone(@result.verdicts.placebo)}
             >
-              Would catch a method that finds effects where none exist: it plants a fake
-              intervention at days {elem(@result.details.placebo_window, 0) + 1}–{elem(
+              We pretend the posters went up at a time when nothing happened: days {elem(
+                @result.details.placebo_window,
+                0
+              ) + 1} to {elem(
                 @result.details.placebo_window,
                 1
-              ) + 1}, where nothing happened, and re-fits.
+              ) + 1}. It should find nothing.
               <:stat
-                label="Fake-window effect"
-                value={signed1(@result.details.placebo.lift)}
-                hint={"CI [#{fmt1(@result.details.placebo.ci95.lower)}, #{fmt1(@result.details.placebo.ci95.upper)}], #{if @result.details.placebo.is_significant, do: "significant (bad)", else: "not significant"}"}
+                label="Effect it found"
+                value={signed(@result.details.placebo.lift)}
+                hint={"likely between #{signed(@result.details.placebo.ci95.lower)} and #{signed(@result.details.placebo.ci95.upper)}, #{if @result.details.placebo.is_significant, do: "a false alarm", else: "so nothing clear"}"}
               />
             </.verdict_card>
 
             <.verdict_card
-              verdict={check_verdict(@result.verdicts.effect_stability, "Effect stability")}
+              verdict={
+                check_verdict(
+                  @result.verdicts.effect_stability,
+                  "does the answer depend on the dates?"
+                )
+              }
               tone={check_tone(@result.verdicts.effect_stability)}
             >
-              Would catch an answer that hinges on exactly where the window was drawn:
-              it re-fits at windows of {@result.details.effect_stability.window_low} and {@result.details.effect_stability.window_high} days and compares per-day rates.
+              We measure over {@result.details.effect_stability.window_low} and {@result.details.effect_stability.window_high} days instead of {Diagnostics.n_post()}. The effect per day
+              should stay about the same.
               <:stat
-                label="Max change"
+                label="Biggest change"
                 value={pct_plain(@result.details.effect_stability.max_pct_change)}
-                hint={"rate #{fmt2(@result.details.effect_stability.lift_base)}/day at #{Diagnostics.n_post()} days"}
+                hint={"from #{fmt1(@result.details.effect_stability.lift_base)} extra visitors a day"}
               />
             </.verdict_card>
 
-            <.verdict_card verdict="What this run can't check" tone={:neutral}>
-              Coverage here is judged on {Diagnostics.n_pre()} pre-period points, and each
-              point is worth about 1%, so the pass band is coarse. And all five checks
-              validate the <em>baseline and method</em>, not the causal claim itself:
-              only a truth you planted (or a randomized experiment) can grade that.
+            <.verdict_card verdict="What these checks can't tell you" tone={:neutral}>
+              They can show that the prediction is sound. They can't show that the posters were the
+              reason. If a new train station opened next door on the same day, all five checks would
+              still pass. For that you need to know what else happened, or run a proper experiment.
             </.verdict_card>
           </div>
 
-          <div class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-            Two honest footnotes. The pre-period baseline for the first three checks
-            comes from a second, identically configured run of the same sampler.
-            <code>estimate/4</code> keeps its posterior states private and derives its
-            own PRNG stream from the seed, so this is an independent chain from the
-            same posterior. And the
-            placebo and stability checks re-fit the model three more times through
-            callbacks. The Validation API deliberately takes functions, not fitted
-            models, so any estimator can be plugged in. All four fits are included in
-            the badge's elapsed time.
-          </div>
+          <.expert_terms>
+            <:term name="Residual">A miss: what happened minus what was expected.</:term>
+            <:term name="Mean absolute percentage error (MAPE)">The usual miss, in percent.</:term>
+            <:term name="Interval coverage">How many days fall inside the range.</:term>
+            <:term name="Durbin-Watson statistic">
+              The score for whether the misses look random.
+            </:term>
+            <:term name="Placebo test">Pretending there was a change when there wasn't.</:term>
+            <:term name="Sensitivity analysis">
+              Changing a choice you made, such as the dates, to see whether the answer changes too.
+            </:term>
+          </.expert_terms>
+
+          <p class="report-prose text-sm text-(--color-ink-soft)">
+            A note for programmers: the last two checks calculate the answer three more times. The
+            first three use a second run of the same method, because the first run doesn't keep the
+            details they need. The label under Chart 2 shows the time for all of it.
+          </p>
         </div>
 
         <.under_the_hood code={Diagnostics.code_snippet()} />
@@ -273,24 +296,24 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
         <div class="mt-10 grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/trust/calibration"}
-            eyebrow="The systematic version"
-            title="The planted truth, systematically"
+            eyebrow="How often is it right?"
+            title="Five tests where we know the answer"
           >
-            Five planted lifts, five fits, every interval graded against its truth.
+            Five made-up cafés, five hidden answers.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/counterfactual"}
-            eyebrow="What's being checked"
-            title="The counterfactual"
+            eyebrow="How it works, step 6"
+            title="Predicting what would have happened"
           >
-            The baseline these five checks are interrogating, built up step by step.
+            Where the prediction being checked here comes from.
           </.cross_link>
           <.cross_link
             navigate={~p"/trust/honesty"}
-            eyebrow="The fine print"
-            title="What this is and isn't"
+            eyebrow="Limits"
+            title="What it can't do"
           >
-            Where these methods come from and what the library doesn't do yet.
+            Where it comes from, and what is slow or missing.
           </.cross_link>
         </div>
       </div>
@@ -301,11 +324,11 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   # ── figure helpers ──────────────────────────────────────────────────
 
   defp fig1_caption(nil) do
-    "130 days of a generated series. The campaign turns on at day #{Diagnostics.post_start()} and stays on. The measured window is days #{Diagnostics.post_start()}–#{Diagnostics.post_end()}."
+    "Museum visitors per day. Posters go up on day #{Diagnostics.post_start()} and stay up. We measure days #{Diagnostics.post_start()} to #{Diagnostics.post_end()}."
   end
 
   defp fig1_caption(_result) do
-    "The fit: posterior-mean baseline over the pre-period, and the counterfactual the model projected for the measured window with its 95% posterior-predictive band."
+    "Museum visitors per day. The dashed blue line is what BstsNx expects without posters. After day #{Diagnostics.post_start() - 1} that is a prediction, and the shading is its likely range."
   end
 
   defp fit_series(scenario, nil) do
@@ -342,11 +365,11 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
   # ── verdict helpers ─────────────────────────────────────────────────
 
   defp effect_verdict(%{significant?: true, cumulative: cum}) do
-    "The fit says: real effect, #{signed1(cum.mean)} units."
+    "Yes, the posters probably worked. They brought in about #{fmt(cum.mean)} extra visitors."
   end
 
   defp effect_verdict(%{significant?: false}) do
-    "The fit says: can't tell. The interval straddles zero."
+    "Can't tell. This could easily be luck."
   end
 
   defp grade_line(result, scenario) do
@@ -354,14 +377,14 @@ defmodule BstsSiteWeb.Trust.DiagnosticsLive do
     %{lower: lo, upper: hi} = result.cumulative
 
     if truth >= lo and truth <= hi do
-      "The planted truth sits inside the fit's 95% interval, and the five checks below graded the same fit without knowing it."
+      "BstsNx got it right: the real answer is inside its likely range. The five checks below don't know the real answer."
     else
-      "The planted truth fell outside the 95% interval this run. That is rare by design, and exactly what the calibration page measures across many plants."
+      "BstsNx missed this time: the real answer is outside its likely range. That should happen about 1 time in 20."
     end
   end
 
   defp check_verdict(:pass, name), do: "Pass: #{name}"
-  defp check_verdict(:warn, name), do: "Marginal: #{name}"
+  defp check_verdict(:warn, name), do: "Borderline: #{name}"
   defp check_verdict(:fail, name), do: "Fail: #{name}"
   defp check_verdict(:skip, name), do: "Skipped: #{name}"
 

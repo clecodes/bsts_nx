@@ -1,13 +1,13 @@
 defmodule BstsSiteWeb.EngineIndexLive do
   @moduledoc """
-  The Engine track index: six chapters, one method (decompose, project,
-  compare), each chapter a live instrument, not a diagram.
+  The "How it works" index: the method in six steps, one idea per page, each
+  with something to play with.
   """
   use BstsSiteWeb, :live_view
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, page_title: "The engine")}
+    {:ok, assign(socket, page_title: "How it works")}
   end
 
   @impl true
@@ -15,93 +15,71 @@ defmodule BstsSiteWeb.EngineIndexLive do
     ~H"""
     <Layouts.app flash={@flash} track={:engine}>
       <div class="mx-auto max-w-4xl">
-        <.section_heading level={1} eyebrow="Track two · The engine" title="Open the engine">
-          One method underneath everything on this site: <strong>decompose</strong>
-          the
-          series into structure and noise, <strong>project</strong>
-          the structure forward, <strong>compare</strong>
-          the projection with what actually happened. Six chapters
-          teach it one moving part at a time. The library computes every figure on this
-          server, and most of them let you turn the knobs yourself.
+        <.section_heading level={1} eyebrow="How it works" title="The method in six steps">
+          Everything on this site does the same three things. First, learn what is normal. Then,
+          predict what would have happened if nothing had changed. Last, compare the prediction
+          with what really happened. These six pages show how, one idea at a time. No math needed.
         </.section_heading>
 
-        <div class="my-8 flex justify-center">
-          <.mantra class="scale-110" />
-        </div>
+        <.mantra class="my-8 justify-center" />
 
         <div class="grid gap-4 sm:grid-cols-2">
           <.cross_link
             navigate={~p"/engine/noise"}
-            eyebrow="Chapter 1 · decompose"
-            title="Why raw data lies"
+            eyebrow="Step 1"
+            title="Can you tell a real change from luck?"
           >
-            Random walks with and without a planted shift. Guess by eye, then watch the
-            filter find what you couldn't: the case for decomposing at all.
+            A quiz. Four lines wander around, and only one of them was really pushed.
+            It is harder than it looks.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/kalman"}
-            eyebrow="Chapter 2 · decompose"
-            title="Tracking a signal through noise"
+            eyebrow="Step 2"
+            title="Finding the real value behind shaky measurements"
           >
-            A Kalman filter with its two variance knobs exposed. Turn them and watch it
-            trade trust between the model and the data, one observation at a time.
+            A cheap thermometer never gives quite the right reading. How do you work out the real
+            temperature?
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/smoother"}
-            eyebrow="Chapter 3 · decompose"
-            title="The power of hindsight"
+            eyebrow="Step 3"
+            title="Looking back makes it more accurate"
           >
-            The RTS smoother re-reads the past with the whole series in hand: the backward
-            pass that quietly sharpens every estimate the filter made.
+            At the end of the day you know more about noon than you did at noon.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Chapter 4 · compare"
-            title="Honest about the unknown"
+            eyebrow="Step 4"
+            title="Working out how random the data is"
           >
-            Real data doesn't print its variances on the label. Watch MCMC chains learn
-            them and get graded against each other with R-hat.
+            Nobody tells you how shaky your measurements are. The computer can work it out by
+            guessing, checking and guessing again.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/compose"}
-            eyebrow="Chapter 5 · decompose"
-            title="Models as Lego bricks"
+            eyebrow="Step 5"
+            title="Building a model from simple parts"
           >
-            Snap level, trend, seasonality and regression specs into one block-diagonal
-            model. Pure matrix assembly, and you can see the blocks.
+            Slow growth, a weekly rhythm, the effect of the weather. Pick the parts that fit your
+            data and add them together.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/counterfactual"}
-            eyebrow="Chapter 6 · project → compare"
-            title="The world that didn't happen"
+            eyebrow="Step 6"
+            title="Predicting what would have happened"
           >
-            Fit on the pre-period, then forward-simulate once per posterior draw: the
-            spaghetti of worlds where you did nothing, and the gap that is your effect.
+            Imagine the future without the change, many times over, and see where the real one
+            lands.
           </.cross_link>
         </div>
 
-        <div class="mt-14 text-center">
-          <p class="font-data text-xs uppercase tracking-widest text-(--color-ink-faint)">
-            Non-linear by design. Start anywhere
-          </p>
-          <div class="mt-4 grid gap-4 md:grid-cols-2">
-            <.cross_link
-              navigate={~p"/demos"}
-              eyebrow="I have a question"
-              title="Six questions, answered live"
-            >
-              The same engine wearing business clothes: campaigns, TV spots, stock levels,
-              anomalies, policy breaks.
-            </.cross_link>
-            <.cross_link
-              navigate={~p"/trust"}
-              eyebrow="Should I trust it?"
-              title="Grade the homework"
-            >
-              Where the engine gets stress-tested: calibration sweeps, placebo tests, and
-              plain talk about limits.
-            </.cross_link>
-          </div>
+        <div class="mt-14 grid gap-4 md:grid-cols-2">
+          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Six questions it can answer">
+            Stores, ads, coffee orders, a slow website, a speed limit.
+          </.cross_link>
+          <.cross_link navigate={~p"/trust"} eyebrow="Can I trust it?" title="We check its answers">
+            How often it is right, how to catch a bad result, and what it can't do.
+          </.cross_link>
         </div>
       </div>
     </Layouts.app>

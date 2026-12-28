@@ -27,13 +27,13 @@ defmodule BstsSiteWeb.Layouts do
         <.link navigate={~p"/"} class="flex items-baseline gap-2">
           <span class="font-display text-xl font-bold tracking-tight">BstsNx</span>
           <span class="hidden font-data text-[0.65rem] uppercase tracking-widest text-(--color-ink-faint) sm:inline">
-            Bayesian structural time series · pure Elixir
+            Did the change work?
           </span>
         </.link>
         <nav class="ml-auto flex flex-wrap items-center gap-1 font-data text-xs">
-          <.nav_link navigate={~p"/demos"} active={@track == :questions}>Questions</.nav_link>
-          <.nav_link navigate={~p"/engine"} active={@track == :engine}>Engine</.nav_link>
-          <.nav_link navigate={~p"/trust"} active={@track == :trust}>Trust</.nav_link>
+          <.nav_link navigate={~p"/demos"} active={@track == :questions}>Examples</.nav_link>
+          <.nav_link navigate={~p"/engine"} active={@track == :engine}>How it works</.nav_link>
+          <.nav_link navigate={~p"/trust"} active={@track == :trust}>Can I trust it?</.nav_link>
           <.nav_link navigate={~p"/speed"} active={@track == :speed}>Speed</.nav_link>
           <.link
             navigate={~p"/start"}
@@ -44,7 +44,7 @@ defmodule BstsSiteWeb.Layouts do
                 "border-(--color-ink) hover:bg-(--color-ink) hover:text-(--color-paper)"
             ]}
           >
-            Get started
+            For programmers
           </.link>
         </nav>
       </div>
@@ -59,16 +59,17 @@ defmodule BstsSiteWeb.Layouts do
         <div class="max-w-md">
           <div class="font-display font-bold">BstsNx</div>
           <p class="mt-1 text-sm text-(--color-ink-soft)">
-            An early-stage, pure-Elixir library for Bayesian structural time series,
-            validated against the R <span class="font-data text-xs">bsts</span>
-            / <span class="font-data text-xs">CausalImpact</span> reference stack.
-            LGPL-2.1 licensed.
+            Free, open-source software that estimates whether a change made a difference.
+            It is an early version, written in the Elixir programming language and checked
+            against <span class="font-data text-xs">bsts</span>
+            and <span class="font-data text-xs">CausalImpact</span>, two established tools
+            written in R. License: LGPL-2.1.
           </p>
         </div>
         <div class="font-data text-xs leading-6 text-(--color-ink-soft)">
-          <div class="uppercase tracking-wider text-(--color-ink-faint)">Go deeper</div>
+          <div class="uppercase tracking-wider text-(--color-ink-faint)">More</div>
           <.link navigate={~p"/start"} class="block hover:text-(--color-ink)">
-            Install &amp; quick start
+            Install it
           </.link>
           <% github_link = github_url() %>
           <a
@@ -79,12 +80,11 @@ defmodule BstsSiteWeb.Layouts do
             Source on GitHub
           </a>
           <.link navigate={~p"/trust/honesty"} class="block hover:text-(--color-ink)">
-            What this is and isn't
+            What it can't do
           </.link>
         </div>
         <div class="font-data text-[0.65rem] text-(--color-ink-faint)">
-          Every chart on this site is computed on this server, live,<br />
-          then drawn as SVG by Phoenix LiveView. No screenshots.
+          Every chart on this site is calculated by BstsNx itself.<br /> None of them are screenshots.
         </div>
       </div>
     </footer>
@@ -137,7 +137,7 @@ defmodule BstsSiteWeb.Layouts do
         phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
         hidden
       >
-        Live demos need the socket. Reconnecting
+        The charts need a connection to our server. Reconnecting
         <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
       </.flash>
 

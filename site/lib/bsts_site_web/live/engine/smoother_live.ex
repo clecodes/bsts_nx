@@ -17,7 +17,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
 
     {:ok,
      socket
-     |> assign(page_title: "The power of hindsight")
+     |> assign(page_title: "Looking back makes it more accurate")
      |> assign(
        prepared: prepared,
        show_smoothed: false,
@@ -57,15 +57,13 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
         <.section_heading
           level={1}
           class="mt-4"
-          eyebrow="Engine · chapter 3"
-          title="The power of hindsight"
+          eyebrow="How it works, step 3"
+          title="Looking back makes it more accurate"
         >
-          This is the same wandering level you tuned in chapter 2, with the true Q and R.
-          The filter's estimate at step 40 used only steps 1–40. It couldn't know the
-          future. But the series is over now, and we do know it. The Rauch–Tung–Striebel
-          smoother walks backwards through the filter's output, revising every estimate
-          in light of everything that came after. Same data, same model: strictly less
-          uncertainty.
+          This is the same greenhouse thermometer as in step 2. In that step, the guess for noon
+          used only the readings up to noon. Now the day is over. If the readings at 12:15 and 12:30
+          were much warmer, the greenhouse was probably already warming up at noon. So BstsNx goes
+          back through the day and corrects each guess using what came later.
         </.section_heading>
 
         <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -83,7 +81,7 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
               for="smoothed-toggle"
               class="font-data text-xs uppercase tracking-wider text-(--color-ink-soft)"
             >
-              Turn on hindsight: overlay the RTS smoother
+              Show the corrected guesses
             </label>
           </form>
 
@@ -94,10 +92,10 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
               phx-click="draw"
               class="btn btn-sm btn-outline font-data text-xs"
             >
-              Draw another possible history
+              Show another day that fits the readings
             </button>
             <span :if={@draw_count > 0} class="font-data text-xs text-(--color-ink-faint)">
-              {min(@draw_count, Hindsight.max_draws())} of {Hindsight.max_draws()} kept
+              {min(@draw_count, Hindsight.max_draws())} shown
             </span>
             <.exec_badge :if={@draw_exec} execution={@draw_exec} />
           </div>
@@ -109,83 +107,82 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
           execution={@prepared.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed" />
-            <.swatch color={:model} label="filtered" dash />
-            <.swatch :if={@show_smoothed} color={:model} label="smoothed" />
-            <.swatch :if={@draws != []} color={:model} label="posterior draws" />
-            <.swatch :if={@revealed} color={:truth} label="latent level" />
+            <.swatch color={:ink} label="thermometer readings" />
+            <.swatch color={:model} label="guess at the time" dash />
+            <.swatch :if={@show_smoothed} color={:model} label="corrected guess" />
+            <.swatch :if={@draws != []} color={:model} label="days that fit the readings" />
+            <.swatch :if={@revealed} color={:truth} label="real temperature" />
           </:legend>
           <.line_figure
             id="smoother-chart"
-            title="Filtered and smoothed latent level"
-            desc="Observed values are compared with filtered estimates, smoothed hindsight estimates, optional posterior histories, and the latent truth when revealed."
+            title="Greenhouse temperature, guessed at the time and corrected later"
+            desc="Thermometer readings with the guess made at the time and, when turned on, the corrected guess, other days that fit the readings, and the real temperature."
             height={340}
-            y_label="level"
+            y_label="temperature in °C"
+            x_ticks={[{0, "midnight"}, {24, "6 am"}, {48, "noon"}, {72, "6 pm"}]}
             series={chart_series(@prepared, @draws, @show_smoothed, @revealed)}
           />
         </.figure>
 
         <div class="grid gap-4 sm:grid-cols-[1fr_minmax(240px,0.8fr)]">
           <.verdict_card
-            verdict={"Hindsight shrinks the model's own uncertainty by #{fmt1(sd_cut_pct(@prepared))}%."}
+            verdict={"Looking back makes BstsNx #{fmt1(sd_cut_pct(@prepared))}% less unsure."}
             tone={:neutral}
           >
-            No new data, no new model. The smoother just refuses to pretend it doesn't
-            know the future. Each thin blue line is one complete history drawn from the
-            posterior. The smoothed line is their mean, not "the" answer.
-            <:stat label="Filtered avg ±sd" value={"±#{fmt2(@prepared.avg_sd_filt)}"} />
-            <:stat label="Smoothed avg ±sd" value={"±#{fmt2(@prepared.avg_sd_smooth)}"} />
+            It uses the same readings and the same method. The only difference is that it also uses
+            what came later.
             <:stat
-              :if={@revealed}
-              label="Filtered RMSE vs truth"
-              value={fmt2(@prepared.rmse_filt)}
+              label="How unsure at the time"
+              value={"about ±#{fmt2(@prepared.avg_sd_filt)} °C"}
             />
             <:stat
-              :if={@revealed}
-              label="Smoothed RMSE vs truth"
-              value={fmt2(@prepared.rmse_smooth)}
+              label="How unsure after looking back"
+              value={"about ±#{fmt2(@prepared.avg_sd_smooth)} °C"}
             />
           </.verdict_card>
 
           <.reveal_truth
             revealed={@revealed}
-            truth="The green line is the latent level we generated, the exact path hidden under the noise."
+            truth="The green line on the chart is the real temperature in the greenhouse."
             grade={grade_line(@prepared)}
           />
         </div>
 
         <p class="report-prose mt-6 text-sm text-(--color-ink-soft)">
-          Keep pressing the draw button. Every trajectory is a history that is fully
-          consistent with the observations and the model. The posterior is a
-          distribution over pasts, and the spread of those lines is honest uncertainty
-          you'd never see from a single smoothed curve. This is the machinery MCMC runs
-          thousands of times: the next chapter's Gibbs sampler draws a history like
-          these, then uses it to re-learn Q and R.
+          Now press "Show another day that fits the readings" a few times. We will never know the
+          real temperature exactly, because many slightly different days could have given these
+          same readings. Each thin line is one of them. Where the lines bunch together, BstsNx is
+          sure. Where they spread out, it isn't.
         </p>
+
+        <.expert_terms>
+          <:term name="Filtering">Guessing using only the past.</:term>
+          <:term name="Smoothing">
+            Going back and correcting the guesses once you have all the data. This method is called
+            the Rauch-Tung-Striebel (RTS) smoother.
+          </:term>
+          <:term name="Latent state">
+            The real value you can't see directly. Here, the real temperature.
+          </:term>
+          <:term name="Posterior draw">One day that fits the readings.</:term>
+        </.expert_terms>
 
         <.under_the_hood code={Hindsight.code_snippet()} />
 
-        <div class="mt-8 grid gap-4 md:grid-cols-3">
+        <div class="mt-8 grid gap-4 md:grid-cols-2">
           <.cross_link
             navigate={~p"/engine/kalman"}
-            eyebrow="Engine · chapter 2"
-            title="Tracking a signal through noise"
+            eyebrow="Back: step 2"
+            title="Finding the real value behind shaky measurements"
           >
-            The forward pass this chapter revises. Tune Q and R yourself.
-          </.cross_link>
-          <.cross_link
-            navigate={~p"/engine/noise"}
-            eyebrow="Engine · chapter 1"
-            title="Why raw data lies"
-          >
-            The quiz that motivates all of this: eyes vs filter on pure noise.
+            How the guesses at the time were made.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/gibbs"}
-            eyebrow="Engine · chapter 4"
-            title="Learning the noise"
+            eyebrow="Next: step 4"
+            title="Working out how random the data is"
           >
-            We handed the smoother the true Q and R. The Gibbs sampler earns them. Watch it converge.
+            So far we told BstsNx how shaky the thermometer is. What if you don't know?
           </.cross_link>
         </div>
       </div>
@@ -222,22 +219,20 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
 
   defp figure_caption(show_smoothed, draws, revealed) do
     smoothed_part =
-      if show_smoothed do
-        ". Solid: the RTS smoother's backward revision."
-      else
-        ". Toggle above to overlay the smoother's backward revision."
-      end
+      if show_smoothed,
+        do: " The solid line is the corrected guess.",
+        else: " Turn on the corrected guesses above to compare."
 
     draws_part =
-      if draws == [] do
-        ""
-      else
-        " Thin lines: #{length(draws)} complete histories drawn from the posterior."
+      case length(draws) do
+        0 -> ""
+        1 -> " The thin line is another day that would fit the readings."
+        n -> " The #{n} thin lines are other days that would fit the readings."
       end
 
-    truth_part = if revealed, do: " Green: the planted latent level.", else: ""
+    truth_part = if revealed, do: " The green line is the real temperature.", else: ""
 
-    "Filtered estimate of the latent level (dashed), one forward pass" <>
+    "Greenhouse temperature over one day. The dashed line is the guess BstsNx made at the time." <>
       smoothed_part <> draws_part <> truth_part
   end
 
@@ -248,6 +243,6 @@ defmodule BstsSiteWeb.Engine.SmootherLive do
   defp grade_line(prepared) do
     cut = (1.0 - prepared.rmse_smooth / prepared.rmse_filt) * 100.0
 
-    "Graded against it: filtered RMSE #{fmt2(prepared.rmse_filt)}, smoothed RMSE #{fmt2(prepared.rmse_smooth)}. Hindsight cut the error by #{fmt1(cut)}%."
+    "The guesses made at the time were usually off by about #{fmt2(prepared.rmse_filt)} °C. The corrected ones were off by about #{fmt2(prepared.rmse_smooth)} °C, which is #{fmt1(cut)}% better."
   end
 end

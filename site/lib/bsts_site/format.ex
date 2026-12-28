@@ -56,6 +56,19 @@ defmodule BstsSite.Format do
 
   def pct(value, _decimals), do: to_string(value)
 
+  @doc """
+  An hour counted from midnight at the start of the first day in `days`, as a
+  day and a time: `day_and_time(34, ["Monday", "Tuesday"])` is
+  `"Tuesday at 10 am"`.
+  """
+  @spec day_and_time(non_neg_integer(), [String.t()]) :: String.t()
+  def day_and_time(hour, days), do: "#{Enum.at(days, div(hour, 24))} at #{clock(rem(hour, 24))}"
+
+  defp clock(0), do: "12 am"
+  defp clock(12), do: "noon"
+  defp clock(hour) when hour < 12, do: "#{hour} am"
+  defp clock(hour), do: "#{hour - 12} pm"
+
   @doc "Formats a fraction as an unsigned percentage (`value * 100`) with `decimals` digits (default 1)."
   @spec pct_plain(number(), non_neg_integer()) :: binary()
   def pct_plain(value, decimals \\ 1)

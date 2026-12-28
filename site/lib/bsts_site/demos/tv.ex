@@ -1,8 +1,9 @@
 defmodule BstsSite.Demos.Tv do
   @moduledoc """
-  The TV attribution demo: three spot windows inside a 48-hour post period,
-  each with a planted adstock-style pulse, credited by the Operational
-  fast lane with Shapley splitting wherever windows overlap.
+  The TV ads demo: three ads air during two days (Thursday and Friday), after
+  four quiet days (Sunday to Wednesday). Each ad brings a burst of visitors
+  that fades over 8 hours. `BstsNx.Operational` measures the extra visitors
+  and splits the credit with Shapley values wherever the 8-hour windows overlap.
 
   `prepare/0` builds the model artifacts once per LiveView mount;
   `run/5` regenerates the scenario and re-attributes on every slider drag.
@@ -21,12 +22,15 @@ defmodule BstsSite.Demos.Tv do
   @seed 25
 
   # {id, short label, share of the strength slider}
-  @spot_defs [{"Spot A", "A", 1.0}, {"Spot B", "B", 0.7}, {"Spot C", "C", 0.4}]
+  @spot_defs [{"Ad A", "A", 1.0}, {"Ad B", "B", 0.7}, {"Ad C", "C", 0.4}]
 
   # Slider bounds are the server-side contract: values outside are clamped.
   # A window must fit inside the post period: start + 8 <= 48.
   @start_range 0..(@post_hours - @window_hours)
   @strength_range 8..30
+
+  @doc "The two days the ads run, in order. Post-period hour 0 is midnight at the start of the first."
+  def days, do: ["Thursday", "Friday"]
 
   def start_range, do: @start_range
   def strength_range, do: @strength_range
@@ -188,16 +192,16 @@ defmodule BstsSite.Demos.Tv do
     # Re-run on every slider drag. Spot windows are 0-based, half-open,
     # indexed within the 48-hour post period, and they may overlap.
     spots = [
-      %{id: "Spot A", window_start: 6, window_end: 14},
-      %{id: "Spot B", window_start: 18, window_end: 26},
-      %{id: "Spot C", window_start: 24, window_end: 32}
+      %{id: "Ad A", window_start: 6, window_end: 14},
+      %{id: "Ad B", window_start: 18, window_end: 26},
+      %{id: "Ad C", window_start: 24, window_end: 32}
     ]
 
     result = BstsNx.Operational.run(prepared, observations, spots, return: :lists)
 
     # Per-spot credit: Shapley-split wherever windows overlap.
     result.attributions.attributions
-    #=> [%{spot_id: "Spot A", lift: ..., lift_lower: ..., lift_upper: ...,
+    #=> [%{spot_id: "Ad A", lift: ..., lift_lower: ..., lift_upper: ...,
     #      p_positive: ...}, ...]
     result.attributions.total_lift  # the per-spot lifts sum exactly to this
     """

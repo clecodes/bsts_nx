@@ -45,7 +45,7 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
     scenario = Marketing.scenario(lift, noise)
     fast = Marketing.fast_lane(scenario)
 
-    # New data invalidates any Bayesian result and reseals the answer key.
+    # New data invalidates the thorough result and covers the real answer again.
     {:noreply,
      assign(socket,
        scenario: scenario,
@@ -89,52 +89,54 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
       <section class="mx-auto max-w-4xl">
         <.section_heading
           level={1}
-          eyebrow="Did the campaign actually work?"
-          title="Ninety days of conversions, one campaign, two lanes."
+          eyebrow="Example: an online shop"
+          title="Did the ads bring in more orders?"
         >
-          We generated 90 days of daily conversions around a steady 200/day and planted a
-          campaign that starts on day 61. You choose how big the true lift is and how noisy
-          the world is. The model never sees the truth. It learns the baseline from the
-          first 60 days, projects what should have happened, and measures the gap.
-          Then you grade it.
+          An online shop gets about 200 orders a day. On day 61 it starts running ads, and they run
+          for 30 days. Some of the orders after that came from the ads, and some would have come in
+          anyway. BstsNx looks at the 60 days before the ads, predicts the next 30 without them,
+          and compares. We made up the orders, so you decide what the ads really do.
         </.section_heading>
-        <.mantra active={:compare} class="mb-4" />
 
         <form id="marketing-controls" phx-change="adjust" class="grid gap-x-10 gap-y-3 sm:grid-cols-2">
           <.param_slider
             name="lift"
-            label="Planted campaign lift"
+            label="What the ads really do"
             min={Marketing.lift_range().first}
             max={Marketing.lift_range().last}
             value={@scenario.lift}
-            display={"+#{@scenario.lift} conversions/day"}
+            display={
+              if @scenario.lift == 0, do: "nothing at all", else: "+#{@scenario.lift} orders a day"
+            }
           />
           <.param_slider
             name="noise"
-            label="Noise in the world"
+            label="Random ups and downs"
             min={Marketing.noise_range().first}
             max={Marketing.noise_range().last}
             value={@scenario.noise_sd}
-            display={"sd #{@scenario.noise_sd}"}
+            display={"about ±#{@scenario.noise_sd} orders a day"}
           />
         </form>
 
         <.figure
           no="1"
-          caption="Fast lane: the operational filter's forecast-first counterfactual, recomputed on every slider drag. The magenta shading is its estimated lift."
+          caption="Orders per day. The black line is what happened. The dashed blue line is the prediction without the ads, and the blue shading shows how far off it could easily be. The pink shading is the difference."
           execution={@fast.execution}
         >
           <:legend>
-            <.swatch color={:ink} label="observed" />
-            <.swatch color={:model} label="counterfactual" dash />
-            <.swatch color={:lift} label="estimated lift" />
+            <.swatch color={:ink} label="what happened" />
+            <.swatch color={:model} label="prediction without ads" dash />
+            <.swatch color={:lift} label="difference" />
           </:legend>
           <.line_figure
             id="marketing-fast"
-            title="Fast marketing lift estimate"
-            desc="Daily conversions are compared with a forecast-first counterfactual. The post-campaign gap is the fast lift estimate."
+            title="Orders per day, with and without the ads"
+            desc="Daily orders for 90 days. From day 61, when the ads start, a dashed line shows the prediction without ads, and shading shows the difference."
             height={300}
-            y_label="conversions/day"
+            y_label="orders per day"
+            x_label="day"
+            x_ticks={count_ticks(90, 10)}
             series={[
               %{points: @scenario.observations, color: :ink, width: 1.5},
               %{
@@ -159,7 +161,7 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
                 fill: "var(--color-lift-band)"
               }
             ]}
-            vlines={[%{x: @scenario.pre_end, label: "campaign starts"}]}
+            vlines={[%{x: @scenario.pre_end, label: "ads start"}]}
           />
         </.figure>
 
@@ -168,26 +170,25 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
           tone={if @fast.significant?, do: :lift, else: :neutral}
         >
           <p>
-            This is the millisecond lane: a Kalman filter we hand the noise level you dialed
-            in. A first impression, not a measurement. The Bayesian lane below has to learn
-            the noise from the data itself, and reports a full posterior for its trouble.
+            This is the quick answer, worked out again each time you move a slider. It takes a
+            shortcut: we tell it how big the random ups and downs are. In real life nobody tells
+            you that. The thorough answer below has to work it out from the orders.
           </p>
           <:stat
-            label="Cumulative effect"
-            value={"#{signed(@fast.cumulative.mean)} conversions"}
-            hint={"95% CI [#{fmt(@fast.cumulative.lower)}, #{fmt(@fast.cumulative.upper)}]"}
+            label="Extra orders over 30 days"
+            value={signed(@fast.cumulative.mean)}
+            hint={"likely between #{signed(@fast.cumulative.lower)} and #{signed(@fast.cumulative.upper)}"}
           />
-          <:stat label="Relative lift" value={pct(@fast.relative.mean)} />
+          <:stat label="Compared with no ads" value={pct(@fast.relative.mean)} />
         </.verdict_card>
       </section>
 
       <section class="mx-auto mt-12 max-w-4xl">
-        <.section_heading eyebrow="The slow lane" title="Run the full Bayesian analysis">
-          <code>MarketingLift.measure_lift</code> fits the pre-campaign baseline by Gibbs
-          sampling ({Marketing.num_samples()} posterior draws of the level and both
-          variances), then simulates {Marketing.num_samples()} counterfactual futures for
-          the campaign window. It takes a second or two on this server, and unlike the fast
-          lane it earns its uncertainty instead of being told it.
+        <.section_heading eyebrow="A bit more detail" title="The thorough answer">
+          This version doesn't know how big the random ups and downs are. It works that out from
+          the 60 days before the ads. Then it imagines the 30 days without ads {Marketing.num_samples()} times, each time a little differently, the way real life could
+          have gone. If what really happened beats nearly all of those imagined months, the ads
+          probably did something.
         </.section_heading>
 
         <div class="flex flex-wrap items-center gap-3">
@@ -197,7 +198,7 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
             phx-click="run_mcmc"
             class="btn btn-primary font-data text-sm"
           >
-            Run the full Bayesian analysis
+            Work out the thorough answer
           </button>
           <span
             :if={@running}
@@ -206,10 +207,10 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
             aria-busy="true"
             class="font-data motion-safe:animate-pulse text-sm text-(--color-ink-soft)"
           >
-            Sampling {Marketing.num_samples()} posterior draws on this server…
+            Imagining the month without ads {Marketing.num_samples()} times…
           </span>
           <span :if={@mcmc && !@running} class="font-data text-xs text-(--color-ink-faint)">
-            Done in {@mcmc.execution.elapsed_ms} ms. Move a slider to start over.
+            Done. Move a slider to start over.
           </span>
         </div>
 
@@ -219,9 +220,9 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
           role="status"
           aria-live="polite"
           tone={:warning}
-          verdict="Another visitor is sampling, try again in a moment."
+          verdict="The server is busy with other visitors. Try again in a moment."
         >
-          <p>MCMC runs are limited to a few at a time so the demo stays responsive.</p>
+          <p>We only run a few long calculations at a time, so the site stays quick for everyone.</p>
         </.verdict_card>
 
         <.verdict_card
@@ -230,27 +231,29 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
           role="alert"
           aria-live="polite"
           tone={:warning}
-          verdict="This computation failed on our end and has been logged. Reload to try again."
+          verdict="Something went wrong on our side. Reload the page to try again."
         />
 
         <div :if={@mcmc}>
           <.figure
             no="2"
-            caption={"Bayesian lane: the posterior counterfactual (mean and 95% band across #{@mcmc.num_samples} draws). The magenta shading between it and the observed line is the estimated lift."}
+            caption={"The same orders with the thorough prediction. The dashed line is the average of the #{@mcmc.num_samples} imagined months, and the blue shading covers 95% of them."}
             execution={@mcmc.execution}
           >
             <:legend>
-              <.swatch color={:ink} label="observed" />
-              <.swatch color={:model} label="posterior counterfactual" dash />
-              <.swatch color={:lift} label="estimated lift" />
-              <.swatch :if={@revealed} color={:truth} label="planted no-campaign world" />
+              <.swatch color={:ink} label="what happened" />
+              <.swatch color={:model} label="prediction without ads" dash />
+              <.swatch color={:lift} label="difference" />
+              <.swatch :if={@revealed} color={:truth} label="real answer without ads" />
             </:legend>
             <.line_figure
               id="marketing-mcmc"
-              title="Bayesian marketing lift estimate"
-              desc="Daily conversions are compared with the posterior counterfactual mean and effect band from the full Bayesian analysis."
+              title="Orders per day with the thorough prediction"
+              desc="Daily orders for 90 days, with the thorough prediction for the 30 days of ads, its likely range and the difference."
               height={300}
-              y_label="conversions/day"
+              y_label="orders per day"
+              x_label="day"
+              x_ticks={count_ticks(90, 10)}
               series={
                 [
                   %{points: @mcmc.scenario.observations, color: :ink, width: 1.5},
@@ -277,23 +280,24 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
                   fill: "var(--color-lift-band)"
                 }
               ]}
-              vlines={[%{x: @mcmc.scenario.pre_end, label: "campaign starts"}]}
+              vlines={[%{x: @mcmc.scenario.pre_end, label: "ads start"}]}
             />
           </.figure>
 
           <.figure
             no="3"
-            caption={"The posterior distribution of cumulative lift across #{@mcmc.num_samples} draws. The spread is the answer, not a nuisance."}
+            caption={"Each imagined month gives its own answer to \"how many extra orders did the ads bring?\" This chart stacks up all #{@mcmc.num_samples} answers. A narrow pile means BstsNx is sure. A wide one means it isn't."}
             execution={@mcmc.execution}
           >
             <:legend>
-              <.swatch color={:model} label="posterior draws" />
-              <.swatch :if={@revealed} color={:truth} label="planted truth" dash />
+              <.swatch color={:model} label="number of imagined months" />
+              <.swatch :if={@revealed} color={:truth} label="real answer" dash />
             </:legend>
             <.histogram
               id="marketing-posterior"
-              title="Marketing lift posterior"
-              desc="Posterior draws of cumulative campaign lift, with interval and planted-truth markers when revealed."
+              title="Extra orders from the ads, in each imagined month"
+              desc="A bar chart of how many imagined months gave each number of extra orders, with markers for no effect and, once shown, the real answer."
+              x_label="extra orders over 30 days"
               values={@mcmc.cumulative_draws}
               bins={24}
               vlines={histogram_vlines(@mcmc, @revealed)}
@@ -306,16 +310,16 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
               tone={if @mcmc.significant?, do: :lift, else: :neutral}
             >
               <:stat
-                label="Cumulative lift"
-                value={"#{signed(@mcmc.effect.cumulative)} conversions"}
-                hint={"95% CI [#{fmt(@mcmc.effect.cumulative_lower)}, #{fmt(@mcmc.effect.cumulative_upper)}]"}
+                label="Extra orders over 30 days"
+                value={signed(@mcmc.effect.cumulative)}
+                hint={"likely between #{signed(@mcmc.effect.cumulative_lower)} and #{signed(@mcmc.effect.cumulative_upper)}"}
               />
               <:stat
-                label="Relative lift"
+                label="Compared with no ads"
                 value={pct(@mcmc.effect.relative)}
-                hint={"95% CI [#{pct(@mcmc.relative_lower)}, #{pct(@mcmc.relative_upper)}]"}
+                hint={"likely between #{pct(@mcmc.relative_lower)} and #{pct(@mcmc.relative_upper)}"}
               />
-              <:stat label="Daily average" value={"#{signed(@mcmc.effect.per_period)}/day"} />
+              <:stat label="Extra orders per day" value={signed(@mcmc.effect.per_period)} />
             </.verdict_card>
 
             <.reveal_truth
@@ -327,8 +331,25 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
         </div>
 
         <p :if={!@mcmc && !@running} class="report-prose mt-4 text-sm text-(--color-ink-soft)">
-          The answer key stays sealed until the Bayesian lane has committed to an estimate.
+          You can see the real answer once BstsNx has given its thorough one.
         </p>
+
+        <.expert_terms>
+          <:term name="Conversion">
+            Something you want visitors to do. Here, placing an order.
+          </:term>
+          <:term name="Lift, or incrementality">
+            The extra orders that would not have happened without the ads.
+          </:term>
+          <:term name="Counterfactual">What would have happened without the ads.</:term>
+          <:term name="Posterior distribution">
+            The pile of answers in Chart 3: every answer BstsNx still thinks is possible, with the
+            likelier ones appearing more often.
+          </:term>
+          <:term name="95% credible interval">The likely range.</:term>
+          <:term name="Kalman filter">The quick method.</:term>
+          <:term name="Markov chain Monte Carlo (MCMC)">The thorough method.</:term>
+        </.expert_terms>
 
         <.under_the_hood code={Marketing.code_snippet()} />
       </section>
@@ -337,25 +358,24 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
         <div class="grid gap-4 md:grid-cols-3">
           <.cross_link
             navigate={~p"/demos/policy"}
-            eyebrow="Same estimator, opposite sign"
-            title="Did the policy change anything?"
+            eyebrow="Example: a town's roads"
+            title="Did the lower speed limit prevent crashes?"
           >
-            Point the same machinery at a speed-limit change and it measures accidents
-            <em>prevented</em> instead of conversions gained.
+            The same method, looking for a drop instead of a rise.
           </.cross_link>
           <.cross_link
             navigate={~p"/engine/counterfactual"}
-            eyebrow="The engine underneath"
-            title="Where the counterfactual comes from"
+            eyebrow="How it works, step 6"
+            title="Predicting what would have happened"
           >
-            How a model that never saw the campaign projects what should have happened.
+            See the imagined months drawn one by one.
           </.cross_link>
           <.cross_link
             navigate={~p"/speed"}
-            eyebrow="Why two lanes"
-            title="Milliseconds vs. seconds"
+            eyebrow="Speed"
+            title="The quick way and the thorough way"
           >
-            The fast/slow trade you just watched, measured properly.
+            How much longer the thorough answer takes, and what you get for it.
           </.cross_link>
         </div>
       </section>
@@ -364,27 +384,27 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
   end
 
   defp fast_verdict(%{significant?: true, cumulative: cum}) do
-    "First impression: the campaign shows, about #{signed(cum.mean)} conversions."
+    "Quick answer: the ads probably made a difference, about #{signed(cum.mean)} orders."
   end
 
   defp fast_verdict(%{significant?: false}) do
-    "First impression: can't tell. The interval straddles zero."
+    "Quick answer: can't tell. This could easily be luck."
   end
 
   defp mcmc_verdict(%{significant?: true, effect: %{cumulative: cum}}) when cum >= 0 do
-    "Yes, the campaign added #{signed(cum)} conversions."
+    "Yes, the ads probably worked. They brought in about #{fmt(cum)} extra orders."
   end
 
   defp mcmc_verdict(%{significant?: true, effect: %{cumulative: cum}}) do
-    "The model sees #{signed(cum)} conversions: a drop, not a lift."
+    "Orders went down, not up: about #{fmt(-cum)} fewer than predicted."
   end
 
   defp mcmc_verdict(_mcmc) do
-    "Honestly? Can't tell. The interval straddles zero."
+    "Can't tell. This could easily be luck."
   end
 
-  # The world without the campaign, as we generated it. Drawn only after the
-  # reveal, in the planted-truth color.
+  # Orders without the ads, as we made them up. Drawn only after the reveal,
+  # in the real-answer color.
   defp truth_baseline(_scenario, false), do: []
 
   defp truth_baseline(scenario, true) do
@@ -400,17 +420,17 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
 
   defp histogram_vlines(mcmc, revealed) do
     zero = %{x: 0.0, label: "no effect", color: :ink}
-    truth = %{x: mcmc.scenario.truth.cumulative_lift, label: "planted truth", color: :truth}
+    truth = %{x: mcmc.scenario.truth.cumulative_lift, label: "real answer", color: :truth}
 
     if revealed, do: [zero, truth], else: [zero]
   end
 
   defp truth_line(%{truth: %{lift_per_day: lift}}) when lift == 0.0 do
-    "Planted: nothing. The campaign has zero true effect, so any lift the model reports is noise."
+    "The ads did nothing. Any difference you see is luck."
   end
 
   defp truth_line(%{truth: truth}) do
-    "Planted: +#{trunc(truth.lift_per_day)}/day from day 61, totalling #{signed(truth.cumulative_lift)} conversions over #{truth.post_days} days."
+    "The ads brought in #{trunc(truth.lift_per_day)} extra orders a day from day 61. Over #{truth.post_days} days, that is #{fmt(truth.cumulative_lift)} orders."
   end
 
   defp grade_line(mcmc) do
@@ -418,10 +438,10 @@ defmodule BstsSiteWeb.Demos.MarketingLive do
     %{cumulative_lower: lo, cumulative_upper: hi} = mcmc.effect
 
     if truth >= lo and truth <= hi do
-      "The planted truth sits inside the model's 95% interval. Recovered."
+      "BstsNx got it right: the real answer is inside its likely range."
     else
-      "The planted truth fell outside the 95% interval this time. That should be rare. " <>
-        "Intervals are promises about the long run, not every draw. See the calibration page."
+      "BstsNx missed this time: the real answer is outside its likely range. " <>
+        "That should happen about 1 time in 20."
     end
   end
 end
