@@ -47,7 +47,15 @@ COPY site/assets assets
 # compile first: it generates the phoenix-colocated files the assets import
 RUN mix compile
 
-# tailwind + esbuild binaries download at build time, then digest
+# OTP's TLS client rejects github.com's current certificate chain
+# (max_path_length_reached), so Docker fetches the tailwind binary and
+# `tailwind.install --if-missing` finds it in place. Keep the version in step
+# with site/config/config.exs; the checksum is from the release's sha256sums.txt.
+ADD --checksum=sha256:73f0e5459054e5cfaa8ab6f3b940f3fbe0f13cc7fd83bc24e7c655033c203400 --chmod=755 \
+    https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-linux-x64 \
+    _build/tailwind-linux-x64-4.3.0
+
+# esbuild downloads at build time, then digest
 RUN mix assets.setup
 RUN mix assets.deploy
 
