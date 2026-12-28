@@ -40,6 +40,21 @@ defmodule BstsSite.PlaceFileTest do
     assert error(<<"date,place,value\n2026-01-05,Caf", 0xE9, ",1\n">>) =~ "CSV UTF-8"
   end
 
+  test "refuses numbers too large to store" do
+    for number <- ["1e999", String.duplicate("9", 400)] do
+      assert error("date,place,value\n2026-01-05,A,#{number}\n") =~ "plain number"
+    end
+  end
+
+  test "refuses a file of separators before unpacking it" do
+    for mark <- ["\n", ",", ",\n"] do
+      text = "date,place,value\n" <> String.duplicate(mark, 2_400_000) <> "x"
+      {us, message} = :timer.tc(fn -> error(text) end)
+      assert message =~ "too many rows"
+      assert us < 2_000_000
+    end
+  end
+
   test "stops at the most places it can handle" do
     rows = for i <- 1..(PlaceFile.max_places() + 1), do: "2026-01-05,Store #{i},1\n"
     assert error(IO.iodata_to_binary(["date,place,value\n" | rows])) =~ "more than 30 places"

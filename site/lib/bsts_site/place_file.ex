@@ -31,6 +31,10 @@ defmodule BstsSite.PlaceFile do
   @max_places 30
   @max_days 731
   @max_name 60
+  # Line ends and separators together: about 65,000 rows of three columns. Checked
+  # before parsing, because a small file of bare separators unpacks to a huge one.
+  @max_marks 200_000
+  @max_number 30
   @columns ["date", "place", "value"]
   @weekdays ~w(Mondays Tuesdays Wednesdays Thursdays Fridays Saturdays Sundays)
   # The days PlaceStudy fits on, which decide which weekdays count as closed.
@@ -93,6 +97,9 @@ defmodule BstsSite.PlaceFile do
          {:ok, places} <- places(rows, order) do
       {:ok, new(places)}
     end
+  rescue
+    # A crash report could quote the file.
+    _ -> {:error, "We couldn't read this file. Check it against the example and try again."}
   end
 
   defp readable(content) do
@@ -104,8 +111,18 @@ defmodule BstsSite.PlaceFile do
       String.trim(content) == "" ->
         {:error, "This file is empty. Choose another one."}
 
+      marks(content) > @max_marks ->
+        {:error,
+         "This file has too many rows. Keep the last two years, with one row for each place and day."}
+
       true ->
         :ok
+    end
+  end
+
+  defp marks(content) do
+    for <<byte <- content>>, byte in [?\n, ?,, ?;, ?\t], reduce: 0 do
+      count -> count + 1
     end
   end
 
@@ -196,7 +213,8 @@ defmodule BstsSite.PlaceFile do
   defp value(""), do: {:ok, nil}
 
   defp value(text) do
-    case Float.parse(text) do
+    # Float.parse raises on a number with hundreds of digits.
+    case byte_size(text) <= @max_number && Float.parse(text) do
       {number, ""} ->
         {:ok, number}
 

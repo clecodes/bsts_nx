@@ -6,6 +6,7 @@ in 6b0fa5a. Nothing was tuned afterwards.
 
 - **Ranges:** 95% ranges held 93.7% of the time for Chicago bus routes that run Monday to
   Friday, and 94.8% for Austin parking zones that charge Monday to Saturday.
+  That is slightly under the 95% they aim for; in the first test they were slightly over.
 - **Detection:** effects of the promised size were detected 80.3% and 78.8% of the time,
   against a target of 80%.
 - **The size of effect this data can show:** the median promise was 19% for bus routes and 60%
@@ -17,7 +18,9 @@ are covered by unit tests and one development panel only. Neither panel is shop 
 Judgements overlap in time and share places, so 7,626 of them are worth far fewer independent
 ones. Nothing was changed in this data on purpose, but real one-off events in it count as
 errors. Detection was worked out by adding an effect of the promised size to each error, not by
-observing real changes. 294 judgements had no estimate, all of them parking zones.
+observing real changes. 294 judgements had no answer, all of them parking
+zones. In 285 there was a plan but no estimate, because too many days were missing near the
+change. In the other 9 there were too few usable past periods to plan.
 
 Full output of `report.py`:
 
