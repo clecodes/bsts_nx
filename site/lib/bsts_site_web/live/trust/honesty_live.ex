@@ -146,7 +146,8 @@ defmodule BstsSiteWeb.Trust.HonestyLive do
             metadata map that the
             library itself returns: <code>method_used</code>
             and <code>elapsed_ms</code>
-            as reported by <code>BstsNx.Execution</code>. Where a page runs MCMC, the
+            as reported by <code>BstsNx.Execution</code>. Some calls, such as <code>PlaceStudy</code>, return
+            no such map, so the site times them itself. Where a page runs MCMC, the
             elapsed time is the measured wall time of that sampling run: yours if you
             started it, or the original run if the badge says "cached".
           </p>

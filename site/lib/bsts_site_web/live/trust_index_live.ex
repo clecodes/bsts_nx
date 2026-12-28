@@ -60,7 +60,7 @@ defmodule BstsSiteWeb.TrustIndexLive do
             <.cross_link
               navigate={~p"/demos"}
               eyebrow="I have a question"
-              title="Five questions, answered live"
+              title="Six questions, answered live"
             >
               The demos these pages keep honest: campaigns, TV spots, stock levels,
               anomalies, policy breaks.

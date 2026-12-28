@@ -142,6 +142,9 @@ BinaryBackend in dev and test. Three consequences:
   <=150 points. Use `start_async` + spinner, wrapped in
   `BstsSite.Demos.Limiter.run/1`; on `:busy` show a polite "another visitor is
   sampling, try again in a moment" note (verdict_card tone: :warning).
+- **`PlaceStudy.plan` + `estimate`**: no sampling, but they replay every earlier week.
+  With 12 places and 574 days they took about 1.5 s together on two schedulers, so they
+  use the same `start_async` + `Limiter` lane. The 400-point cap below is for MCMC.
 - **FORBIDDEN live**: anything with a seasonal/structured ModelSpec through
   MCMC (minutes per run), `seasonality:` options on MCMC paths, num_samples > 100,
   series > 400 points. If a page needs structured-MCMC output, fake nothing:

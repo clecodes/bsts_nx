@@ -25,6 +25,7 @@ defmodule BstsSite.Demos.ShapesTest do
     KalmanTuner,
     Marketing,
     NoiseQuiz,
+    PlaceStudy,
     Policy,
     Speed,
     Tv
@@ -351,6 +352,64 @@ defmodule BstsSite.Demos.ShapesTest do
                "This deal was ambiguous. Regenerate for a cleaner one."
 
       assert NoiseLive.verdict_tone(0, non_clean) == :neutral
+    end
+  end
+
+  describe "PlaceStudy.fit/3" do
+    test "returns the shape the places page consumes, at every number of changed stores" do
+      for changed <- PlaceStudy.changed_range() do
+        result = PlaceStudy.fit(15, changed, 8)
+
+        assert Enum.map(result.plan, & &1.weeks) == [2, 4, 8]
+        assert Enum.all?(result.plan, &(is_nil(&1.reason) and finite?(&1.detectable_rise)))
+        assert %{reason: nil, effect: effect, lower: lower, upper: upper} = result.estimate
+        assert lower < effect and effect < upper
+        assert %{method_used: _, elapsed_ms: _} = result.plan_execution
+        assert %{method_used: _, elapsed_ms: _} = result.estimate_execution
+      end
+    end
+
+    test "the plan does not depend on the planted effect, and the estimate does" do
+      rise = PlaceStudy.fit(30, 2, 4)
+      fall = PlaceStudy.fit(-30, 2, 4)
+
+      assert rise.plan == fall.plan
+      assert rise.estimate.lower > 0
+      assert fall.estimate.upper < 0
+    end
+
+    test "slider values outside their bounds are clamped" do
+      assert %{effect: 30, changed_count: 4, noise: 4} = PlaceStudy.scenario("99", "9", "-1")
+    end
+  end
+
+  describe "PlaceStudyLive copy" do
+    alias BstsSiteWeb.Demos.PlaceStudyLive
+
+    @estimate %{
+      effect: 0.1,
+      lower: 0.04,
+      upper: 0.16,
+      detectable_rise: 0.09,
+      detectable_fall: 0.08
+    }
+
+    test "says how large the effect was, or that it can't tell" do
+      assert PlaceStudyLive.summary_line(@estimate) ==
+               "Sales rose by about 10.0%, plausibly 4.0% to 16.0%."
+
+      assert PlaceStudyLive.summary_line(%{effect: -0.1, lower: -0.16, upper: -0.04}) ==
+               "Sales fell by about 10.0%, plausibly 4.0% to 16.0%."
+
+      assert PlaceStudyLive.summary_line(%{effect: 0.02, lower: -0.04, upper: 0.08}) =~
+               "Can't tell a rise from a fall"
+    end
+
+    test "grades the range and flags effects too small to detect" do
+      refute PlaceStudyLive.grade_line(@estimate, %{effect: 10}) =~ "smaller than the plan"
+      assert PlaceStudyLive.grade_line(@estimate, %{effect: 5}) =~ "smaller than the plan"
+      assert PlaceStudyLive.grade_line(@estimate, %{effect: 30}) =~ "outside the 95% range"
+      refute PlaceStudyLive.grade_line(@estimate, %{effect: 0}) =~ "smaller than the plan"
     end
   end
 

@@ -252,10 +252,10 @@ defmodule BstsSiteWeb.HubLive do
           <.door
             navigate={~p"/demos"}
             eyebrow="I have a question"
-            title="Five questions, answered live"
+            title="Six questions, answered live"
           >
-            Did the campaign work? Which TV spot earns credit? How much stock do we need?
-            Is this spike real? Did the policy do anything?
+            Did the change at those stores work? Did the campaign? Which TV spot earns credit?
+            How much stock do we need? Is this spike real? Did the policy do anything?
           </.door>
           <.door navigate={~p"/engine"} eyebrow="How does it work?" title="Open the engine">
             Six short chapters from "noise lies to you" to the world that didn't happen, with a Gibbs sampler you can watch converge along the way. Every figure is alive.
