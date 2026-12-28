@@ -15,6 +15,7 @@ features are planned until that has happened.
 | Question | Answer | Evidence |
 |---|---|---|
 | Can it plan and estimate a change made at some places and not others? | Yes, on counts of people moving around cities. In one test on two new sources, 95% ranges held 97.6% and 96.3% of the time, and effects of the promised size were detected 82% of the time. Other data is untested to that standard. | [Place study](../bench/results/2026-12-26-place-study.md) |
+| Does that work for places that close one or two days a week? | Yes, when they close on the same days. In one test on weekday bus routes and parking zones, 95% ranges held 93.7% and 94.8% of the time, and effects of the promised size were detected 80.3% and 78.8% of the time. | [Closing days](../bench/results/2026-12-28-place-study-closing-days.md) |
 | Can one analysis give a yes or no about a 10% effect after 28 days? | Mostly not. Only 1.9% of windows could be judged with one series, 12.2% with comparison places and 23.1% with five places changed together. The feature was not released. | [Verdict study](../bench/verdict/README.md) |
 | Can you check a running change every day? | Only as a prompt to look closer. False alarms were 9.7% against a target of 5%. | [Placebo audit, second run](../bench/placebo_audit/CONFIRMATION.md) |
 

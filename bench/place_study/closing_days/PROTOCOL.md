@@ -1,5 +1,8 @@
 # One final test of regular closing days in `BstsNx.PlaceStudy`
 
+**Result: passed.** See [the results](../../results/2026-12-28-place-study-closing-days.md).
+Everything below is as it was before the run.
+
 Written before any value of the final data was downloaded. It is run once. Whatever comes
 out is reported, and nothing is tuned afterwards.
 

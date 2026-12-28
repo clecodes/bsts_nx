@@ -69,6 +69,9 @@ BstsNx.PlaceStudy.estimate(places,
 It needs at least 455 days of history and at least three more comparison places than
 changed ones. In [one test under rules fixed in advance](https://github.com/clecodes/bsts_nx/blob/main/bench/results/2026-12-26-place-study.md),
 on street and subway counts it had not seen, its 95% ranges held 96% to 98% of the time.
+Places may close on one or two
+weekdays: [a second test](https://github.com/clecodes/bsts_nx/blob/main/bench/results/2026-12-28-place-study-closing-days.md),
+on weekday bus routes and parking zones free on Sundays, gave 94% to 95%.
 Other kinds of data have not been tested to that standard. To see it run on synthetic
 sales, from a clone of the repository: `mix run examples/place_study.exs`.
 
