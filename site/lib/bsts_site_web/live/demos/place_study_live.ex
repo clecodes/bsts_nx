@@ -342,6 +342,13 @@ defmodule BstsSiteWeb.Demos.PlaceStudyLive do
       <section class="mx-auto mt-12 max-w-4xl">
         <div class="grid gap-4 md:grid-cols-2">
           <.cross_link
+            navigate={~p"/check"}
+            eyebrow="Your own numbers"
+            title="Could your data show it?"
+          >
+            Upload daily numbers from your places and see how big an effect would have to be.
+          </.cross_link>
+          <.cross_link
             navigate={~p"/demos/policy"}
             eyebrow="Nothing to compare with?"
             title="Did the lower speed limit prevent crashes?"

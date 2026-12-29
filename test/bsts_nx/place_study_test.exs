@@ -148,6 +148,108 @@ defmodule BstsNx.PlaceStudyTest do
     end
   end
 
+  describe "regular closing days" do
+    @opts [changed: @changed, change_date: @change, weeks: 4]
+
+    defp close(places, names, weekdays, except \\ []) do
+      update(places, names, fn day, v ->
+        if Date.day_of_week(day) in weekdays and day not in except, do: nil, else: v
+      end)
+    end
+
+    test "one or two a week still give a plan and an estimate", %{places: places} do
+      for weekdays <- [[7], [1], [6, 7]] do
+        closed = close(places, Map.keys(places), weekdays)
+        plan = PlaceStudy.plan(closed, changed: @changed, change_date: @change)
+        assert Enum.all?(plan, &(&1.reason == nil and &1.detectable_rise > 0))
+
+        none = PlaceStudy.estimate(closed, @opts)
+        lifted = close(from_change(places, @changed, 1.2), Map.keys(places), weekdays)
+        rise = PlaceStudy.estimate(lifted, @opts)
+        assert_in_delta 1 + rise.effect, 1.2 * (1 + none.effect), 1.0e-9
+        assert_in_delta rise.effect, 0.2, 0.04
+        assert rise.detectable_rise == Enum.at(plan, 1).detectable_rise
+      end
+    end
+
+    test "are the same whether given as zero, nil or no row", %{places: places} do
+      nils = close(places, Map.keys(places), [7])
+      zeros = update(nils, Map.keys(places), fn _, v -> v || 0 end)
+
+      absent =
+        Map.new(nils, fn {name, values} -> {name, Map.filter(values, fn {_, v} -> v end)} end)
+
+      assert %{reason: nil} = expected = PlaceStudy.estimate(nils, @opts)
+      assert PlaceStudy.estimate(zeros, @opts) == expected
+      assert PlaceStudy.estimate(absent, @opts) == expected
+    end
+
+    test "may differ between places", %{places: places} do
+      # The changed places close on Sundays and the others do not.
+      only_changed = PlaceStudy.estimate(close(places, @changed, [7]), @opts)
+      all = PlaceStudy.estimate(close(places, Map.keys(places), [7]), @opts)
+      assert only_changed.effect == all.effect
+
+      # A comparison place closed on a day the changed places open is left out.
+      one_closed = PlaceStudy.estimate(close(places, ["p9"], [7]), @opts)
+      assert one_closed.effect == PlaceStudy.estimate(Map.delete(places, "p9"), @opts).effect
+
+      others = Map.keys(places) -- @changed
+      assert PlaceStudy.estimate(close(places, others, [7]), @opts).reason =~ "same weekdays"
+    end
+
+    test "are left out even when the place opens on a few of them", %{places: places} do
+      sundays = for i <- 0..3, do: Date.add(~D[2024-12-01], 7 * i)
+      assert Enum.all?(sundays, &(Date.day_of_week(&1) == 7))
+      names = Map.keys(places)
+
+      assert PlaceStudy.estimate(close(places, names, [7], sundays), @opts) ==
+               PlaceStudy.estimate(close(places, names, [7]), @opts)
+    end
+
+    test "are judged from before the change only", %{places: places} do
+      closed = close(places, Map.keys(places), [7])
+
+      opened =
+        Map.new(closed, fn {name, values} ->
+          {name,
+           Map.new(values, fn {day, v} ->
+             {day, if(Date.compare(day, @change) == :lt, do: v, else: places[name][day])}
+           end)}
+        end)
+
+      assert PlaceStudy.estimate(opened, @opts) == PlaceStudy.estimate(closed, @opts)
+    end
+
+    test "at the end of the study need not be in the data", %{places: places} do
+      closed = close(places, Map.keys(places), [6, 7])
+      # Starting on a Monday, the fourth week ends on day 27 and its Friday is day 25.
+      assert Date.day_of_week(@change) == 1
+
+      until = fn days ->
+        last = Date.add(@change, days)
+
+        Map.new(closed, fn {name, values} ->
+          {name, Map.reject(values, fn {day, _} -> Date.after?(day, last) end)}
+        end)
+      end
+
+      assert %{reason: nil} = full = PlaceStudy.estimate(until.(27), @opts)
+      assert PlaceStudy.estimate(until.(25), @opts) == full
+      assert PlaceStudy.estimate(until.(24), @opts).reason =~ "must reach"
+    end
+
+    test "need five open weekdays", %{places: places} do
+      closed = close(places, Map.keys(places), [5, 6, 7])
+      assert PlaceStudy.estimate(closed, @opts).reason =~ "Too few usable past periods"
+    end
+
+    test "do not stop a place with a long outage from being refused", %{places: places} do
+      closed = update(places, @changed, fn _, _ -> nil end)
+      assert PlaceStudy.estimate(closed, @opts).effect == nil
+    end
+  end
+
   test "a closed day before the change does not stop a plan", %{places: places} do
     closed =
       update(places, Map.keys(places), fn day, v ->

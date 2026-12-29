@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `BstsNx.PlaceStudy` now works for places that close on one or two weekdays, such as every Sunday. Those days are left out, and the effect is for the days the place is normally open. Until now such places got no answer. When every place is open all week, results are identical to 0.7.0. In one test under rules fixed in advance, on Chicago bus routes that run Monday to Friday and Austin parking zones that charge Monday to Saturday, the 95% ranges held 93.7% and 94.8% of the time and effects of the promised size were detected 80.3% and 78.8% of the time. The rules are in `bench/place_study/closing_days` and the results in `bench/results/2026-12-28-place-study-closing-days.md`.
+
 ## 0.7.0 - 2026-12-27
 
 Adds planning and estimates for changes made at some places and not at others. There are no breaking changes.

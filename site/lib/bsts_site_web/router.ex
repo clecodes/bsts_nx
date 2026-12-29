@@ -42,6 +42,8 @@ defmodule BstsSiteWeb.Router do
 
     live "/", HubLive
 
+    live "/check", CheckLive
+
     live "/demos", DemosIndexLive
     live "/demos/places", Demos.PlaceStudyLive
     live "/demos/marketing", Demos.MarketingLive

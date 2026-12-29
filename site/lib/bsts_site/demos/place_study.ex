@@ -39,6 +39,7 @@ defmodule BstsSite.Demos.PlaceStudy do
   def stores, do: @stores
   def weeks, do: @weeks
   def chart_weeks, do: @chart_weeks
+  def change_date, do: @change_date
 
   @doc """
   Daily sales at #{@stores} stores. Every store shares the weekday rhythm and a
