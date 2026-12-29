@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-27.
+Updated 2026-12-28.
 
 **BstsNx measures the effect of a change you couldn't A/B test, and says plainly when the
 data can't tell.** You change something at a few stores, or launch a campaign, and want to
@@ -24,8 +24,9 @@ are the case it handles best.
 
 ## Now
 
-**Run one real case.** `PlaceStudy` was released in 0.7.0 on 2026-12-27 and has a
-[demo page](https://bsts-nx.fly.dev/demos/places) on the showcase site. The case needs:
+**Run one real case.** `PlaceStudy` was released in 0.7.0 and has a
+[demo page](https://bsts-nx.fly.dev/demos/places) on the showcase site, where you can also
+[check your own data](https://bsts-nx.fly.dev/check) before a change. The case needs:
 
 - daily counts from about 10 or more similar places, with at least 15 months of history
 - a change at only some of them, with at least three more unchanged places than changed

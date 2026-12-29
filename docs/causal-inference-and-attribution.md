@@ -174,7 +174,7 @@ Fix the model, history and look schedule before the intervention starts. Pass `e
 
 ## 9. Changes at Some Places and Not Others
 
-When you have daily data from several similar places and only some get the change, `BstsNx.PlaceStudy` uses the rest as the comparison. It needs at least 455 days of history and at least three more comparison places than changed ones.
+When you have daily data from several similar places and only some get the change, `BstsNx.PlaceStudy` uses the rest as the comparison. It needs at least 455 days of history and at least three more comparison places than changed ones. Places may close on one or two weekdays, such as every Sunday; those days are left out.
 
 ```elixir
 # %{"north" => %{~D[2024-01-01] => 412, ...}, "south" => %{...}, ...}
