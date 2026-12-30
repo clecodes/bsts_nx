@@ -285,8 +285,27 @@ result =
 ```
 
 Values here are logarithms, so effects are percentages. You set the variances; try a few on
-older events, then check the choice on later ones. The range does not allow for error in the
-variances or the label effects, so count how often it holds before relying on it.
+older events, then check the choice on later ones.
+
+The range does not allow for error in the variances or the label effects, so it can be too
+narrow. `BstsNx.EventBacktest` replays past events to find out, and corrects it:
+
+```elixir
+settings = [obs_var: 0.05, process_var: 0.001, label_effects: learned.effects]
+
+# Forecast each past event from only what was known 28 days before it
+results = BstsNx.EventBacktest.run(recent_events, settings, lead: 28)
+
+check = BstsNx.EventBacktest.check_ranges(results, alpha: 0.2)
+{check.uncorrected.held, check.corrected.held}
+
+scale = BstsNx.EventBacktest.range_scale(results, alpha: 0.2) || 1.0
+BstsNx.EventForecast.forecast(history, event, settings ++ [alpha: 0.2, range_scale: scale])
+```
+
+Learn label effects only from events before the ones replayed, or pass `run/3` a function
+that learns them again for each cutoff. The correction assumes future misses look like past
+ones, so a kind of event with no precedent can still fall outside.
 
 `mix run examples/event_forecasting.exs` runs both steps on synthetic concert attendance and
 checks the ranges on concerts held back.
