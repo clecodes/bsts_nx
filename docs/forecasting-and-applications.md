@@ -262,3 +262,31 @@ The default mode is a fast filter with no MCMC, so sampling options do nothing
 there. Pass `mode: :bayesian` with `:num_samples` and `:seed` for posterior draws.
 
 If you already have a baseline, call `attribute_from_baseline/4` directly.
+
+## 10. One Upcoming Event (`BstsNx.EventForecast`)
+
+Use this for separate events rather than a regular daily series: a match, a concert, a
+launch. It answers one request at a time from similar past events, without sampling, so
+it suits an estimate worked out while someone waits.
+
+```elixir
+# Now and then: how much does each name add or take away?
+learned = BstsNx.EventForecast.learn_label_effects(past_events)
+
+# Per request: the past events of this kind at this place, oldest first
+result =
+  BstsNx.EventForecast.forecast(history, %{features: %{evening: true}, labels: ["harbour"]},
+    obs_var: 0.05,
+    process_var: 0.001,
+    label_effects: learned.effects
+  )
+
+:math.exp(result.mean)
+```
+
+Values here are logarithms, so effects are percentages. You set the variances; try a few on
+older events, then check the choice on later ones. The range does not allow for error in the
+variances or the label effects, so count how often it holds before relying on it.
+
+`mix run examples/event_forecasting.exs` runs both steps on synthetic concert attendance and
+checks the ranges on concerts held back.

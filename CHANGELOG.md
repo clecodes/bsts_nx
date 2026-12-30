@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `BstsNx.EventForecast` for things that happen as separate events, such as matches, concerts or launches. `forecast/3` gives an estimate and a range for one upcoming event from similar past events, in one filter pass and without sampling. `learn_label_effects/2` learns how much each name (a performer, a visiting side) usually adds or takes away, pulling names with few events towards zero. The variances are set by the caller, and no held-out test on public data has been published for it. Runnable example in `examples/event_forecasting.exs`.
+
 ## 0.8.0 - 2026-12-28
 
 Places that close on one or two weekdays now get an answer from `BstsNx.PlaceStudy`. There are no breaking changes.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated 2026-12-28.
+Updated 2026-12-29.
 
 **BstsNx measures the effect of a change you couldn't A/B test, and says plainly when the
 data can't tell.** You change something at a few stores, or launch a campaign, and want to
@@ -9,6 +9,10 @@ afterwards how large the effect plausibly was. It runs inside an Elixir applicat
 
 The next step is to use it on a real decision outside this project. No new modelling
 features are planned until that has happened.
+
+One exception so far: `BstsNx.EventForecast`, which estimates one upcoming event from similar
+past events, was added in December 2026 because a real use needed it. TV audience forecasting
+as a whole stays parked.
 
 ## What we know so far
 

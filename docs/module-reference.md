@@ -266,6 +266,20 @@ Weights multiply observation variance, so larger values mean lower precision.
 `Forecaster.fit/2` applies this transformation automatically when weights are
 supplied; do not prewhiten those inputs a second time.
 
+### `BstsNx.EventForecast`
+
+Use case: a quick estimate and range for one upcoming event (a match, a concert, a launch) from similar past events, including how much each name usually adds or takes away.
+
+```elixir
+learned = BstsNx.EventForecast.learn_label_effects(past_events)
+
+BstsNx.EventForecast.forecast(history, %{features: %{evening: true}, labels: ["harbour"]},
+  obs_var: 0.05,
+  process_var: 0.001,
+  label_effects: learned.effects
+)
+```
+
 ### `BstsNx.BCT.ARForecaster`
 
 Use case: AR-style forecasting interface with simulation intervals and forward-compatible metadata.
