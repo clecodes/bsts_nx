@@ -87,6 +87,9 @@ defmodule BstsNx.EventBacktest do
         [label_effects: EventForecast.learn_label_effects(known).effects] ++ settings
       end
 
+  That is for numeric times. For dates, use `Date.compare(&1.time, cutoff) != :gt`:
+  `<=` does not put dates in order.
+
   Learning again for every event is slow. Learning once a month, from events before
   that month's first cutoff, is usually enough.
 
