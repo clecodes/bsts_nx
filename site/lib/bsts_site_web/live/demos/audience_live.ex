@@ -24,6 +24,7 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
      assign(socket,
        page_title: "How many people will watch the game?",
        demo: demo,
+       form: controls(demo),
        revealed: false
      )}
   end
@@ -31,7 +32,8 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
   @impl true
   def handle_event("adjust", %{"team" => team, "start" => start, "luck" => luck}, socket) do
     # A different game has a different real answer, so hide it again.
-    {:noreply, assign(socket, demo: Audience.run(team, start, luck), revealed: false)}
+    demo = Audience.run(team, start, luck)
+    {:noreply, assign(socket, demo: demo, form: controls(demo), revealed: false)}
   end
 
   def handle_event("reveal_truth", _params, socket) do
@@ -56,7 +58,8 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
           and the audiences, so we know how many really watched.
         </.section_heading>
 
-        <form
+        <.form
+          for={@form}
           id="audience-controls"
           phx-change="adjust"
           class="mt-5 grid gap-x-10 gap-y-3 sm:grid-cols-3"
@@ -65,8 +68,16 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
             <span class="font-data text-[0.7rem] uppercase tracking-wider text-(--color-ink-soft)">
               Visiting team
             </span>
-            <select name="team" class="select select-sm mt-1 w-full font-data text-sm">
-              <option :for={team <- Audience.teams()} value={team} selected={team == @demo.team}>
+            <select
+              id={@form[:team].id}
+              name={@form[:team].name}
+              class="select select-sm mt-1 w-full font-data text-sm"
+            >
+              <option
+                :for={team <- Audience.teams()}
+                value={team}
+                selected={team == @form[:team].value}
+              >
                 {team}
               </option>
             </select>
@@ -75,20 +86,24 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
             <span class="font-data text-[0.7rem] uppercase tracking-wider text-(--color-ink-soft)">
               Start time
             </span>
-            <select name="start" class="select select-sm mt-1 w-full font-data text-sm">
-              <option value="afternoon" selected={!@demo.evening}>1 pm</option>
-              <option value="evening" selected={@demo.evening}>7 pm</option>
+            <select
+              id={@form[:start].id}
+              name={@form[:start].name}
+              class="select select-sm mt-1 w-full font-data text-sm"
+            >
+              <option value="afternoon" selected={@form[:start].value == "afternoon"}>1 pm</option>
+              <option value="evening" selected={@form[:start].value == "evening"}>7 pm</option>
             </select>
           </label>
           <.param_slider
-            name="luck"
+            name={@form[:luck].name}
             label="Random ups and downs"
             min={Audience.luck_range().first}
             max={Audience.luck_range().last}
-            value={@demo.luck}
+            value={@form[:luck].value}
             display={"about ±#{@demo.luck}% a game"}
           />
-        </form>
+        </.form>
 
         <.figure
           no="1"
@@ -297,6 +312,12 @@ defmodule BstsSiteWeb.Demos.AudienceLive do
       </section>
     </Layouts.app>
     """
+  end
+
+  # Built from the demo, not the raw params, so it shows the values after clamping.
+  defp controls(demo) do
+    start = if demo.evening, do: "evening", else: "afternoon"
+    to_form(%{"team" => demo.team, "start" => start, "luck" => demo.luck})
   end
 
   # Past games sit at 0..39. The coming game is `lead` games after the last one.
