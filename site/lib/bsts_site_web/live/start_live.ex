@@ -190,7 +190,7 @@ defmodule BstsSiteWeb.StartLive do
         </section>
 
         <div class="mt-10 grid gap-4 md:grid-cols-3">
-          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Six questions it can answer">
+          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Seven questions it can answer">
             Each page shows the code behind it.
           </.cross_link>
           <.cross_link

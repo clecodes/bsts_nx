@@ -295,7 +295,7 @@ defmodule BstsSiteWeb.HubLive do
           <.door
             navigate={~p"/demos"}
             eyebrow="Examples"
-            title="Six questions it can answer"
+            title="Seven questions it can answer"
           >
             Did the new store layout sell more? Did the ads work? How much coffee should we order?
             Is the website slowing down? Did a lower speed limit prevent crashes?
