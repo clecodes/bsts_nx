@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 - 2026-12-31
+
+Adds forecasts for one upcoming event, such as a match or a concert, and a way to check and correct their ranges on past events. There are no breaking changes.
 
 - Added `BstsNx.EventForecast` for things that happen as separate events, such as matches, concerts or launches. `forecast/3` gives an estimate and a range for one upcoming event from similar past events, in one filter pass and without sampling. `learn_label_effects/2` learns how much each name (a performer, a visiting side) usually adds or takes away, pulling names with few events towards zero. The variances are set by the caller, and no held-out test on public data has been published for it. Runnable example in `examples/event_forecasting.exs`.
 - Added `BstsNx.EventBacktest`, which replays past event forecasts and corrects ranges that are too narrow or too wide. `run/3` forecasts each past event from only what was known a set time before it. `range_scale/2` gives the correction to pass to `EventForecast.forecast/3` as `:range_scale`. `check_ranges/2` shows whether the correction would have worked, using only results known at each cutoff. The last two accept forecasts from any source.

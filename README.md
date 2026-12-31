@@ -18,7 +18,7 @@ Add the dependency to your `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bsts_nx, "~> 0.8"}
+    {:bsts_nx, "~> 0.9"}
   ]
 end
 ```
@@ -42,7 +42,7 @@ For `Mix.install/2`, keep everything in a single call and avoid pinning an older
 
 ```elixir
 Mix.install([
-  {:bsts_nx, "~> 0.8"}
+  {:bsts_nx, "~> 0.9"}
 ])
 ```
 
