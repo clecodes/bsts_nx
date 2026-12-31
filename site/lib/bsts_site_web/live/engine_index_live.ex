@@ -74,7 +74,7 @@ defmodule BstsSiteWeb.EngineIndexLive do
         </div>
 
         <div class="mt-14 grid gap-4 md:grid-cols-2">
-          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Six questions it can answer">
+          <.cross_link navigate={~p"/demos"} eyebrow="Examples" title="Seven questions it can answer">
             Stores, ads, coffee orders, a slow website, a speed limit.
           </.cross_link>
           <.cross_link navigate={~p"/trust"} eyebrow="Can I trust it?" title="We check its answers">

@@ -18,10 +18,11 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
   @routes [
     {"/", "#hero-chart"},
     {"/check", "#check-upload"},
-    {"/demos", "h1", "Six questions it can answer"},
+    {"/demos", "h1", "Seven questions it can answer"},
     {"/demos/places", "#places-series"},
     {"/demos/marketing", "#marketing-fast"},
     {"/demos/tv", "#tv-windows"},
+    {"/demos/audience", "#audience-games"},
     {"/demos/demand", "#demand-fan"},
     {"/demos/anomaly", "#anomaly-stream"},
     {"/demos/policy", "#policy-series"},
@@ -60,6 +61,8 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
            "#marketing-fast"},
           {"/demos/places", "#places-controls",
            %{"effect" => "-20", "changed" => "3", "noise" => "12"}, "#places-series"},
+          {"/demos/audience", "#audience-controls",
+           %{"team" => "Moles", "start" => "afternoon", "luck" => "10"}, "#audience-games"},
           {"/demos/tv", "#tv-adjust-form", %{"strength" => "18"}, "#tv-attribution"},
           {"/demos/policy", "#policy-controls", %{"reduction" => "-20", "noise" => "10"},
            "#policy-series"},
@@ -76,6 +79,14 @@ defmodule BstsSiteWeb.RoutesSmokeTest do
 
         refute view |> element(unquote(target)) |> render() == before
       end
+    end
+
+    test "audience reveals the real answer, and hides it for another game", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/demos/audience")
+      assert_reveals_truth(view)
+
+      view |> form("#audience-controls", %{"team" => "Owls"}) |> render_change()
+      refute has_element?(view, ".redacted.revealed")
     end
 
     test "noise quiz deals a new batch", %{conn: conn} do

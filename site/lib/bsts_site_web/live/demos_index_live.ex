@@ -1,6 +1,6 @@
 defmodule BstsSiteWeb.DemosIndexLive do
   @moduledoc """
-  The examples index: six everyday questions, each answered on data where we
+  The examples index: seven everyday questions, each answered on data where we
   already know the answer.
   """
   use BstsSiteWeb, :live_view
@@ -18,7 +18,7 @@ defmodule BstsSiteWeb.DemosIndexLive do
         <.section_heading
           level={1}
           eyebrow="Examples"
-          title="Six questions it can answer"
+          title="Seven questions it can answer"
         >
           In each example something happens in the real world and the numbers move. BstsNx works
           out how much of the movement was unusual. We made up the data, so we know the real
@@ -48,6 +48,14 @@ defmodule BstsSiteWeb.DemosIndexLive do
           >
             Three ads air on Thursday and Friday, and visits to the website jump. Move the ads
             around and see how the credit is shared when two of them overlap.
+          </.cross_link>
+          <.cross_link
+            navigate={~p"/demos/audience"}
+            eyebrow="A small TV station"
+            title="How many people will watch the game?"
+          >
+            The ads are sold ten games ahead. Pick the visiting team and the start time, and see
+            how big an audience the station can safely promise.
           </.cross_link>
           <.cross_link
             navigate={~p"/demos/demand"}
