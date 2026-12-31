@@ -11,8 +11,8 @@ The next step is to use it on a real decision outside this project. No new model
 features are planned until that has happened.
 
 One exception so far: `BstsNx.EventForecast`, which estimates one upcoming event from similar
-past events, was added in December 2026 because a real use needed it. TV audience forecasting
-as a whole stays parked.
+past events, was added in December 2026 because a real use needed it, along with
+`BstsNx.EventBacktest` to check its ranges. TV audience forecasting as a whole stays parked.
 
 ## What we know so far
 

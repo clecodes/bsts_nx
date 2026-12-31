@@ -30,7 +30,7 @@ Use this map when deciding where to start:
 | Plan or judge a change made at some places and not others | `BstsNx.PlaceStudy` | `BstsNx.ExperimentPlanner` |
 | Measure intervention effects | `BstsNx.InterventionAnalysis` | `BstsNx.CausalImpact`, `BstsNx.Validation` |
 | Forecast future values | `BstsNx.Forecaster` | `BstsNx.Applications.DemandForecaster` |
-| Forecast one upcoming event from similar past events | `BstsNx.EventForecast` | `BstsNx.Forecaster` |
+| Forecast one upcoming event from similar past events | `BstsNx.EventForecast` | `BstsNx.EventBacktest` |
 | Forecast audience and scheduled delivery | `BstsNx.Forecaster`, `BstsNx.Forecast` | `BstsNx.Applications.AudienceForecast`, `BstsNx.Applications.MakegoodRisk` |
 | Attribute lift across overlapping events | `BstsNx.SpotAttributor` | `BstsNx.ShapleyAllocator`, `BstsNx.Pipeline` |
 | TV-to-web attribution workflow | `BstsNx.Applications.TVAttribution` | `BstsNx.RollingBaseline` |

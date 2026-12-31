@@ -162,6 +162,7 @@ defmodule BstsNx.MixProject do
           BstsNx.Forecast,
           BstsNx.Forecaster,
           BstsNx.EventForecast,
+          BstsNx.EventBacktest,
           BstsNx.ObservationWeights,
           BstsNx.BCT.ARForecaster
         ],

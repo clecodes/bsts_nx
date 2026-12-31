@@ -48,7 +48,8 @@ defmodule BstsNx.EventForecast do
     * The variances are yours to set. Choose them on older events and check them on
       later ones; this module does not learn them.
     * The range treats the variances and the label effects as exactly known, so it
-      can be too narrow. Count how often it holds on your own past events.
+      can be too narrow. `BstsNx.EventBacktest` counts how often it holds on your own
+      past events and finds the correction for `:range_scale`.
     * An event unlike anything in the history gets an estimate anyway. Look at
       `:history_count` and `:unknown_labels`.
     * Pass only what was known when the forecast would have been made. Label effects
@@ -68,7 +69,8 @@ defmodule BstsNx.EventForecast do
     :feature_effects,
     :feature_var,
     :label_effects,
-    :alpha
+    :alpha,
+    :range_scale
   ]
   @learn_options [:shrinkage, :max_iterations, :tolerance]
 
@@ -126,6 +128,8 @@ defmodule BstsNx.EventForecast do
     * `:label_effects` - map of known label effects, such as the `:effects` from
       `learn_label_effects/2`. Labels not in the map count as zero.
     * `:alpha` - the range covers `1 - alpha` (default `0.05`)
+    * `:range_scale` - multiplies the width of the range (default `1.0`). Learn it with
+      `BstsNx.EventBacktest.range_scale/2`. It does not change `:variance`.
 
   The default `:level_var` and `:feature_var` suit values in logs.
 
@@ -153,6 +157,7 @@ defmodule BstsNx.EventForecast do
     level_var = variance!(Keyword.get(opts, :level_var, 1.0), ":level_var")
     alpha = Keyword.get(opts, :alpha, 0.05)
     Validation.validate_alpha!(alpha)
+    range_scale = variance!(Keyword.get(opts, :range_scale, 1.0), ":range_scale")
     known = label_effects!(Keyword.get(opts, :label_effects, %{}))
 
     event_features = features!(event, "the event")
@@ -189,7 +194,7 @@ defmodule BstsNx.EventForecast do
     mean = state_mean + label_effect
     # The level drifts once more between the last past event and this one.
     variance = max(state_var, 0.0) + process_var + obs_var
-    half = Utils.z_score(alpha) * :math.sqrt(variance)
+    half = range_scale * Utils.z_score(alpha) * :math.sqrt(variance)
 
     %{
       mean: mean,

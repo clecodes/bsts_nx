@@ -19,7 +19,7 @@ the data contract, model, assumptions, and risk metrics.
 | [Delivery scenarios](delivery_scenarios.exs) | Hand-specified common scenarios, an exact independent cross-product comparison, and why contract intervals must be computed from complete trajectories. No MCMC required. |
 | [Experiment planning](experiment_planning.exs) | Choose how long to run an intervention, compare designs with and without a control series, and measure the false alarm rate of checking daily. Synthetic data. Add `--refit` to re-estimate variances in every simulation. |
 | [Place study](place_study.exs) | Two of 12 stores get a change. See how small an effect the data could detect, then estimate the effect and compare it with the planted one. Synthetic data. |
-| [Event forecasting](event_forecasting.exs) | Learn how much each performer adds to attendance, forecast one concert in a single call, and count how often the ranges hold on concerts held back. Synthetic data. |
+| [Event forecasting](event_forecasting.exs) | Learn how much each performer adds to attendance, forecast one concert in a single call, then replay later concerts to count how often the ranges hold and correct them. Synthetic data. |
 
 The audience forecasting example defaults to 120 retained draws and 120 burn-in iterations
 per series on BinaryBackend. It prints per-day audience intervals, flight risk,

@@ -7,6 +7,7 @@
 # attendance is synthetic, so the learned draw of each performer can be compared
 # with the planted one, and the ranges can be checked on concerts held back.
 
+alias BstsNx.EventBacktest
 alias BstsNx.EventForecast
 
 draws = %{"Ash" => 0.6, "Birch" => 0.3, "Cedar" => 0.0, "Dogwood" => -0.3, "Elm" => -0.6}
@@ -14,10 +15,10 @@ performers = Map.keys(draws)
 evening_effect = 0.4
 noise_sd = 0.2
 
-# 40 concerts in each hall, in logs so that effects are percentages.
+# 90 concerts in each hall, in logs so that effects are percentages.
 {concerts, _rand} =
   Enum.flat_map_reduce(1..6, :rand.seed_s(:exsss, 2026), fn hall, rand ->
-    Enum.map_reduce(1..40, rand, fn number, rand ->
+    Enum.map_reduce(1..90, rand, fn number, rand ->
       {pick, rand} = :rand.uniform_s(length(performers), rand)
       {coin, rand} = :rand.uniform_s(rand)
       {noise, rand} = :rand.normal_s(rand)
@@ -40,7 +41,7 @@ noise_sd = 0.2
 
 # Learn from the first 30 concerts of each hall only. The evening effect is removed
 # first, so a performer who mostly plays evenings does not get the credit for it.
-{past, held_back} = Enum.split_with(concerts, &(&1.number <= 30))
+past = Enum.filter(concerts, &(&1.number <= 30))
 
 adjusted =
   for c <- past,
@@ -79,12 +80,20 @@ Hall 3, evening, Ash: about #{round(:math.exp(result.mean))} people
 Worked out from #{result.history_count} past concerts in #{Float.round(microseconds / 1000, 1)} ms
 """)
 
-# Do the ranges hold? Forecast each held-back concert from the ones before it.
-inside =
-  for c <- held_back do
-    history = Enum.filter(concerts, &(&1.series == c.series and &1.number < c.number))
-    r = EventForecast.forecast(history, Map.take(c, [:features, :labels]), settings)
-    r.lower <= c.value and c.value <= r.upper
-  end
+# Do the ranges hold? Forecast each held-back concert from those at least two before it,
+# then correct each range using only the results known by then.
+# In real use the noise is a guess. Here the guess is too low, so the ranges start too narrow.
+replay =
+  for c <- concerts, do: c |> Map.put(:time, c.number) |> Map.delete(:number)
 
-IO.puts("80% ranges held #{Enum.count(inside, & &1)} of #{length(inside)} held-back concerts")
+guessed = Keyword.merge(settings, obs_var: 0.13 * 0.13)
+results = EventBacktest.run(replay, guessed, lead: 2, from: 31)
+check = EventBacktest.check_ranges(results, alpha: 0.2, min_count: 20)
+percent = fn share -> "#{round(100 * share)}%" end
+
+IO.puts("80% ranges on #{check.count} later concerts held")
+IO.puts("  as they come   #{percent.(check.uncorrected.held)}")
+IO.puts("  corrected      #{percent.(check.corrected.held)}")
+
+scale = EventBacktest.range_scale(results, alpha: 0.2)
+IO.puts("Correction for the next forecast: #{Float.round(scale, 2)} times as wide")

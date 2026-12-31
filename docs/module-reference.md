@@ -280,6 +280,16 @@ BstsNx.EventForecast.forecast(history, %{features: %{evening: true}, labels: ["h
 )
 ```
 
+### `BstsNx.EventBacktest`
+
+Use case: find out how often `EventForecast` ranges held on past events, and correct them. `range_scale/2` and `check_ranges/2` also accept forecasts from other sources.
+
+```elixir
+results = BstsNx.EventBacktest.run(events, settings, lead: 28)
+BstsNx.EventBacktest.check_ranges(results, alpha: 0.2)
+scale = BstsNx.EventBacktest.range_scale(results, alpha: 0.2)
+```
+
 ### `BstsNx.BCT.ARForecaster`
 
 Use case: AR-style forecasting interface with simulation intervals and forward-compatible metadata.
